@@ -1,0 +1,139 @@
+class_name Som
+extends Node
+## Os sons do jogo: o ambiente, o barulho da luta, as trompas e os cliques.
+##
+## Os ficheiros estão em sons/ e foram feitos por síntese (ver ferramentas/gerar_sons.py).
+## Para trocar um som, põe na pasta um .wav com o mesmo nome. O volume de cada coisa depende de estar
+## ou não à vista: o que se passa fora do ecrã ouve-se ao longe.
+
+const CICLOS := ["ambiente", "refrega", "marcha", "cascos"]
+const SOLTOS := ["clangor_1", "clangor_2", "clangor_3", "clangor_4", "pancada_1", "pancada_2", "tambor", "salva", "flechas_caem",
+	"trompa_inicio", "trompa_carga", "trompa_longe", "carga", "fuga", "brado", "vitoria", "derrota", "clique", "ordem"]
+const GOLPES := ["clangor_1", "clangor_2", "clangor_3", "clangor_4", "pancada_1", "pancada_2"]
+
+var campo: Campo
+var volume := 0.8                 ## volume geral, de 0 a 1
+var mudo := false
+
+var _sons := {}                   ## nome -> AudioStream
+var _vozes: Array[AudioStreamPlayer] = []
+var _vez := 0
+var _ciclos := {}                 ## nome -> AudioStreamPlayer
+var _alvo := {"ambiente": 0.0, "refrega": 0.0, "marcha": 0.0, "cascos": 0.0}
+var _agora := {"ambiente": 0.0, "refrega": 0.0, "marcha": 0.0, "cascos": 0.0}
+var _prox := 0.0
+var _ultimo := {}                 ## nome -> quando tocou pela última vez (para não repetir em catadupa)
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	for nome: String in CICLOS + SOLTOS:
+		var caminho := "res://sons/%s.wav" % nome
+		if not ResourceLoader.exists(caminho):
+			continue
+		var s: AudioStream = load(caminho)
+		if nome in CICLOS and s is AudioStreamWAV:
+			var w := s as AudioStreamWAV
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			w.loop_begin = 0
+			w.loop_end = int(w.get_length() * w.mix_rate)
+		_sons[nome] = s
+	for i in 12:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_vozes.append(p)
+	for nome: String in CICLOS:
+		var c := AudioStreamPlayer.new()
+		add_child(c)
+		_ciclos[nome] = c
+		if _sons.has(nome):
+			c.stream = _sons[nome]
+			c.volume_db = -80.0
+			c.play()
+
+
+## Toca um som uma vez. "vol" de 0 a 1; "tom" muda a altura (1 = como está).
+func tocar(nome: String, vol: float = 1.0, tom: float = 1.0) -> void:
+	if mudo or not _sons.has(nome) or vol <= 0.01:
+		return
+	var p := _vozes[_vez]
+	for i in _vozes.size():
+		var q := _vozes[(_vez + i) % _vozes.size()]
+		if not q.playing:
+			p = q
+			break
+	_vez = (_vez + 1) % _vozes.size()
+	p.stream = _sons[nome]
+	p.volume_db = linear_to_db(clampf(vol * volume, 0.0001, 1.0))
+	p.pitch_scale = tom
+	p.play()
+
+
+## Toca um som que acontece num sítio do campo: mais baixo se estiver fora do ecrã ou visto de longe.
+func tocar_em(nome: String, wx: float, wy: float, vol: float = 1.0) -> void:
+	if campo == null or campo.b == null:
+		return
+	var agora := Time.get_ticks_msec() / 1000.0
+	if agora - float(_ultimo.get(nome, -9.0)) < 0.18:
+		return
+	_ultimo[nome] = agora
+	var v := vol * campo.ouvir(wx, wy) * (0.4 if campo.montra else 1.0)
+	tocar(nome, v, _rng.randf_range(0.92, 1.08))
+
+
+func alternar_mudo() -> void:
+	mudo = not mudo
+	if mudo:
+		for v in _vozes:
+			v.stop()
+
+
+func _process(delta: float) -> void:
+	_prox -= delta
+	if _prox <= 0.0:
+		_prox = 0.1
+		_escutar()
+	for nome: String in CICLOS:
+		var a := lerpf(float(_agora[nome]), 0.0 if mudo else float(_alvo[nome]), 1.0 - exp(-4.0 * delta))
+		_agora[nome] = a
+		var c: AudioStreamPlayer = _ciclos[nome]
+		c.volume_db = linear_to_db(clampf(a * volume, 0.0001, 1.0))
+
+
+## Dez vezes por segundo: quanta luta, marcha e galope há à vista, e que golpes soltos se ouvem.
+func _escutar() -> void:
+	_alvo["ambiente"] = 0.55
+	if campo == null or campo.b == null:
+		_alvo["refrega"] = 0.0
+		_alvo["marcha"] = 0.0
+		_alvo["cascos"] = 0.0
+		return
+	var b := campo.b
+	var parado := campo.pausa or not b.comecou
+	var fundo := 0.4 if campo.montra else 1.0
+	var luta := 0.0
+	var marcha := 0.0
+	var cascos := 0.0
+	for u in b.unidades:
+		if u.estado == Unidade.FORA:
+			continue
+		var perto := campo.ouvir(u.x, u.y)
+		var peso := perto * clampf(u.homens / 90.0, 0.2, 1.2)
+		if u.em_combate:
+			luta += peso
+			if not parado and _rng.randf() < 0.2 * perto * campo.velocidade:
+				tocar(GOLPES[_rng.randi() % GOLPES.size()], _rng.randf_range(0.18, 0.42) * perto * fundo, _rng.randf_range(0.82, 1.22))
+		if u.vel > 4.0:
+			if u.tipo.cavalaria:
+				cascos += peso * clampf(u.vel / 50.0, 0.3, 1.0) * 2.2
+			else:
+				marcha += peso
+	_alvo["refrega"] = 0.0 if parado else clampf(luta * 0.2, 0.0, 0.85) * fundo
+	_alvo["marcha"] = 0.0 if parado else clampf(marcha * 0.11, 0.0, 0.5) * fundo
+	_alvo["cascos"] = 0.0 if parado else clampf(cascos * 0.22, 0.0, 0.7) * fundo
+	# salvas de flechas acabadas de sair
+	for v: Dictionary in b.salvas:
+		if not v.has("ouvida"):
+			v["ouvida"] = true
+			tocar_em("salva", float(v["sx"]), float(v["sy"]), 0.6)

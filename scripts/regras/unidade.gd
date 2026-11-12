@@ -1,0 +1,106 @@
+class_name Unidade
+extends RefCounted
+## O estado de uma unidade no campo. As regras estão em batalha.gd; isto é só o que ela é e como está.
+
+const OK := 0     ## a combater
+const FUGA := 1   ## quebrou e foge
+const FORA := 2   ## destruída ou saiu do campo
+
+# formações
+const LINHA := 0
+const PAREDE := 1     ## parede de escudos: aguenta flechas e a frente, anda devagar
+const QUADRADO := 2   ## não tem flancos nem retaguarda e trava cavalos, mas quase não anda e bate pouco
+const CUNHA := 3      ## cavalaria: carga mais forte, pior a aguentar depois
+
+# posturas
+const NORMAL := 0
+const DEFENSIVA := 1  ## guarda o sítio: reage mais depressa e defende melhor, bate um pouco menos
+const AGRESSIVA := 2  ## vai sozinha ao inimigo que estiver perto: bate mais, defende pior
+
+var id := 0
+var lado := 0                 ## 0 = jogador, 1 = inimigo
+var tipo: TipoUnidade
+var nome := ""
+var x := 0.0
+var y := 0.0
+var dir := 0.0                ## para onde está virada, em radianos
+var dir_espera := 0.0         ## para onde se vira quando não tem mais nada que fazer
+var homens := 0
+var homens_max := 0
+var moral := 0.0
+var moral_base := 0.0
+var folego := 100.0
+var flechas := 0
+var estado := OK
+var ordem: Ordem = null
+var fila: Array[Ordem] = []
+var formacao := LINHA
+var parede := false           ## atalhos de leitura: formacao == PAREDE, etc.
+var quadrado := false
+var cunha := false
+var postura := NORMAL
+var suster_fogo := false
+var correr := false           ## o jogador pediu para andarem sempre a correr
+
+# movimento
+var vel := 0.0
+var vx := 0.0
+var vy := 0.0
+var dist_corrida := 0.0       ## quanto já correu de seguida (para a carga contar)
+var parado := 5.0             ## há quantos segundos está parada
+var a_carregar := false
+var a_subir := false
+var a_correr := false
+
+# combate
+var contactos: Array[Contacto] = []
+var em_combate := false
+var t_combate := 0.0
+var t_golpe := -99.0          ## última vez que levou baixas
+var t_tiro := -99.0           ## última salva que disparou
+var t_flanco := -99.0         ## última vez que foi apanhada de lado ou por trás
+var zona_golpe := 0
+var impeto := 0.0             ## segundos de bónus depois de uma carga
+var desordem := 0.0
+var aperto := 0.0             ## está sobreposta a uma unidade amiga
+var baixas_acum := 0.0
+var recarga := 0.0
+var alvo_tiro := -1
+var alvo_auto := -1
+var mortes := 0
+
+# fuga e reagrupar
+var reagrupou := 0
+var desfeita := false         ## já não volta a formar
+var t_fuga := 0.0
+var prox_fuga := 0.0
+var dir_fuga := 0.0
+var prox_reagrupar := 0.0
+var descontrolo := 0.0        ## segundos a perseguir sem obedecer
+var persegue := -1
+var ameaca := -1
+var t_ameaca := 0.0
+
+var e_general := false
+var general_vivo := true
+var papel := ""
+var atira := false
+var reserva := false
+var fugiu := false
+var destruida := false
+var quebrou := false          ## quebrou pelo menos uma vez
+
+# forma da formação (calculada em Batalha.forma)
+var figuras := 0
+var colunas := 0
+var fileiras := 0
+var meia_larg := 0.0
+var meia_prof := 0.0
+var raio := 0.0
+var seg := 0.0
+
+# terreno debaixo dos pés
+var t_altura := 0.0
+var t_floresta := false
+var t_agua := 0               ## 0 = seco, 1 = vau, 2 = água funda
+var t_eco := {}               ## vazio = nenhum

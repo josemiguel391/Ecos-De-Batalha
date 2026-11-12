@@ -1,0 +1,25 @@
+; Ficheiro de configuração do motor. É melhor mexer nisto pelo editor (Projeto > Definições do Projeto).
+
+config_version=5
+
+[application]
+
+config/name="Ecos de Batalha"
+config/description="Batalhas onde a moral, o terreno e os flancos pesam mais do que os números."
+run/main_scene="res://cenas/principal.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1440
+window/size/viewport_height=810
+window/size/mode=2
+window/stretch/mode="disabled"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.047, 0.066, 0.086, 1)
+textures/canvas_textures/default_texture_filter=1

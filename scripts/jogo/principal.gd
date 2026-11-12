@@ -1,0 +1,254 @@
+class_name Jogo
+extends Node
+## O fio que liga tudo: menu → instruções → batalha → resultado, e a crónica das batalhas passadas.
+##
+## O Campo (scripts/jogo/campo.gd) mostra e faz andar a batalha; a Interface (interface.gd) são os painéis.
+## Aqui só se decide em que ecrã estamos e guarda-se a crónica no disco.
+
+const FICHEIRO := "user://cronica.json"
+
+@onready var campo: Campo = $Campo
+@onready var interface: Interface = $Interface
+
+var som: Som                      ## os sons (scripts/jogo/som.gd)
+
+var cronica: Array = []           ## as últimas batalhas (ver _guardar_resultado)
+var cen_i := 0                    ## campo escolhido no menu
+var dif_i := 1                    ## dificuldade escolhida (0 Escudeiro, 1 Capitão, 2 Marechal)
+var estado := "menu"              ## "menu", "instrucoes", "batalha" ou "fim"
+var _rng := RandomNumberGenerator.new()
+var _fotos: Fotos                 ## só para quem desenvolve (ver scripts/testes/fotos.gd)
+
+
+func _ready() -> void:
+	_rng.randomize()
+	Tema.preparar()
+	Figuras.preparar()
+	_ler_cronica()
+	if cronica.is_empty():
+		dif_i = 0                 # primeira vez: começa-se pela dificuldade de aprender
+	else:
+		var ultima: Variant = cronica[cronica.size() - 1]
+		if ultima is Dictionary:
+			for d: Dictionary in Cenarios.DIFICULDADES:
+				if String(d["nome"]) == String((ultima as Dictionary).get("dif", "")):
+					dif_i = int(d["id"])
+	som = Som.new()
+	som.campo = campo
+	add_child(som)
+	campo.som.connect(som.tocar_em)
+	interface.ligar(self, campo)
+	campo.batalha_acabou.connect(_ao_acabar)
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--fotos")
+	if i >= 0 and i + 1 < args.size():
+		var roteiro := "tudo"
+		var j := args.find("--roteiro")
+		if j >= 0 and j + 1 < args.size():
+			roteiro = args[j + 1]
+		_fotos = Fotos.new()
+		_fotos.correr(self, args[i + 1], roteiro)
+		return
+	voltar_ao_menu()
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if not (ev is InputEventKey) or not ev.pressed or ev.echo:
+		return
+	var tecla := (ev as InputEventKey).keycode
+	if tecla == KEY_F11:
+		var w := get_window()
+		w.mode = Window.MODE_MAXIMIZED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+	elif tecla == KEY_M:
+		som.alternar_mudo()
+
+
+func cenario() -> Dictionary:
+	return Cenarios.LISTA[cen_i]
+
+
+# ---------- ecrãs ----------
+
+func voltar_ao_menu() -> void:
+	estado = "menu"
+	_montra()
+	interface.mostrar_menu()
+
+
+## A batalha que passa atrás do menu: o computador joga pelos dois lados.
+func _montra() -> void:
+	var c := cenario()
+	campo.preparar(c, {"dificuldade": 1, "semente": _rng.randi() % 1000000, "ia_jogador": c["ia_montra"], "ecos": ecos_do_campo(c["id"])}, true)
+	campo.comecar()
+
+
+func escolher_campo(i: int) -> void:
+	if i != cen_i:
+		cen_i = i
+		_montra()
+	interface.mostrar_menu()
+
+
+func escolher_dificuldade(i: int) -> void:
+	dif_i = i
+	interface.mostrar_menu()
+
+
+## Monta a batalha a sério e mostra o que há a saber antes de começar.
+func ver_instrucoes() -> void:
+	estado = "instrucoes"
+	_nova_batalha()
+	interface.mostrar_instrucoes()
+
+
+func fechar_instrucoes() -> void:
+	estado = "batalha"
+	interface.mostrar_batalha(false)
+	if not bool(campo.b.dif["ordens_em_pausa"]):
+		campo.comecar()
+
+
+## Recomeçar, ou lutar outra vez no mesmo campo, sem passar pelas instruções.
+func comecar_batalha() -> void:
+	estado = "batalha"
+	_nova_batalha()
+	interface.mostrar_batalha(true)
+	if not bool(campo.b.dif["ordens_em_pausa"]):
+		campo.comecar()
+
+
+func _nova_batalha() -> void:
+	var c := cenario()
+	campo.preparar(c, {"dificuldade": dif_i, "semente": _rng.randi() % 1000000, "ecos": ecos_do_campo(c["id"])}, false)
+
+
+func _ao_acabar(vencedor: int) -> void:
+	if campo.montra:
+		# a batalha do menu recomeça sozinha
+		await get_tree().create_timer(5.0).timeout
+		if estado == "menu" and campo.montra and campo.b.acabou:
+			_montra()
+		return
+	if estado != "batalha":
+		return
+	estado = "fim"
+	som.tocar("vitoria" if vencedor == 0 else "derrota", 0.9)
+	interface.mostrar_fim(_guardar_resultado(vencedor))
+
+
+# ---------- resultado e crónica ----------
+
+## O eco que a última batalha neste campo lá deixou (ou nada).
+func ecos_do_campo(id: String) -> Array:
+	for k in range(cronica.size() - 1, -1, -1):
+		var r: Variant = cronica[k]
+		if r is Dictionary and String((r as Dictionary).get("id", "")) == id and (r as Dictionary).get("eco", null) is Dictionary:
+			return [(r as Dictionary)["eco"]]
+	return []
+
+
+## Faz as contas do fim, decide que eco fica no campo e escreve tudo na crónica.
+func _guardar_resultado(vencedor: int) -> Dictionary:
+	var b := campo.b
+	var c := campo.cen
+	var ganhou := vencedor == 0
+	var perdas_a: int = b.perdas[0]
+	var perdas_b: int = b.perdas[1]
+	var pirrica := ganhou and float(perdas_a) / maxf(1.0, b.homens_inicio[0]) >= 0.4
+	var general_deles_morto := b.generais[1] != null and not b.generais[1].general_vivo
+	var meu_general_morto := b.generais[0] != null and not b.generais[0].general_vivo
+	var duracao := _tempo(b.t_fim)
+
+	var texto := ""
+	if ganhou:
+		texto = "A hoste de Korvath quebrou ao fim de %s." % duracao
+		if pirrica:
+			texto += " Ganhaste o campo, mas ficou lá quase metade dos teus."
+		if general_deles_morto:
+			texto += " O Senhor de Korvath não saiu de lá vivo."
+	else:
+		texto = "A tua hoste debandou ao fim de %s." % duracao
+		if meu_general_morto:
+			texto += " O teu general ficou no campo."
+
+	var quebraram := [0, 0]
+	var total := [0, 0]
+	var unidades := []
+	for u in b.unidades:
+		total[u.lado] += 1
+		if u.quebrou or u.estado != Unidade.OK:
+			quebraram[u.lado] += 1
+		if u.lado == 0:
+			if u.estado == Unidade.FORA:
+				unidades.append([u.nome, "destruídos" if u.destruida else "fugiram", true])
+			elif u.estado == Unidade.FUGA:
+				unidades.append([u.nome, "em fuga", true])
+			else:
+				unidades.append([u.nome, "%d de %d" % [u.homens, u.homens_max], false])
+
+	# o eco: fica onde a hoste vencida quebrou, a favor de quem ganhou
+	var eco: Variant = null
+	var x := b.fim_x
+	var y := b.fim_y
+	for e in b.terreno.ecos:
+		if not e["cronica"] and Vector2(x, y).distance_to(Vector2(e["x"], e["y"])) < float(e["r"]) + 70.0:
+			x += 190.0 if x < b.larg / 2.0 else -190.0
+	if b.terreno.agua(x, y) == 0:
+		var nome := "Onde Aldermar Cedeu"
+		var desc := "Quem se lembra é Korvath: são as tropas deles que aguentam mais nesse sítio."
+		if ganhou:
+			nome = "Onde Korvath Quebrou"
+			if general_deles_morto:
+				nome = "Onde Caiu o Senhor de Korvath"
+			elif pirrica:
+				nome = "Campo do Sangue Caro"
+			desc = "As tuas tropas lembram-se de ter vencido ali e quebram mais devagar nesse sítio."
+		eco = {"x": roundf(x), "y": roundf(y), "r": 86.0, "tipo": "bom", "lado": 0 if ganhou else 1, "nome": nome, "desc": desc}
+
+	cronica.append({"id": c["id"], "nome": c["nome"], "dif": b.dif["nome"], "vitoria": ganhou, "duracao": b.t_fim,
+		"perdas_a": perdas_a, "perdas_b": perdas_b, "eco": eco})
+	if cronica.size() > 12:
+		cronica = cronica.slice(cronica.size() - 12)
+	_escrever_cronica()
+
+	var texto_eco := ""
+	if eco != null:
+		texto_eco = "Este campo ganhou um eco: «%s». %s Conta da próxima vez que aqui lutares." % [String(eco["nome"]), String(eco["desc"])]
+	return {
+		"vitoria": ganhou,
+		"campo": "%s · %s" % [String(c["nome"]), String(b.dif["nome"])],
+		"titulo": ("Vitória pírrica" if pirrica else "Vitória") if ganhou else "Derrota",
+		"texto": texto,
+		"contas": [
+			["", String(Cenarios.LADOS[0]["nome"]), String(Cenarios.LADOS[1]["nome"]), true],
+			["Homens no início", str(b.homens_inicio[0]), str(b.homens_inicio[1]), false],
+			["Mortos e perdidos", str(perdas_a), str(perdas_b), false],
+			["Unidades que quebraram", "%d de %d" % [quebraram[0], total[0]], "%d de %d" % [quebraram[1], total[1]], false],
+		],
+		"unidades": unidades,
+		"eco": texto_eco,
+	}
+
+
+static func _tempo(s: float) -> String:
+	var t := int(s)
+	@warning_ignore("integer_division")
+	return "%d:%02d" % [t / 60, t % 60]
+
+
+func _ler_cronica() -> void:
+	cronica = []
+	if not FileAccess.file_exists(FICHEIRO):
+		return
+	var f := FileAccess.open(FICHEIRO, FileAccess.READ)
+	if f == null:
+		return
+	var dados: Variant = JSON.parse_string(f.get_as_text())
+	if dados is Array:
+		cronica = dados
+
+
+func _escrever_cronica() -> void:
+	var f := FileAccess.open(FICHEIRO, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(cronica, "  "))

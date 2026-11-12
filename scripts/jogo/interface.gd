@@ -1,0 +1,1142 @@
+class_name Interface
+extends CanvasLayer
+## Tudo o que não é o campo: menu, instruções, painéis da batalha, ajuda e resultado.
+##
+## Não tem regras nenhumas. Lê o estado do campo e da batalha (campo.b) algumas vezes por segundo
+## e, quando se carrega num botão, chama a função certa do Campo ou do Jogo.
+
+const COMO_JOGAR := [
+	["Clique esquerdo", "escolhe uma unidade. Arrastar escolhe várias. Duplo clique: todas do mesmo tipo."],
+	["Clique direito no chão", "marchar para lá. Arrastar: põe-nas em linha, viradas para onde arrastas."],
+	["Clique direito num inimigo", "atacar. Duplo clique com o direito: a correr."],
+	["Shift", "junta a ordem às que já deste (ou junta mais unidades à escolha)."],
+	["Z  X  C  V", "formação: linha, parede de escudos, quadrado, cunha."],
+	["Q  ·  E", "postura defensiva · agressiva. Outra vez para voltar à normal."],
+	["T  ·  R  ·  F", "parar · correr · arqueiros: suster ou retomar o fogo."],
+	["Espaço", "pausa. Podes dar ordens em pausa (menos em Marechal)."],
+	["1  2  3  4", "velocidade: metade, normal, dobro, quatro vezes."],
+	["Roda do rato", "aproximar e afastar."],
+	["W A S D ou setas", "mover a câmara. Também com o botão do meio do rato."],
+	["H  ·  Esc", "esta ajuda · largar a escolha, ou abrir o menu de pausa."],
+	["F11  ·  M  ·  F3", "ecrã inteiro · ligar e desligar o som · mostrar as imagens por segundo."],
+]
+
+const REGRAS_DE_OURO := [
+	"Quem é apanhado de lado ou por trás perde homens e moral muito mais depressa. Prende de frente, bate de flanco.",
+	"Lanças paradas travam cavalaria que venha de frente. A cavalaria é para flancos, retaguardas, arqueiros e quem já foge.",
+	"Quem está no alto bate mais forte e aguenta mais. A linha castanha das colinas marca onde o terreno já conta como alto.",
+	"Uma unidade não luta até ao último homem: quebra quando a moral acaba. Fugas ao lado e o general caído pesam.",
+	"Parede de escudos aguenta mais mas quase não anda. Quadrado não tem flancos. Cunha é para a cavalaria romper.",
+	"Os ecos são sítios com memória: os dourados dão firmeza a quem lá luta, os roxos tiram-na.",
+]
+
+var jogo: Jogo
+var campo: Campo
+var raiz: Control
+
+var _menu: Control
+var _cartoes_campo: Array[Button] = []
+var _botoes_dif: Array[Button] = []
+var _txt_dif: Label
+var _cronica: VBoxContainer
+var _instr: Control
+var _instr_corpo: VBoxContainer
+var _hud: Control
+var _nome_campo: Label
+var _balanca: Quadro
+var _relogio: Label
+var _botoes_vel: Array[Button] = []
+var _bt_pausa: Button
+var _registo: VBoxContainer
+var _painel: PanelContainer
+var _p_icone: Quadro
+var _p_nome: Label
+var _p_sub: Label
+var _p_barras: Quadro
+var _p_estados: HFlowContainer
+var _p_desc: Label
+var _p_ordens: VBoxContainer
+var _bt_form: Array[Button] = []
+var _bt_post: Array[Button] = []
+var _bt_parar: Button
+var _bt_correr: Button
+var _bt_fogo: Button
+var _plantel: HBoxContainer
+var _cartoes := {}                ## id da unidade -> Quadro
+var _pilula: PanelContainer
+var _pilula_txt: Label
+var _aviso: Label
+var _aviso_t := 0.0
+var _dica: PanelContainer
+var _dica_txt: Label
+var _ajuda: Control
+var _pausa_menu: Control
+var _fim: Control
+var _fim_corpo: VBoxContainer
+var _bt_resultado: Button
+var _prox := 0.0
+var _medidor: Label
+var _prox_medidor := 0.0
+var _unidade_painel: Unidade = null
+var _varias: Array[Unidade] = []
+var _estados_vistos := ""
+var _cx_estado := {}
+var _cx_cartao: Array[StyleBoxFlat] = []
+
+
+func ligar(o_jogo: Jogo, o_campo: Campo) -> void:
+	jogo = o_jogo
+	campo = o_campo
+	var tema := Tema.criar_tema()
+	tema.set_stylebox("panel", "TooltipPanel", Tema.caixa(Color(0.05, 0.07, 0.09, 0.96), Tema.ARESTA, 4, 9.0, 6.0))
+	tema.set_color("font_color", "TooltipLabel", Tema.OSSO)
+	tema.set_font("font", "TooltipLabel", Tema.texto_medio)
+	tema.set_font_size("font_size", "TooltipLabel", 14)
+	raiz = Control.new()
+	raiz.theme = tema
+	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(raiz)
+	_cx_estado = {
+		"bom": Tema.caixa(Color(Tema.BOM, 0.16), Color(Tema.BOM, 0.5), 9, 8.0, 1.0),
+		"aviso": Tema.caixa(Color(Tema.AVISO, 0.16), Color(Tema.AVISO, 0.5), 9, 8.0, 1.0),
+		"mau": Tema.caixa(Color(Tema.MAU, 0.18), Color(Tema.MAU, 0.55), 9, 8.0, 1.0),
+		"": Tema.caixa(Color(Tema.OSSO, 0.08), Tema.ARESTA, 9, 8.0, 1.0),
+	}
+	_cx_cartao = [
+		Tema.caixa(Tema.PAINEL, Tema.ARESTA, 5, 0.0, 0.0),
+		Tema.caixa(Tema.PAINEL_2, Tema.OURO, 5, 0.0, 0.0),
+		Tema.caixa(Color(0.35, 0.1, 0.09, 0.92), Tema.MAU, 5, 0.0, 0.0),
+	]
+	_cx_cartao[1].set_border_width_all(2)
+	_fazer_menu()
+	_fazer_instrucoes()
+	_fazer_hud()
+	_fazer_ajuda()
+	_fazer_menu_pausa()
+	_fazer_fim()
+	campo.aviso.connect(_registar)
+	campo.recusado.connect(_avisar)
+	campo.pediu.connect(_pedido)
+	campo.selecao_mudou.connect(_atualizar_painel)
+	_esconder_tudo()
+
+
+# ---------- pequenas ajudas para montar painéis ----------
+
+func _rotulo(txt: String, tam: int = 15, cor: Color = Tema.OSSO, fonte: Font = null) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", tam)
+	l.add_theme_color_override("font_color", cor)
+	if fonte != null:
+		l.add_theme_font_override("font", fonte)
+	return l
+
+
+func _paragrafo(txt: String, tam: int = 15, cor: Color = Tema.CLARO) -> Label:
+	var l := _rotulo(txt, tam, cor)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _cabecalho(txt: String) -> Label:
+	return _rotulo(txt.to_upper(), 12, Tema.CINZA, Tema.texto_forte)
+
+
+func _botao(txt: String, dica: String = "", alternar: bool = false) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.tooltip_text = dica
+	b.toggle_mode = alternar
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(jogo.som.tocar.bind("clique", 0.55, 1.0))
+	return b
+
+
+## Botão de ordem, com a tecla escrita num canto.
+func _botao_tecla(txt: String, tecla: String, dica: String, alternar: bool) -> Button:
+	var b := _botao(txt, dica, alternar)
+	b.custom_minimum_size = Vector2(0, 34)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if tecla != "":
+		var k := _rotulo(tecla, 10, Tema.CINZA, Tema.texto_forte)
+		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		k.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		k.position = Vector2(-13, 1)
+		b.add_child(k)
+	return b
+
+
+func _botao_ouro(txt: String) -> Button:
+	var b := _botao(txt)
+	b.custom_minimum_size = Vector2(0, 46)
+	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_stylebox_override("normal", Tema.caixa(Tema.OURO, Tema.OURO, 5, 22.0, 8.0))
+	b.add_theme_stylebox_override("hover", Tema.caixa(Tema.OURO.lightened(0.14), Tema.OSSO, 5, 22.0, 8.0))
+	b.add_theme_stylebox_override("pressed", Tema.caixa(Tema.OURO.darkened(0.12), Tema.OURO, 5, 22.0, 8.0))
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(c, Tema.TINTA_OURO)
+	return b
+
+
+func _solto(c: Control) -> Control:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+func _espaco(expande: bool = true, tamanho: float = 0.0) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if expande:
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	c.custom_minimum_size = Vector2(tamanho, tamanho)
+	return c
+
+
+func _cortina(alfa: float) -> ColorRect:
+	var c := ColorRect.new()
+	c.color = Color(0.03, 0.045, 0.06, alfa)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return c
+
+
+## Um painel ao centro do ecrã, por cima de uma cortina escura. Devolve [tudo, coluna onde pôr o conteúdo].
+func _janela(largura: float, alfa: float) -> Array:
+	var tudo := Control.new()
+	tudo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tudo.add_child(_cortina(alfa))
+	var centro := CenterContainer.new()
+	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	centro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tudo.add_child(centro)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Tema.caixa(Color(0.055, 0.075, 0.098, 0.97), Tema.ARESTA, 8, 30.0, 24.0))
+	p.custom_minimum_size = Vector2(largura, 0)
+	centro.add_child(p)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	p.add_child(col)
+	raiz.add_child(tudo)
+	return [tudo, col]
+
+
+func _grelha_teclas(linhas: Array) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	for l: Array in linhas:
+		g.add_child(_rotulo(l[0], 14, Tema.OURO, Tema.texto_forte))
+		var d := _paragrafo(l[1], 14)
+		d.custom_minimum_size = Vector2(430, 0)
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(d)
+	return g
+
+
+func _esconder_tudo() -> void:
+	for c: Control in [_menu, _instr, _hud, _ajuda, _pausa_menu, _fim, _bt_resultado, _pilula, _aviso, _dica]:
+		c.visible = false
+
+
+# ---------- menu ----------
+
+func _fazer_menu() -> void:
+	_menu = Control.new()
+	_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	raiz.add_child(_menu)
+	_menu.add_child(_cortina(0.2))
+	# mais escuro do lado esquerdo, para o texto se ler; à direita vê-se a batalha a decorrer
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.42, 0.8])
+	g.colors = PackedColorArray([Color(0.03, 0.045, 0.06, 0.94), Color(0.03, 0.045, 0.06, 0.8), Color(0.03, 0.045, 0.06, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 4
+	var sombra := TextureRect.new()
+	sombra.texture = gt
+	sombra.stretch_mode = TextureRect.STRETCH_SCALE
+	sombra.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sombra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu.add_child(sombra)
+
+	var margem := MarginContainer.new()
+	margem.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	margem.custom_minimum_size = Vector2(640, 0)
+	margem.add_theme_constant_override("margin_left", 58)
+	margem.add_theme_constant_override("margin_top", 30)
+	margem.add_theme_constant_override("margin_bottom", 24)
+	margem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu.add_child(margem)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 7)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margem.add_child(col)
+
+	var titulo := _rotulo("Ecos de Batalha", 68, Tema.OSSO, Tema.titulo_forte)
+	titulo.add_theme_constant_override("outline_size", 8)
+	titulo.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.06, 0.7))
+	col.add_child(titulo)
+	col.add_child(_rotulo("Protótipo · só a batalha, para ver se dá gosto comandar", 16, Tema.OURO, Tema.texto_medio))
+	col.add_child(_espaco(false, 6))
+
+	col.add_child(_cabecalho("Campo"))
+	var grupo := ButtonGroup.new()
+	for i in Cenarios.LISTA.size():
+		var cen: Dictionary = Cenarios.LISTA[i]
+		var b := _botao("", "", true)
+		b.button_group = grupo
+		b.custom_minimum_size = Vector2(560, 84)
+		b.add_theme_stylebox_override("normal", Tema.caixa(Color(0.09, 0.12, 0.15, 0.82), Tema.ARESTA, 6, 0.0, 0.0))
+		b.add_theme_stylebox_override("hover", Tema.caixa(Color(0.12, 0.16, 0.2, 0.9), Color(Tema.OSSO, 0.4), 6, 0.0, 0.0))
+		var escolhido := Tema.caixa(Color(0.15, 0.17, 0.17, 0.95), Tema.OURO, 6, 0.0, 0.0)
+		escolhido.set_border_width_all(2)
+		b.add_theme_stylebox_override("pressed", escolhido)
+		b.add_theme_stylebox_override("hover_pressed", escolhido)
+		var m := MarginContainer.new()
+		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		m.add_theme_constant_override("margin_left", 16)
+		m.add_theme_constant_override("margin_right", 16)
+		m.add_theme_constant_override("margin_top", 8)
+		m.add_theme_constant_override("margin_bottom", 8)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(m)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_child(v)
+		var linha := HBoxContainer.new()
+		linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(linha)
+		linha.add_child(_rotulo(String(cen["nome"]), 25, Tema.OSSO, Tema.titulo))
+		linha.add_child(_espaco())
+		linha.add_child(_rotulo("%s · %d contra %d" % [String(cen["tipo"]), Cenarios.homens_de(cen, 0), Cenarios.homens_de(cen, 1)], 13, Tema.OURO, Tema.texto_forte))
+		var r := _paragrafo(String(cen["resumo"]), 14, Tema.CLARO)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(r)
+		b.pressed.connect(func() -> void: jogo.escolher_campo(i))
+		col.add_child(b)
+		_cartoes_campo.append(b)
+
+	col.add_child(_espaco(false, 4))
+	col.add_child(_cabecalho("Dificuldade"))
+	var linha_d := HBoxContainer.new()
+	linha_d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(linha_d)
+	var grupo_d := ButtonGroup.new()
+	for i in Cenarios.DIFICULDADES.size():
+		var d: Dictionary = Cenarios.DIFICULDADES[i]
+		var bd := _botao(String(d["nome"]), "", true)
+		bd.button_group = grupo_d
+		bd.custom_minimum_size = Vector2(120, 36)
+		bd.pressed.connect(func() -> void: jogo.escolher_dificuldade(i))
+		linha_d.add_child(bd)
+		_botoes_dif.append(bd)
+	_txt_dif = _paragrafo("", 14, Tema.CLARO)
+	_txt_dif.custom_minimum_size = Vector2(560, 40)
+	col.add_child(_txt_dif)
+
+	var entrar := _botao_ouro("Entrar em batalha")
+	entrar.custom_minimum_size = Vector2(300, 50)
+	entrar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	entrar.pressed.connect(func() -> void: jogo.ver_instrucoes())
+	col.add_child(entrar)
+
+	col.add_child(_espaco(false, 6))
+	_cronica = VBoxContainer.new()
+	_cronica.add_theme_constant_override("separation", 2)
+	_cronica.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_cronica)
+	col.add_child(_espaco())
+	var sair := _botao("Sair do jogo")
+	sair.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	sair.pressed.connect(func() -> void: get_tree().quit())
+	col.add_child(sair)
+
+
+func mostrar_menu() -> void:
+	_esconder_tudo()
+	_menu.visible = true
+	for i in _cartoes_campo.size():
+		_cartoes_campo[i].set_pressed_no_signal(i == jogo.cen_i)
+	for i in _botoes_dif.size():
+		_botoes_dif[i].set_pressed_no_signal(i == jogo.dif_i)
+	_txt_dif.text = String(Cenarios.DIFICULDADES[jogo.dif_i]["descricao"])
+	for c in _cronica.get_children():
+		c.queue_free()
+	if not jogo.cronica.is_empty():
+		_cronica.add_child(_cabecalho("Crónica"))
+		var n := jogo.cronica.size()
+		for k in range(n - 1, maxi(-1, n - 5), -1):
+			var r: Dictionary = jogo.cronica[k]
+			var linha := HBoxContainer.new()
+			linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var ganhou: bool = r.get("vitoria", false)
+			linha.add_child(_rotulo("Vitória" if ganhou else "Derrota", 14, Tema.BOM if ganhou else Tema.MAU, Tema.texto_forte))
+			linha.add_child(_rotulo("%s · %s · %s · perdeste %d, eles %d" % [String(r.get("nome", "")), String(r.get("dif", "")),
+				_relogio_txt(float(r.get("duracao", 0.0))), int(r.get("perdas_a", 0)), int(r.get("perdas_b", 0))], 14, Tema.CLARO))
+			_cronica.add_child(linha)
+			var eco: Variant = r.get("eco", null)
+			if eco is Dictionary:
+				_cronica.add_child(_rotulo("     Ficou o eco «%s»." % String((eco as Dictionary).get("nome", "")), 13, Tema.CINZA))
+
+
+# ---------- instruções antes da batalha ----------
+
+func _fazer_instrucoes() -> void:
+	var j := _janela(780.0, 0.5)
+	_instr = j[0]
+	_instr_corpo = j[1]
+
+
+func mostrar_instrucoes() -> void:
+	_esconder_tudo()
+	_hud.visible = true
+	_instr.visible = true
+	_preparar_hud()
+	for c in _instr_corpo.get_children():
+		c.queue_free()
+	var cen := campo.cen
+	var dif: Dictionary = campo.b.dif
+	_instr_corpo.add_child(_rotulo("%s · %s" % [String(cen["tipo"]), String(dif["nome"])], 14, Tema.OURO, Tema.texto_forte))
+	_instr_corpo.add_child(_rotulo(String(cen["nome"]), 40, Tema.OSSO, Tema.titulo_forte))
+	_instr_corpo.add_child(_paragrafo(String(cen["intro"]), 16, Tema.OSSO))
+	var dica := PanelContainer.new()
+	var cx := Tema.caixa(Color(Tema.OURO, 0.1), Color(Tema.OURO, 0.0), 4, 14.0, 9.0)
+	cx.border_width_left = 3
+	cx.border_color = Tema.OURO
+	dica.add_theme_stylebox_override("panel", cx)
+	dica.add_child(_paragrafo(String(cen["dica"]), 15, Tema.OSSO))
+	_instr_corpo.add_child(dica)
+	for e in campo.b.terreno.ecos:
+		if e["cronica"]:
+			var meu: bool = int(e["lado"]) == 0
+			_instr_corpo.add_child(_paragrafo("Eco da tua última batalha aqui: «%s». %s" % [String(e["nome"]), String(e["desc"])], 14, Tema.BOM if meu else Tema.MAU))
+	_instr_corpo.add_child(_cabecalho("Como se joga"))
+	_instr_corpo.add_child(_grelha_teclas(COMO_JOGAR.slice(0, 7)))
+	var ordens_em_pausa: bool = dif["ordens_em_pausa"]
+	_instr_corpo.add_child(_paragrafo("Podes olhar para o campo e dar as primeiras ordens antes de começar. A batalha arranca quando carregares em Espaço."
+		if ordens_em_pausa else "Em Marechal a batalha arranca logo e não se dão ordens em pausa.", 14, Tema.CINZA))
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_END
+	var voltar := _botao("Voltar")
+	voltar.custom_minimum_size = Vector2(110, 46)
+	voltar.pressed.connect(func() -> void: jogo.voltar_ao_menu())
+	linha.add_child(voltar)
+	var ir := _botao_ouro("Ver o campo" if ordens_em_pausa else "Começar a batalha")
+	ir.custom_minimum_size = Vector2(230, 46)
+	ir.pressed.connect(func() -> void: jogo.fechar_instrucoes())
+	linha.add_child(ir)
+	_instr_corpo.add_child(linha)
+
+
+## "nova" = acabou de ser montada outra batalha (é preciso refazer os cartões das unidades).
+func mostrar_batalha(nova: bool) -> void:
+	_esconder_tudo()
+	_hud.visible = true
+	if nova:
+		_preparar_hud()
+	_atualizar_painel()
+
+
+# ---------- painéis da batalha ----------
+
+func _fazer_hud() -> void:
+	var m := MarginContainer.new()
+	_hud = m
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for lado in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		m.add_theme_constant_override(lado, 12)
+	raiz.add_child(m)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(col)
+
+	# barra de cima
+	var barra := PanelContainer.new()
+	barra.add_theme_stylebox_override("panel", Tema.caixa(Tema.PAINEL, Tema.ARESTA, 6, 14.0, 6.0))
+	col.add_child(barra)
+	var hb := HBoxContainer.new()
+	barra.add_child(hb)
+	_nome_campo = _rotulo("", 22, Tema.OSSO, Tema.titulo)
+	_nome_campo.custom_minimum_size = Vector2(250, 0)
+	hb.add_child(_nome_campo)
+	hb.add_child(_espaco())
+	_balanca = Quadro.new()
+	_balanca.custom_minimum_size = Vector2(470, 30)
+	_balanca.pintor = _pintar_balanca
+	_balanca.tooltip_text = "Homens de pé e em ordem em cada hoste. Uma hoste debanda quando lhe resta menos de um quarto."
+	hb.add_child(_balanca)
+	hb.add_child(_espaco())
+	_relogio = _rotulo("0:00", 17, Tema.CLARO, Tema.texto_forte)
+	_relogio.custom_minimum_size = Vector2(48, 0)
+	_relogio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hb.add_child(_relogio)
+	var grupo := ButtonGroup.new()
+	var vels := [["½", 0.5], ["1×", 1.0], ["2×", 2.0], ["4×", 4.0]]
+	for i in vels.size():
+		var v: Array = vels[i]
+		var bv := _botao(String(v[0]), "Velocidade (tecla %d)" % (i + 1), true)
+		bv.button_group = grupo
+		bv.custom_minimum_size = Vector2(38, 30)
+		var vel: float = v[1]
+		bv.pressed.connect(func() -> void: campo.por_velocidade(vel))
+		hb.add_child(bv)
+		_botoes_vel.append(bv)
+	_bt_pausa = _botao("Pausa", "Espaço", true)
+	_bt_pausa.custom_minimum_size = Vector2(92, 30)
+	_bt_pausa.pressed.connect(func() -> void: campo.alternar_pausa())
+	hb.add_child(_bt_pausa)
+	var bt_ajuda := _botao("?", "Ajuda (H)")
+	bt_ajuda.custom_minimum_size = Vector2(32, 30)
+	bt_ajuda.pressed.connect(func() -> void: _pedido("ajuda"))
+	hb.add_child(bt_ajuda)
+	var bt_menu := _botao("Menu", "Esc")
+	bt_menu.custom_minimum_size = Vector2(0, 30)
+	bt_menu.pressed.connect(func() -> void: _abrir_menu_pausa(true))
+	hb.add_child(bt_menu)
+
+	# meio: registo do que vai acontecendo, à esquerda
+	var meio := HBoxContainer.new()
+	meio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meio.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(meio)
+	_registo = VBoxContainer.new()
+	_registo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_registo.add_theme_constant_override("separation", 1)
+	meio.add_child(_registo)
+
+	# em baixo: painel da escolha à esquerda, cartões das unidades à direita
+	var baixo := HBoxContainer.new()
+	baixo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(baixo)
+	_painel = PanelContainer.new()
+	_painel.custom_minimum_size = Vector2(400, 0)
+	_painel.size_flags_vertical = Control.SIZE_SHRINK_END
+	_painel.add_theme_stylebox_override("panel", Tema.caixa(Tema.PAINEL, Tema.ARESTA, 6, 14.0, 12.0))
+	baixo.add_child(_painel)
+	var pc := VBoxContainer.new()
+	pc.add_theme_constant_override("separation", 7)
+	_painel.add_child(pc)
+	var cab := HBoxContainer.new()
+	cab.add_theme_constant_override("separation", 10)
+	pc.add_child(cab)
+	_p_icone = Quadro.new()
+	_p_icone.custom_minimum_size = Vector2(42, 42)
+	_p_icone.pintor = _pintar_icone_painel
+	cab.add_child(_p_icone)
+	var nomes := VBoxContainer.new()
+	nomes.add_theme_constant_override("separation", -2)
+	cab.add_child(nomes)
+	_p_nome = _rotulo("", 21, Tema.OSSO, Tema.titulo)
+	nomes.add_child(_p_nome)
+	_p_sub = _rotulo("", 14, Tema.CLARO)
+	nomes.add_child(_p_sub)
+	_p_barras = Quadro.new()
+	_p_barras.custom_minimum_size = Vector2(372, 44)
+	_p_barras.pintor = _pintar_barras
+	pc.add_child(_p_barras)
+	_p_estados = HFlowContainer.new()
+	pc.add_child(_p_estados)
+	_p_desc = _paragrafo("", 13, Tema.CINZA)
+	_p_desc.custom_minimum_size = Vector2(372, 0)
+	pc.add_child(_p_desc)
+
+	_p_ordens = VBoxContainer.new()
+	_p_ordens.add_theme_constant_override("separation", 5)
+	pc.add_child(_p_ordens)
+	_p_ordens.add_child(_cabecalho("Formação"))
+	var lf := HBoxContainer.new()
+	lf.add_theme_constant_override("separation", 5)
+	_p_ordens.add_child(lf)
+	var formas := [["Linha", "Z", "A formação de sempre: larga, boa para bater de frente."],
+		["Parede", "X", "Parede de escudos: aguenta muito mais de frente e as flechas, mas quase não anda."],
+		["Quadrado", "C", "Todos virados para fora: não tem flancos nem retaguarda e trava cavalaria. Bate pouco e mal se mexe."],
+		["Cunha", "V", "Ponta de lança para a cavalaria: a carga rompe mais, mas defende pior."]]
+	for i in formas.size():
+		var f: Array = formas[i]
+		var bf := _botao_tecla(String(f[0]), String(f[1]), String(f[2]), true)
+		bf.pressed.connect(func() -> void:
+			campo.ordem_formacao(i)
+			_atualizar_painel())
+		lf.add_child(bf)
+		_bt_form.append(bf)
+	_p_ordens.add_child(_cabecalho("Postura"))
+	var lp := HBoxContainer.new()
+	lp.add_theme_constant_override("separation", 5)
+	_p_ordens.add_child(lp)
+	var posturas := [["Defensiva", "Q", Unidade.DEFENSIVA, "Aguentam o sítio: defendem melhor parados, não perseguem ninguém e não saem da linha."],
+		["Normal", "", Unidade.NORMAL, "Fazem o que lhes mandas e respondem a quem os ataca."],
+		["Agressiva", "E", Unidade.AGRESSIVA, "Batem mais forte e atiram-se sozinhos ao inimigo que estiver perto. Defendem pior."]]
+	for p: Array in posturas:
+		var bp := _botao_tecla(String(p[0]), String(p[1]), String(p[3]), true)
+		var qual: int = p[2]
+		bp.pressed.connect(func() -> void:
+			campo.ordem_postura(qual)
+			_atualizar_painel())
+		lp.add_child(bp)
+		_bt_post.append(bp)
+	var la := HBoxContainer.new()
+	la.add_theme_constant_override("separation", 5)
+	_p_ordens.add_child(la)
+	_bt_parar = _botao_tecla("Parar", "T", "Largam o que estão a fazer e ficam onde estão.", false)
+	_bt_parar.pressed.connect(func() -> void: campo.ordem_parar())
+	la.add_child(_bt_parar)
+	_bt_correr = _botao_tecla("Correr", "R", "Andam sempre a correr: chegam depressa mas cansados, e quem está cansado bate e aguenta pior.", true)
+	_bt_correr.pressed.connect(func() -> void:
+		campo.ordem_correr()
+		_atualizar_painel())
+	la.add_child(_bt_correr)
+	_bt_fogo = _botao_tecla("Suster fogo", "F", "Os arqueiros deixam de disparar até nova ordem (para poupar flechas ou não acertar nos teus).", true)
+	_bt_fogo.pressed.connect(func() -> void:
+		campo.ordem_fogo()
+		_atualizar_painel())
+	la.add_child(_bt_fogo)
+
+	baixo.add_child(_espaco())
+	_plantel = HBoxContainer.new()
+	_plantel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plantel.size_flags_vertical = Control.SIZE_SHRINK_END
+	_plantel.add_theme_constant_override("separation", 4)
+	baixo.add_child(_plantel)
+
+	# por cima: estado da pausa, avisos e a etiqueta que segue o rato
+	_pilula = PanelContainer.new()
+	_pilula.add_theme_stylebox_override("panel", Tema.caixa(Color(0.05, 0.07, 0.09, 0.93), Color(Tema.OURO, 0.7), 14, 18.0, 6.0))
+	_pilula.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pilula_txt = _rotulo("", 15, Tema.OURO, Tema.texto_forte)
+	_pilula.add_child(_pilula_txt)
+	raiz.add_child(_pilula)
+	_aviso = _rotulo("", 18, Tema.MAU, Tema.texto_extra)
+	_aviso.add_theme_constant_override("outline_size", 6)
+	_aviso.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07, 0.95))
+	_aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(_aviso)
+	_dica = PanelContainer.new()
+	_dica.add_theme_stylebox_override("panel", Tema.caixa(Color(0.05, 0.07, 0.09, 0.95), Tema.ARESTA, 4, 9.0, 5.0))
+	_dica.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dica_txt = _rotulo("", 14, Tema.OSSO, Tema.texto_medio)
+	_dica.add_child(_dica_txt)
+	raiz.add_child(_dica)
+	_medidor = _rotulo("", 13, Tema.CLARO, Tema.texto_medio)
+	_medidor.add_theme_constant_override("outline_size", 4)
+	_medidor.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07, 0.9))
+	_medidor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_medidor.visible = false
+	raiz.add_child(_medidor)
+	_bt_resultado = _botao_ouro("Ver o resultado")
+	_bt_resultado.pressed.connect(func() -> void:
+		_fim.visible = true
+		_bt_resultado.visible = false)
+	raiz.add_child(_bt_resultado)
+
+
+## Chamado quando começa uma batalha nova: nomes, cartões das unidades, registo limpo.
+func _preparar_hud() -> void:
+	_nome_campo.text = String(campo.cen["nome"])
+	for c in _registo.get_children():
+		c.queue_free()
+	for c in _plantel.get_children():
+		c.queue_free()
+	_cartoes.clear()
+	for u in campo.b.unidades:
+		if u.lado != 0:
+			continue
+		var q := Quadro.new()
+		q.custom_minimum_size = Vector2(54, 50)
+		q.pintor = _pintar_cartao.bind(u.id)
+		q.tooltip_text = "%s (%s)" % [u.nome, u.tipo.nome]
+		q.gui_input.connect(_clique_cartao.bind(u.id))
+		_plantel.add_child(q)
+		_cartoes[u.id] = q
+	_botoes_vel[1].set_pressed_no_signal(true)
+	_aviso_t = 0.0
+	_atualizar_painel()
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and (ev as InputEventKey).keycode == KEY_F3:
+		_medidor.visible = not _medidor.visible
+
+
+func _process(delta: float) -> void:
+	if campo == null or campo.b == null:
+		return
+	if _medidor.visible:
+		# F3: quanto custa cada imagem (para saber se o computador aguenta)
+		_prox_medidor -= delta
+		if _prox_medidor <= 0.0:
+			_prox_medidor = 0.25
+			_medidor.text = "%d imagens/s · regras %.1f ms · bonecos %.1f ms · desenho %.1f ms · %d bonecos à vista · zoom %d×" % [
+				Engine.get_frames_per_second(), campo.custo_regras, campo.custo_bonecos, campo.custo_desenho, campo.n_desenhados, campo.zoom]
+			_medidor.reset_size()
+			_medidor.position = Vector2(raiz.size.x - _medidor.size.x - 16.0, raiz.size.y - 22.0 if not _hud.visible else 62.0)
+	if not _hud.visible:
+		return
+	var b := campo.b
+	var jan := raiz.size
+	# etiqueta que segue o rato
+	var mostra_dica := false
+	if campo.hover >= 0 and not _instr.visible and not _fim.visible and not _ajuda.visible and not _pausa_menu.visible:
+		var u := b.unidades[campo.hover]
+		if u.estado != Unidade.FORA:
+			mostra_dica = true
+			var txt := "%s · %d homens · %s" % [u.nome, u.homens, b.palavra_moral(u)]
+			if u.lado == 1:
+				txt = "%s · cerca de %d · %s" % [u.nome, roundi(u.homens / 10.0) * 10, b.palavra_moral(u)]
+			_dica_txt.text = txt
+			var rato := raiz.get_local_mouse_position()
+			_dica.reset_size()
+			_dica.position = Vector2(clampf(rato.x + 18.0, 6.0, jan.x - _dica.size.x - 6.0), clampf(rato.y + 20.0, 6.0, jan.y - _dica.size.y - 6.0))
+	_dica.visible = mostra_dica
+	if _aviso_t > 0.0:
+		_aviso_t -= delta
+		_aviso.visible = _aviso_t > 0.0
+		_aviso.modulate.a = clampf(_aviso_t / 0.5, 0.0, 1.0)
+		_aviso.position = Vector2((jan.x - _aviso.size.x) / 2.0, 118.0)
+	_prox -= delta
+	if _prox > 0.0:
+		return
+	_prox = 0.1
+	_relogio.text = _relogio_txt(b.tempo)
+	_balanca.queue_redraw()
+	for id: int in _cartoes:
+		(_cartoes[id] as Quadro).queue_redraw()
+	var vels := [0.5, 1.0, 2.0, 4.0]
+	for i in _botoes_vel.size():
+		_botoes_vel[i].set_pressed_no_signal(is_equal_approx(campo.velocidade, vels[i]))
+	_bt_pausa.text = "Começar" if not b.comecou else "Pausa"
+	_bt_pausa.set_pressed_no_signal(campo.pausa)
+	# a pílula ao cimo: por começar, em pausa, acabada
+	var txt_p := ""
+	var com_ordens: bool = b.dif["ordens_em_pausa"]
+	if _instr.visible or _fim.visible:
+		txt_p = ""
+	elif b.acabou:
+		txt_p = "A batalha acabou"
+	elif not b.comecou:
+		txt_p = "Dá as primeiras ordens · Espaço para começar"
+	elif campo.pausa:
+		txt_p = "Em pausa · podes dar ordens" if com_ordens else "Em pausa · em Marechal não se dão ordens em pausa"
+	_pilula.visible = txt_p != ""
+	if txt_p != "":
+		_pilula_txt.text = txt_p
+		_pilula.reset_size()
+		_pilula.position = Vector2((jan.x - _pilula.size.x) / 2.0, 66.0)
+	_bt_resultado.position = Vector2((jan.x - _bt_resultado.size.x) / 2.0, 110.0)
+	# o registo apaga-se sozinho
+	for l in _registo.get_children():
+		var idade := b.tempo - float(l.get_meta("t", 0.0))
+		if campo.pausa:
+			continue
+		if idade > 16.0:
+			l.queue_free()
+		elif idade > 11.0:
+			(l as Control).modulate.a = 1.0 - (idade - 11.0) / 5.0
+	if _instr.visible and b.comecou:
+		_instr.visible = false
+	_refrescar_painel()
+
+
+static func _relogio_txt(s: float) -> String:
+	var t := int(s)
+	@warning_ignore("integer_division")
+	return "%d:%02d" % [t / 60, t % 60]
+
+
+func _pintar_balanca(ci: Control) -> void:
+	if campo == null or campo.b == null:
+		return
+	var b := campo.b
+	var a := b.forca(0)
+	var c := b.forca(1)
+	var w := ci.size.x
+	var h := ci.size.y
+	var bw := 190.0
+	var bx := (w - bw) / 2.0
+	var by := h / 2.0 - 5.0
+	var f := Tema.texto_forte
+	var nome_a := String(Cenarios.LADOS[0]["nome"])
+	var nome_b := String(Cenarios.LADOS[1]["nome"])
+	var ta := "%s  %d" % [nome_a, a]
+	var la := f.get_string_size(ta, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	ci.draw_string(f, Vector2(bx - 12.0 - la, h / 2.0 + 6.0), ta, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Tema.AZUL_CLARO)
+	ci.draw_string(f, Vector2(bx + bw + 12.0, h / 2.0 + 6.0), "%d  %s" % [c, nome_b], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Tema.CARMIM_CLARO)
+	var tot := maxf(1.0, float(a + c))
+	ci.draw_rect(Rect2(bx - 1.0, by - 1.0, bw + 2.0, 12.0), Color(0.02, 0.03, 0.04, 0.9))
+	var meio := bw * a / tot
+	ci.draw_rect(Rect2(bx, by, meio, 10.0), Tema.AZUL)
+	ci.draw_rect(Rect2(bx + meio, by, bw - meio, 10.0), Tema.CARMIM)
+	ci.draw_rect(Rect2(bx + bw / 2.0 - 0.5, by - 3.0, 1.0, 16.0), Color(Tema.OSSO, 0.7))
+
+
+# ---------- painel da unidade escolhida ----------
+
+## Quando a escolha muda: decide o que o painel mostra.
+func _atualizar_painel() -> void:
+	if campo == null or campo.b == null or _painel == null:
+		return
+	var b := campo.b
+	_unidade_painel = null
+	_varias.clear()
+	for id in campo.sel:
+		var u := b.unidades[id]
+		if u.estado != Unidade.FORA:
+			_varias.append(u)
+	if _varias.size() == 1:
+		_unidade_painel = _varias[0]
+	elif _varias.is_empty() and campo.inspecionada >= 0:
+		var ui := b.unidades[campo.inspecionada]
+		if ui.estado != Unidade.FORA:
+			_unidade_painel = ui
+	_painel.visible = _unidade_painel != null or not _varias.is_empty()
+	_refrescar_painel()
+
+
+## Algumas vezes por segundo: números, barras e botões do painel.
+func _refrescar_painel() -> void:
+	if not _painel.visible:
+		return
+	var b := campo.b
+	if _unidade_painel != null and _unidade_painel.estado == Unidade.FORA:
+		_atualizar_painel()
+		return
+	var meus: Array[Unidade] = []
+	for u in _varias:
+		if u.lado == 0 and u.estado == Unidade.OK:
+			meus.append(u)
+	var um := _unidade_painel
+	if um != null:
+		_p_nome.text = um.nome
+		var quantos := "%d de %d homens" % [um.homens, um.homens_max]
+		if um.lado == 1:
+			quantos = "cerca de %d homens" % (roundi(um.homens / 10.0) * 10)
+		_p_sub.text = "%s · %s" % [um.tipo.nome, quantos]
+		_p_desc.text = um.tipo.descricao
+		_p_desc.visible = true
+		_p_barras.visible = true
+		var lista := b.estados(um)
+		var assinatura := str(um.id)
+		for e in lista:
+			assinatura += "|" + String(e["t"])
+		if assinatura != _estados_vistos:
+			_estados_vistos = assinatura
+			for c in _p_estados.get_children():
+				_p_estados.remove_child(c)
+				c.queue_free()
+			for e in lista:
+				var chip := PanelContainer.new()
+				var tom := String(e["tom"])
+				chip.add_theme_stylebox_override("panel", _cx_estado[tom])
+				var cor := Tema.OSSO
+				if tom == "bom":
+					cor = Tema.BOM
+				elif tom == "aviso":
+					cor = Tema.AVISO
+				elif tom == "mau":
+					cor = Tema.MAU
+				chip.add_child(_rotulo(String(e["t"]), 13, cor, Tema.texto_medio))
+				_p_estados.add_child(chip)
+		_p_estados.visible = not lista.is_empty()
+	else:
+		var homens := 0
+		for u in _varias:
+			homens += u.homens
+		_p_nome.text = "%d unidades" % _varias.size()
+		_p_sub.text = "%d homens ao todo" % homens
+		_p_desc.visible = false
+		_p_barras.visible = false
+		_p_estados.visible = false
+	_p_icone.queue_redraw()
+	_p_barras.queue_redraw()
+	_p_ordens.visible = not meus.is_empty()
+	if meus.is_empty():
+		return
+	# o que cada botão mostra: aceso se todas as unidades escolhidas estiverem assim
+	var pode := [true, false, false, false]
+	var tem := [true, true, true, true]
+	var post := [true, true, true]
+	var corre := true
+	var atira := false
+	var susteve := true
+	for u in meus:
+		pode[1] = pode[1] or u.tipo.parede
+		pode[2] = pode[2] or u.tipo.quadrado
+		pode[3] = pode[3] or u.tipo.cunha
+		for f in 4:
+			if u.formacao != f:
+				tem[f] = false
+		post[0] = post[0] and u.postura == Unidade.DEFENSIVA
+		post[1] = post[1] and u.postura == Unidade.NORMAL
+		post[2] = post[2] and u.postura == Unidade.AGRESSIVA
+		corre = corre and u.correr
+		if u.atira:
+			atira = true
+			susteve = susteve and u.suster_fogo
+	for f in 4:
+		_bt_form[f].disabled = not pode[f]
+		_bt_form[f].set_pressed_no_signal(tem[f] and pode[f])
+	for p in 3:
+		_bt_post[p].set_pressed_no_signal(post[p])
+	_bt_correr.set_pressed_no_signal(corre)
+	_bt_fogo.visible = atira
+	_bt_fogo.set_pressed_no_signal(atira and susteve)
+
+
+func _pintar_icone_painel(ci: Control) -> void:
+	var u := _unidade_painel
+	var lado := 0
+	var tipo := ""
+	if u != null:
+		lado = u.lado
+		tipo = u.tipo.chave
+	elif not _varias.is_empty():
+		lado = _varias[0].lado
+	var eq: Dictionary = Tema.EQUIPAS[lado]
+	var cx := Tema.caixa(eq["escura"], eq["clara"], 6, 0.0, 0.0)
+	ci.draw_style_box(cx, Rect2(Vector2.ZERO, ci.size))
+	if tipo != "":
+		Icones.desenhar(ci, tipo, Vector2(6, 6), 30.0 / 24.0, Tema.OSSO)
+	else:
+		var f := Tema.texto_extra
+		var t := str(_varias.size())
+		var l := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+		ci.draw_string(f, Vector2((ci.size.x - l) / 2.0, 29.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Tema.OSSO)
+
+
+func _barra(ci: Control, y: float, nome: String, frac: float, cor: Color, direita: String) -> void:
+	var f := Tema.texto_medio
+	ci.draw_string(f, Vector2(0, y + 10.0), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CLARO)
+	var bx := 62.0
+	var bw := 170.0
+	ci.draw_rect(Rect2(bx, y + 1.0, bw, 10.0), Color(0.02, 0.03, 0.04, 0.85))
+	ci.draw_rect(Rect2(bx + 1.0, y + 2.0, (bw - 2.0) * clampf(frac, 0.0, 1.0), 8.0), cor)
+	ci.draw_string(Tema.texto_forte, Vector2(bx + bw + 10.0, y + 10.0), direita, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, cor)
+
+
+func _pintar_barras(ci: Control) -> void:
+	var u := _unidade_painel
+	if u == null or campo == null or campo.b == null:
+		return
+	var b := campo.b
+	var palavra := b.palavra_moral(u)
+	if u.lado == 1:
+		# do inimigo só se sabe o que se vê de longe
+		var cor_i := Tema.tom(u.moral, 55.0, 30.0)
+		ci.draw_string(Tema.texto_medio, Vector2(0, 14.0), "Moral", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CLARO)
+		ci.draw_string(Tema.texto_forte, Vector2(62.0, 14.0), palavra, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, cor_i)
+		return
+	_barra(ci, 2.0, "Moral", u.moral / 100.0, Tema.tom(u.moral, 55.0, 30.0), palavra)
+	var cansaco := "Frescos"
+	if u.folego < 35.0:
+		cansaco = "Exaustos"
+	elif u.folego < 65.0:
+		cansaco = "Cansados"
+	var direita := cansaco
+	if u.atira:
+		direita = "%s · %d flechas" % [cansaco, u.flechas]
+	_barra(ci, 24.0, "Fôlego", u.folego / 100.0, Tema.tom(u.folego, 65.0, 35.0), direita)
+
+
+# ---------- cartões das unidades do jogador ----------
+
+func _pintar_cartao(ci: Control, id: int) -> void:
+	if campo == null or campo.b == null or id >= campo.b.unidades.size():
+		return
+	var u := campo.b.unidades[id]
+	var r := Rect2(Vector2.ZERO, ci.size)
+	var fora := u.estado == Unidade.FORA
+	var foge := u.estado == Unidade.FUGA
+	var estilo := 0
+	if campo.sel.has(id):
+		estilo = 1
+	elif foge and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.4:
+		estilo = 2
+	ci.draw_style_box(_cx_cartao[estilo], r)
+	var cor := Color(Tema.OSSO, 0.3) if fora else Tema.OSSO
+	Icones.desenhar(ci, u.tipo.chave, Vector2((ci.size.x - 24.0) / 2.0, 5.0), 1.0, cor)
+	if fora:
+		ci.draw_line(Vector2(12, 10), Vector2(ci.size.x - 12, 30), Color(Tema.MAU, 0.8), 2.0)
+		return
+	var bx := 6.0
+	var bw := ci.size.x - 12.0
+	ci.draw_rect(Rect2(bx, 34.0, bw, 5.0), Color(0.02, 0.03, 0.04, 0.9))
+	ci.draw_rect(Rect2(bx, 34.0, bw * clampf(float(u.homens) / u.homens_max, 0.0, 1.0), 5.0), Tema.AZUL_CLARO)
+	ci.draw_rect(Rect2(bx, 41.0, bw, 4.0), Color(0.02, 0.03, 0.04, 0.9))
+	ci.draw_rect(Rect2(bx, 41.0, bw * clampf(u.moral / 100.0, 0.0, 1.0), 4.0), Tema.tom(u.moral, 55.0, 30.0))
+	if u.em_combate:
+		ci.draw_circle(Vector2(ci.size.x - 8.0, 8.0), 3.0, Tema.AVISO)
+
+
+func _clique_cartao(ev: InputEvent, id: int) -> void:
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			var u := campo.b.unidades[id]
+			if u.estado == Unidade.FORA:
+				return
+			campo.escolher(id, mb.shift_pressed)
+			if mb.double_click:
+				campo.centrar_em(u)
+
+
+# ---------- registo e avisos ----------
+
+func _registar(texto: String, lado: int) -> void:
+	if campo.montra:
+		return
+	var l := _rotulo(texto, 15, Tema.AZUL_CLARO if lado == 0 else Tema.CARMIM_CLARO, Tema.texto_medio)
+	l.add_theme_constant_override("outline_size", 5)
+	l.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.07, 0.9))
+	l.set_meta("t", campo.b.tempo)
+	_registo.add_child(l)
+	while _registo.get_child_count() > 7:
+		var velho := _registo.get_child(0)
+		_registo.remove_child(velho)
+		velho.queue_free()
+
+
+func _avisar(texto: String) -> void:
+	_aviso.text = texto
+	_aviso.reset_size()
+	_aviso_t = 2.6
+	_aviso.visible = true
+
+
+func _pedido(o_que: String) -> void:
+	if o_que == "ajuda":
+		_ajuda.visible = not _ajuda.visible
+		if _ajuda.visible and campo.b.comecou and not campo.pausa and not campo.b.acabou and bool(campo.b.dif["ordens_em_pausa"]):
+			campo.pausa = true
+	elif o_que == "menu":
+		if _ajuda.visible:
+			_ajuda.visible = false
+		elif _instr.visible:
+			jogo.voltar_ao_menu()
+		else:
+			_abrir_menu_pausa(not _pausa_menu.visible)
+
+
+# ---------- ajuda ----------
+
+func _fazer_ajuda() -> void:
+	var j := _janela(820.0, 0.55)
+	_ajuda = j[0]
+	var col: VBoxContainer = j[1]
+	col.add_child(_rotulo("Como se comanda", 34, Tema.OSSO, Tema.titulo_forte))
+	col.add_child(_grelha_teclas(COMO_JOGAR))
+	col.add_child(_cabecalho("O que decide uma batalha"))
+	for r: String in REGRAS_DE_OURO:
+		var p := _paragrafo("·  " + r, 14, Tema.CLARO)
+		p.custom_minimum_size = Vector2(740, 0)
+		col.add_child(p)
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_END
+	var fechar := _botao_ouro("Fechar")
+	fechar.custom_minimum_size = Vector2(150, 42)
+	fechar.pressed.connect(func() -> void: _ajuda.visible = false)
+	linha.add_child(fechar)
+	col.add_child(linha)
+
+
+# ---------- menu de pausa ----------
+
+func _fazer_menu_pausa() -> void:
+	var j := _janela(340.0, 0.5)
+	_pausa_menu = j[0]
+	var col: VBoxContainer = j[1]
+	col.add_child(_rotulo("Pausa", 34, Tema.OSSO, Tema.titulo_forte))
+	var continuar := _botao_ouro("Continuar")
+	continuar.pressed.connect(func() -> void: _abrir_menu_pausa(false))
+	col.add_child(continuar)
+	var ajuda := _botao("Como se joga")
+	ajuda.custom_minimum_size = Vector2(0, 40)
+	ajuda.pressed.connect(func() -> void:
+		_pausa_menu.visible = false
+		_ajuda.visible = true)
+	col.add_child(ajuda)
+	var outra := _botao("Recomeçar esta batalha")
+	outra.custom_minimum_size = Vector2(0, 40)
+	outra.pressed.connect(func() -> void: jogo.comecar_batalha())
+	col.add_child(outra)
+	var sair := _botao("Voltar ao menu")
+	sair.custom_minimum_size = Vector2(0, 40)
+	sair.pressed.connect(func() -> void: jogo.voltar_ao_menu())
+	col.add_child(sair)
+
+
+func _abrir_menu_pausa(abrir: bool) -> void:
+	if jogo.estado != "batalha" and jogo.estado != "fim":
+		return
+	_pausa_menu.visible = abrir
+	if abrir and campo.b.comecou and not campo.b.acabou:
+		campo.pausa = true
+
+
+# ---------- fim da batalha ----------
+
+func _fazer_fim() -> void:
+	var j := _janela(700.0, 0.45)
+	_fim = j[0]
+	_fim_corpo = j[1]
+
+
+## "d" vem do Jogo: título, texto, contas, unidades e o eco que ficou.
+func mostrar_fim(d: Dictionary) -> void:
+	_pausa_menu.visible = false
+	_ajuda.visible = false
+	_bt_resultado.visible = false
+	for c in _fim_corpo.get_children():
+		c.queue_free()
+	var ganhou: bool = d["vitoria"]
+	_fim_corpo.add_child(_rotulo(String(d["campo"]), 14, Tema.OURO, Tema.texto_forte))
+	_fim_corpo.add_child(_rotulo(String(d["titulo"]), 54, Tema.BOM if ganhou else Tema.MAU, Tema.titulo_forte))
+	_fim_corpo.add_child(_paragrafo(String(d["texto"]), 16, Tema.OSSO))
+	var g := GridContainer.new()
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 34)
+	for l: Array in d["contas"]:
+		var cab: bool = l[3]
+		g.add_child(_rotulo(String(l[0]), 14, Tema.CINZA if cab else Tema.CLARO))
+		g.add_child(_rotulo(String(l[1]), 15, Tema.AZUL_CLARO, Tema.texto_forte))
+		g.add_child(_rotulo(String(l[2]), 15, Tema.CARMIM_CLARO, Tema.texto_forte))
+	_fim_corpo.add_child(g)
+	_fim_corpo.add_child(_cabecalho("As tuas unidades"))
+	var gu := GridContainer.new()
+	gu.columns = 4
+	gu.add_theme_constant_override("h_separation", 18)
+	gu.add_theme_constant_override("v_separation", 2)
+	for u: Array in d["unidades"]:
+		var mal: bool = u[2]
+		gu.add_child(_rotulo(String(u[0]), 14, Tema.CLARO))
+		gu.add_child(_rotulo(String(u[1]), 14, Tema.MAU if mal else Tema.OSSO, Tema.texto_forte))
+	_fim_corpo.add_child(gu)
+	if String(d["eco"]) != "":
+		var eco := PanelContainer.new()
+		var cx := Tema.caixa(Color(Tema.OURO, 0.1), Color(Tema.OURO, 0.0), 4, 14.0, 9.0)
+		cx.border_width_left = 3
+		cx.border_color = Tema.OURO if ganhou else Tema.MAU
+		eco.add_theme_stylebox_override("panel", cx)
+		var pe := _paragrafo(String(d["eco"]), 15, Tema.OSSO)
+		pe.custom_minimum_size = Vector2(600, 0)
+		eco.add_child(pe)
+		_fim_corpo.add_child(eco)
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_END
+	var ver := _botao("Ver o campo")
+	ver.custom_minimum_size = Vector2(0, 46)
+	ver.pressed.connect(func() -> void:
+		_fim.visible = false
+		_bt_resultado.visible = true)
+	linha.add_child(ver)
+	var menu := _botao("Voltar ao menu")
+	menu.custom_minimum_size = Vector2(0, 46)
+	menu.pressed.connect(func() -> void: jogo.voltar_ao_menu())
+	linha.add_child(menu)
+	var outra := _botao_ouro("Lutar outra vez")
+	outra.pressed.connect(func() -> void: jogo.comecar_batalha())
+	linha.add_child(outra)
+	_fim_corpo.add_child(linha)
+	_fim.visible = true

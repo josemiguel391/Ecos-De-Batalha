@@ -1,0 +1,1671 @@
+class_name Campo
+extends Node2D
+## O campo de batalha no ecrã: faz andar as regras, desenha o chão e os bonecos, e transforma o rato em ordens.
+##
+## Como está montado:
+##  - As regras (pasta scripts/regras) não sabem nada de ecrãs. Aqui chama-se Batalha.passo() 60 vezes por segundo
+##    de jogo e lê-se o resultado.
+##  - O mundo é pintado em pixel art numa imagem pequena ("_vista") e depois esticado sem alisar, por um número
+##    inteiro (o zoom). É isso que dá os pixels grandes e direitos.
+##  - A vista é inclinada: um ponto (x, y) do campo, à altura h, cai em (x, y * KY - h * ALT_PX). Ver Chao.projetar.
+##  - Estandartes, letreiros e textos que sobem são desenhados por cima, em tamanho real ("_sobre"), para se lerem bem.
+##
+## Camadas dentro do mundo, de baixo para cima: chão · marcas (corpos, flechas espetadas) · sob (anéis de seleção,
+## ordens) · vivos (bonecos e árvores, ordenados de trás para a frente) · ar (flechas, pó, brilhos).
+
+signal aviso(texto: String, lado: int)       ## uma linha para o registo da batalha
+signal selecao_mudou
+signal batalha_acabou(vencedor: int)
+signal recusado(texto: String)               ## uma ordem que não pôde ser dada, e porquê
+signal som(nome: String, wx: float, wy: float, vol: float)   ## algo que se ouve, num sítio do campo
+signal pediu(o_que: String)                  ## o jogador carregou numa tecla que é com a interface ("ajuda", "menu")
+
+const KY := Chao.KY
+const ALT_PX := Chao.ALT_PX
+const PASSO := 1.0 / 60.0
+const MARGEM_X := 300.0
+const MARGEM_CIMA := 270.0
+const MARGEM_BAIXO := 290.0
+const ZOOM_MAX := 5
+const COR_SEL := Color("ffe9a8")
+const COR_ALVO := Color("ff7a5c")
+const COR_SOMBRA := Color(1, 1, 1, 0.3)
+
+var b: Batalha
+var cen := {}
+var montra := false               ## batalha de fundo do menu: ninguém manda, a câmara passeia
+var tropas: Array[Tropa] = []
+var sel: Array[int] = []          ## ids das unidades escolhidas
+var inspecionada := -1            ## unidade inimiga em que se clicou, para ver o que é
+var hover := -1
+var pausa := false
+var velocidade := 1.0
+var zoom := 2
+var zoom_min := 1
+var centro := Vector2.ZERO        ## ponto de arte que está no meio do ecrã
+var arte_org := Vector2.ZERO      ## canto e tamanho da imagem do chão, em pixels de arte
+var arte_tam := Vector2.ZERO
+
+var _vista: SubViewport
+var _forno: SubViewport
+var _mundo: Node2D
+var _chao: Sprite2D
+var _marcas: Tela
+var _sob: Tela
+var _vivos: Tela
+var _ar: Tela
+var _ecra: Sprite2D
+var _vinheta: Sprite2D
+var _sol: Sprite2D
+var _sobre: Tela
+
+var _centro_alvo := Vector2.ZERO
+var _tl := Vector2.ZERO           ## canto do ecrã, em pixels de arte
+var _vis := Rect2()               ## o que se vê, em pixels de arte
+var _acum := 0.0
+var _t := 0.0                     ## relógio do ecrã (anda mesmo em pausa)
+var _fim_avisado := false
+var _tem_colinas := false
+var _tremor := 0.0
+var _rng := RandomNumberGenerator.new()
+
+# rato
+var _rato := Vector2.ZERO
+var _esq := false
+var _esq_ini := Vector2.ZERO
+var _esq_duplo := false
+var _dir := false
+var _dir_ini := Vector2.ZERO
+var _dir_duplo := false
+var _a_arrastar := false
+var _previa: Array = []           ## onde ficariam as unidades se largasse agora o botão direito
+var _placas := {}                 ## id -> retângulo do estandarte no ecrã
+
+# cenário fixo (árvores das matas, pedras dos ecos)
+var _n_arv := 0
+var _arv_wx := PackedFloat32Array()
+var _arv_wy := PackedFloat32Array()
+var _arv_dx := PackedFloat32Array()
+var _arv_dy := PackedFloat32Array()
+var _arv_sx := PackedFloat32Array()
+var _arv_sy := PackedFloat32Array()
+var _arv_w := PackedFloat32Array()
+var _arv_h := PackedFloat32Array()
+var _arv_alfa := PackedFloat32Array()
+var _arv_alvo := PackedFloat32Array()
+var _arv_some := PackedByteArray()      ## 1 = fica transparente quando há tropas atrás
+var _prox_arv := 0.0
+var _orla: Array[Dictionary] = []
+var _enfeites: Array[Dictionary] = []
+var _sombras_fixas: Array[Dictionary] = []
+var _brilhos := PackedVector2Array()
+var _ciscos: Array[Dictionary] = []
+var _rotulos: Array[Dictionary] = []
+
+# efeitos
+var _c_dst: Array[Rect2] = []           ## corpos: onde e que desenho
+var _c_src: Array[Rect2] = []
+var _sangue := PackedVector2Array()
+var _espetadas := PackedVector2Array()  ## flechas no chão, aos pares de pontos
+var _marcas_sujas := false
+var _prox_marcas := 0.0
+var _flutuantes: Array[Dictionary] = []
+var _po: Array[Dictionary] = []
+var _pings: Array[Dictionary] = []
+var _fogo_amigo := {}
+var _prox_po := 0.0
+
+# listas para desenhar os vivos de trás para a frente
+var _dx := PackedFloat32Array()
+var _dy := PackedFloat32Array()
+var _dsx := PackedFloat32Array()
+var _dsy := PackedFloat32Array()
+var _dw := PackedFloat32Array()
+var _dh := PackedFloat32Array()
+var _da := PackedFloat32Array()
+var _dsomb := PackedByteArray()
+var _chaves := PackedInt64Array()
+var _faiscas := PackedVector2Array()
+var _cx_placa: Array = []
+
+# quanto custa cada imagem, em milésimos de segundo (para o mostrador do F3)
+var custo_regras := 0.0
+var custo_bonecos := 0.0
+var custo_desenho := 0.0
+var n_desenhados := 0
+
+
+func _ready() -> void:
+	Tema.preparar()
+	Figuras.preparar()
+	_rng.randomize()
+	_vista = SubViewport.new()
+	_vista.disable_3d = true
+	_vista.transparent_bg = false
+	_vista.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vista.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_vista.snap_2d_transforms_to_pixel = true
+	_vista.size = Vector2i(720, 405)
+	add_child(_vista)
+	_mundo = Node2D.new()
+	_vista.add_child(_mundo)
+	_chao = Sprite2D.new()
+	_chao.centered = false
+	_mundo.add_child(_chao)
+	_marcas = _camada(_mundo, _pintar_marcas)
+	_sob = _camada(_mundo, _pintar_sob)
+	_vivos = _camada(_mundo, _pintar_vivos)
+	_ar = _camada(_mundo, _pintar_ar)
+
+	_ecra = Sprite2D.new()
+	_ecra.centered = false
+	_ecra.texture = _vista.get_texture()
+	_ecra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_ecra)
+
+	# cantos do ecrã mais escuros, como ao cair da tarde
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.58, 1.0])
+	g.colors = PackedColorArray([Color(0.03, 0.04, 0.09, 0.0), Color(0.03, 0.04, 0.09, 0.0), Color(0.03, 0.04, 0.09, 0.5)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 256
+	gt.height = 256
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.18, 0.5)
+	_vinheta = Sprite2D.new()
+	_vinheta.centered = false
+	_vinheta.texture = gt
+	add_child(_vinheta)
+
+	# e uma luz quente a vir de poente (canto de cima, à esquerda)
+	var g2 := Gradient.new()
+	g2.offsets = PackedFloat32Array([0.0, 1.0])
+	g2.colors = PackedColorArray([Color(1.0, 0.6, 0.3, 0.17), Color(1.0, 0.6, 0.3, 0.0)])
+	var gt2 := GradientTexture2D.new()
+	gt2.gradient = g2
+	gt2.width = 256
+	gt2.height = 256
+	gt2.fill = GradientTexture2D.FILL_RADIAL
+	gt2.fill_from = Vector2(0.0, 0.0)
+	gt2.fill_to = Vector2(0.95, 0.55)
+	_sol = Sprite2D.new()
+	_sol.centered = false
+	_sol.texture = gt2
+	var soma := CanvasItemMaterial.new()
+	soma.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_sol.material = soma
+	add_child(_sol)
+
+	_sobre = _camada(self, _pintar_sobre)
+	for lado in 2:
+		var eq: Dictionary = Tema.EQUIPAS[lado]
+		var escura: Color = eq["escura"]
+		var clara: Color = eq["clara"]
+		_cx_placa.append([
+			_caixa_placa(Color(escura, 0.9), Color(clara, 0.85), 1),
+			_caixa_placa(Color(escura.lightened(0.12), 0.96), COR_SEL, 2),
+			_caixa_placa(Color(escura.lightened(0.08), 0.94), Color(1, 1, 1, 0.95), 2),
+			_caixa_placa(Color(0.92, 0.9, 0.84, 0.85), Color(clara, 0.9), 1),
+		])
+	get_viewport().size_changed.connect(_ajustar_ecra)
+
+
+func _camada(pai: Node, pintor: Callable) -> Tela:
+	var t := Tela.new()
+	t.pintor = pintor
+	pai.add_child(t)
+	return t
+
+
+func _caixa_placa(fundo: Color, borda: Color, grossura: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = fundo
+	s.border_color = borda
+	s.set_border_width_all(grossura)
+	s.set_corner_radius_all(4)
+	s.anti_aliasing = true
+	return s
+
+
+# ---------- começar uma batalha ----------
+
+## Monta um campo. "opcoes" são as de Batalha.criar; "e_montra" é a batalha que passa atrás do menu.
+func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
+	if b != null:
+		b.libertar()
+	cen = cenario
+	montra = e_montra
+	b = Batalha.criar(cenario, opcoes)
+	var semente := int(opcoes.get("semente", 1))
+	tropas.clear()
+	for u in b.unidades:
+		tropas.append(Tropa.new(u, semente))
+	sel.clear()
+	inspecionada = -1
+	hover = -1
+	pausa = false
+	velocidade = 1.0
+	_acum = 0.0
+	_fim_avisado = false
+	_tem_colinas = not b.terreno.colinas.is_empty()
+	_c_dst.clear()
+	_c_src.clear()
+	_sangue.clear()
+	_espetadas.clear()
+	_flutuantes.clear()
+	_po.clear()
+	_pings.clear()
+	_previa.clear()
+	_fogo_amigo.clear()
+	_marcas_sujas = true
+	_esq = false
+	_dir = false
+	_a_arrastar = false
+
+	arte_org = Vector2(-MARGEM_X, -MARGEM_CIMA)
+	arte_tam = Vector2(b.larg + MARGEM_X * 2.0, roundf(b.alt * KY) + MARGEM_CIMA + MARGEM_BAIXO)
+	var sem_campo := absi(String(cenario["id"]).hash()) % 9973
+	_montar_cenario(sem_campo)
+	_cozer_chao(sem_campo)
+	_ajustar_ecra()
+	enquadrar()
+	selecao_mudou.emit()
+
+
+func comecar() -> void:
+	if b != null:
+		b.comecar()
+		if not montra:
+			som.emit("trompa_inicio", centro.x, centro.y / KY, 0.8)
+
+
+func _montar_cenario(sem: int) -> void:
+	var t := b.terreno
+	var campo := Vector2(b.larg, b.alt)
+	var lista := Chao.arvores_das_matas(t, sem)
+	var n_matas := lista.size()
+	lista.append_array(Chao.aderecos_dos_ecos(t, sem))
+	_n_arv = lista.size()
+	_arv_wx.resize(_n_arv)
+	_arv_wy.resize(_n_arv)
+	_arv_dx.resize(_n_arv)
+	_arv_dy.resize(_n_arv)
+	_arv_sx.resize(_n_arv)
+	_arv_sy.resize(_n_arv)
+	_arv_w.resize(_n_arv)
+	_arv_h.resize(_n_arv)
+	_arv_alfa.resize(_n_arv)
+	_arv_alvo.resize(_n_arv)
+	_arv_some.resize(_n_arv)
+	_sombras_fixas.clear()
+	for j in _n_arv:
+		var d: Dictionary = lista[j]
+		var peca: Dictionary = Figuras.pecas[d["peca"]]
+		var r: Rect2 = peca["r"]
+		var pe: Vector2 = peca["pe"]
+		var wx: float = d["x"]
+		var wy: float = d["y"]
+		var a := _p(wx, wy)
+		_arv_wx[j] = wx
+		_arv_wy[j] = wy
+		_arv_dx[j] = roundf(a.x) - pe.x
+		_arv_dy[j] = roundf(a.y) - pe.y
+		_arv_sx[j] = r.position.x
+		_arv_sy[j] = r.position.y
+		_arv_w[j] = r.size.x
+		_arv_h[j] = r.size.y
+		_arv_alfa[j] = 1.0
+		_arv_alvo[j] = 1.0
+		_arv_some[j] = 1 if j < n_matas and r.size.y > 14.0 else 0
+		_sombras_fixas.append({"x": roundf(a.x), "y": roundf(a.y), "g": 2 if r.size.y > 30.0 else (1 if r.size.y > 14.0 else 0)})
+	_orla = Chao.arvores_da_orla(t, campo, arte_org, arte_tam, sem)
+
+	# brilhos na água e ciscos de luz perto das matas e dos ecos
+	_brilhos = Chao.brilhos_da_agua(t, campo, sem)
+	for i in _brilhos.size():
+		var w := _brilhos[i]
+		_brilhos[i] = _p(w.x, w.y)
+	_ciscos.clear()
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = sem + 4242
+	for f in t.florestas:
+		for _i in 9:
+			var ang := r2.randf() * TAU
+			var dd := 0.75 + r2.randf() * 0.5
+			var lx := cos(ang) * float(f["rx"]) * dd
+			var ly := sin(ang) * float(f["ry"]) * dd
+			_ciscos.append({"x": float(f["x"]) + lx * float(f["c"]) - ly * float(f["s"]), "y": float(f["y"]) + lx * float(f["s"]) + ly * float(f["c"]),
+				"f": r2.randf() * TAU, "cor": Color("ffe59a"), "sobe": false})
+	for e in t.ecos:
+		var bom: bool = e["tipo"] == "bom"
+		for _i in 12:
+			var ang2 := r2.randf() * TAU
+			var d2 := sqrt(r2.randf()) * float(e["r"]) * 0.9
+			_ciscos.append({"x": float(e["x"]) + cos(ang2) * d2, "y": float(e["y"]) + sin(ang2) * d2, "f": r2.randf() * TAU,
+				"cor": Color("ffd97a") if bom else Color("b58cf0"), "sobe": true})
+
+	# nomes dos sítios
+	_rotulos.clear()
+	var usados := {}
+	for e2 in t.ecos:
+		_rotulos.append({"x": float(e2["x"]), "y": float(e2["y"]) + float(e2["r"]) + 8.0, "txt": String(e2["nome"]), "eco": true, "bom": e2["tipo"] == "bom"})
+		usados[String(e2["nome"])] = true
+	for k in t.colinas:
+		if k.has("nome"):
+			_rotulos.append({"x": float(k["x"]), "y": float(k["y"]) + float(k["ry"]) * 0.45, "txt": String(k["nome"]), "eco": false, "bom": true})
+	for f2 in t.florestas:
+		if f2.has("nome"):
+			_rotulos.append({"x": float(f2["x"]), "y": float(f2["y"]) + float(f2["ry"]) + 4.0, "txt": String(f2["nome"]), "eco": false, "bom": true})
+	if t.tem_rio:
+		var xr := b.larg * 0.84
+		_rotulos.append({"x": xr, "y": t.rio_y(xr), "txt": String(t.rio.get("nome", "Rio")), "eco": false, "bom": true})
+		for v in t.vaus:
+			if v.has("nome") and not usados.has(String(v["nome"])):
+				_rotulos.append({"x": float(v["x"]), "y": float(v["y"]) + float(v["r"]) * 0.75, "txt": String(v["nome"]), "eco": false, "bom": true})
+
+
+## Pinta o chão uma vez para uma imagem (com as árvores de fora do campo e as sombras das de dentro).
+func _cozer_chao(sem: int) -> void:
+	var velho := _forno
+	_forno = SubViewport.new()
+	_forno.size = Vector2i(arte_tam)
+	_forno.disable_3d = true
+	_forno.transparent_bg = false
+	_forno.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_forno.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	var r := ColorRect.new()
+	r.size = arte_tam
+	var estrada := Chao.estrada_de(cen)
+	var larg_estrada := 12.0
+	if not estrada.is_empty():
+		larg_estrada = float(((cen["terreno"] as Dictionary)["estrada"] as Dictionary).get("largura", 12.0))
+	_enfeites = Chao.enfeites(b.terreno, Vector2(b.larg, b.alt), estrada, sem)
+	r.material = Chao.material(b.terreno, arte_org, arte_tam, Vector2(b.larg, b.alt), float(sem % 89), estrada, larg_estrada)
+	_forno.add_child(r)
+	var orla := Tela.new()
+	orla.position = -arte_org
+	orla.pintor = _pintar_orla
+	_forno.add_child(orla)
+	add_child(_forno)
+	_chao.texture = _forno.get_texture()
+	_chao.position = arte_org
+	if velho != null:
+		velho.queue_free()
+
+
+func _pintar_orla(ci: CanvasItem) -> void:
+	var atlas := Figuras.atlas
+	var sombras := [Figuras.pecas["sombra_p"], Figuras.pecas["sombra_a"], Figuras.pecas["sombra_g"]]
+	var cor_s := Color(1, 1, 1, 0.26)
+	for d0: Dictionary in _enfeites:
+		var pe0: Dictionary = Figuras.pecas[d0["peca"]]
+		var r0: Rect2 = pe0["r"]
+		var p0: Vector2 = pe0["pe"]
+		var a0 := _p(d0["x"], d0["y"])
+		ci.draw_texture_rect_region(atlas, Rect2(roundf(a0.x) - p0.x, roundf(a0.y) - p0.y, r0.size.x, r0.size.y), r0)
+	for s in _sombras_fixas:
+		var ps: Dictionary = sombras[int(s["g"])]
+		var rs: Rect2 = ps["r"]
+		ci.draw_texture_rect_region(atlas, Rect2(float(s["x"]) - rs.size.x * 0.35, float(s["y"]) - rs.size.y * 0.45, rs.size.x, rs.size.y), rs, cor_s)
+	var ordem := _orla.duplicate()
+	ordem.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return float(p["y"]) < float(q["y"]))
+	for d: Dictionary in ordem:
+		var peca: Dictionary = Figuras.pecas[d["peca"]]
+		var r: Rect2 = peca["r"]
+		var pe: Vector2 = peca["pe"]
+		var a := _p(d["x"], d["y"])
+		var fora := maxf(maxf(-float(d["x"]), float(d["x"]) - b.larg), maxf(-float(d["y"]), float(d["y"]) - b.alt))
+		var esc := 1.0 - clampf((fora - 40.0) / 240.0, 0.0, 1.0) * 0.5
+		ci.draw_texture_rect_region(atlas, Rect2(roundf(a.x) - pe.x, roundf(a.y) - pe.y, r.size.x, r.size.y), r, Color(esc, esc, minf(1.0, esc + 0.08), 1.0))
+
+
+# ---------- câmara ----------
+
+func _ajustar_ecra() -> void:
+	if b == null:
+		return
+	var jan := get_viewport_rect().size
+	zoom_min = clampi(ceili(maxf(jan.x / arte_tam.x, jan.y / arte_tam.y)), 1, ZOOM_MAX)
+	zoom = clampi(zoom, zoom_min, ZOOM_MAX)
+	var quer := Vector2i(ceili(jan.x / zoom) + 2, ceili(jan.y / zoom) + 2)
+	if _vista.size != quer:
+		_vista.size = quer
+	_ecra.scale = Vector2(zoom, zoom)
+	_vinheta.scale = jan / 256.0
+	_sol.scale = jan / 256.0
+
+
+## Põe a câmara no sítio de início: sobre a hoste do jogador (ou a meio do campo, na montra).
+func enquadrar() -> void:
+	var jan := get_viewport_rect().size
+	zoom = clampi(roundi(jan.y / 520.0), zoom_min, 3)
+	_ajustar_ecra()
+	var alvo := Vector2(b.larg / 2.0, b.alt / 2.0)
+	if not montra:
+		var s := Vector2.ZERO
+		var n := 0
+		for u in b.unidades:
+			if u.lado == 0:
+				s += Vector2(u.x, u.y)
+				n += 1
+		if n > 0:
+			alvo = s / n
+			alvo.y -= 170.0 / zoom
+	centro = _p(alvo.x, alvo.y)
+	_centro_alvo = centro
+	_posicionar_camara()
+
+
+func centrar_em(u: Unidade) -> void:
+	_centro_alvo = Chao.projetar(u.x, u.y, u.t_altura)
+
+
+func _mover_camara(delta: float) -> void:
+	if montra:
+		_centro_alvo = Vector2(b.larg * 0.5 + sin(_t * 0.045) * b.larg * 0.2, b.alt * KY * 0.5 + cos(_t * 0.06) * 40.0)
+	else:
+		var d := Vector2.ZERO
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			d.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			d.x += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+			d.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			d.y += 1.0
+		if d != Vector2.ZERO and not Input.is_key_pressed(KEY_CTRL):
+			_centro_alvo += d.normalized() * 620.0 * delta / zoom
+	centro = centro.lerp(_centro_alvo, 1.0 - exp(-12.0 * delta))
+
+
+func _posicionar_camara() -> void:
+	var jan := get_viewport_rect().size
+	var vis := jan / zoom
+	var lo := arte_org + vis / 2.0
+	var hi := arte_org + arte_tam - vis / 2.0
+	if lo.x <= hi.x:
+		centro.x = clampf(centro.x, lo.x, hi.x)
+		_centro_alvo.x = clampf(_centro_alvo.x, lo.x, hi.x)
+	else:
+		centro.x = arte_org.x + arte_tam.x / 2.0
+	if lo.y <= hi.y:
+		centro.y = clampf(centro.y, lo.y, hi.y)
+		_centro_alvo.y = clampf(_centro_alvo.y, lo.y, hi.y)
+	else:
+		centro.y = arte_org.y + arte_tam.y / 2.0
+	_tl = centro - vis / 2.0
+	var tli := _tl.floor()
+	_mundo.position = -tli
+	var treme := Vector2.ZERO
+	if _tremor > 0.0:
+		treme = Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * zoom * minf(1.0, _tremor * 5.0)
+	_ecra.position = -(_tl - tli) * zoom + treme
+	_vis = Rect2(tli, Vector2(_vista.size))
+
+
+func _zoom_em(pos: Vector2, sentido: int) -> void:
+	var novo := clampi(zoom + sentido, zoom_min, ZOOM_MAX)
+	if novo == zoom:
+		return
+	var a := ecra_para_arte(pos)
+	zoom = novo
+	_ajustar_ecra()
+	var jan := get_viewport_rect().size
+	centro = a - (pos - jan / 2.0) / zoom
+	_centro_alvo = centro
+	_posicionar_camara()
+
+
+# ---------- conversões ----------
+
+## Onde cai, em pixels de arte, um ponto do campo.
+func _p(wx: float, wy: float) -> Vector2:
+	var h := b.terreno.altura(wx, wy) if _tem_colinas else 0.0
+	return Vector2(wx, wy * KY - h * ALT_PX)
+
+
+func ecra_para_arte(pos: Vector2) -> Vector2:
+	return _tl + pos / zoom
+
+
+func arte_para_ecra(a: Vector2) -> Vector2:
+	return (a - _tl) * zoom
+
+
+func mundo_para_ecra(wx: float, wy: float) -> Vector2:
+	return (_p(wx, wy) - _tl) * zoom
+
+
+## Quão bem se ouve o que acontece neste ponto do campo: 1 se está à vista e perto, quase nada se está longe do ecrã.
+func ouvir(wx: float, wy: float) -> float:
+	var a := Vector2(wx, wy * KY)
+	var vis := get_viewport_rect().size / zoom
+	var d := maxf(absf(a.x - centro.x) / (vis.x * 0.5), absf(a.y - centro.y) / (vis.y * 0.5))
+	var perto := clampf(1.3 - d * 0.55, 0.1, 1.0)
+	return perto * (0.6 if zoom == 1 else (0.82 if zoom == 2 else 1.0))
+
+
+## Que ponto do campo está debaixo deste ponto do ecrã.
+func ecra_para_mundo(pos: Vector2) -> Vector2:
+	return _arte_para_mundo(ecra_para_arte(pos))
+
+
+func _arte_para_mundo(a: Vector2) -> Vector2:
+	var wy := a.y / KY
+	if _tem_colinas:
+		for _i in 6:
+			wy = (a.y + b.terreno.altura(a.x, wy) * ALT_PX) / KY
+	return Vector2(a.x, wy)
+
+
+# ---------- o tempo a passar ----------
+
+func _process(delta: float) -> void:
+	if b == null:
+		return
+	_t += delta
+	var dt_jogo := 0.0
+	var t0 := Time.get_ticks_usec()
+	if not pausa and b.comecou:
+		_acum += delta * velocidade
+		var passos := 0
+		while _acum >= PASSO and passos < 12:
+			b.passo(PASSO)
+			_acum -= PASSO
+			passos += 1
+			dt_jogo += PASSO
+			_ler_eventos()
+		if passos == 12:
+			_acum = 0.0
+	var t1 := Time.get_ticks_usec()
+	for t in tropas:
+		t.atualizar(dt_jogo)
+		if not t.caidos.is_empty():
+			_deixar_corpos(t)
+	custo_regras = lerpf(custo_regras, (t1 - t0) / 1000.0, 0.1)
+	custo_bonecos = lerpf(custo_bonecos, (Time.get_ticks_usec() - t1) / 1000.0, 0.1)
+	_efeitos(delta, dt_jogo)
+	if not montra:
+		_ver_rato()
+	_mover_camara(delta)
+	_posicionar_camara()
+	_sob.queue_redraw()
+	_vivos.queue_redraw()
+	_ar.queue_redraw()
+	_sobre.queue_redraw()
+	if _marcas_sujas and _t >= _prox_marcas:
+		_marcas_sujas = false
+		_prox_marcas = _t + 0.12
+		_marcas.queue_redraw()
+	if b.acabou and not _fim_avisado and b.depois_fim > 3.2:
+		_fim_avisado = true
+		batalha_acabou.emit(b.vencedor)
+
+
+func alternar_pausa() -> void:
+	if b == null or b.acabou:
+		return
+	if not b.comecou:
+		comecar()
+		pausa = false
+		return
+	pausa = not pausa
+
+
+func por_velocidade(v: float) -> void:
+	velocidade = v
+
+
+## Pode o jogador dar ordens agora?
+func pode_mandar() -> bool:
+	if b == null or montra or b.acabou:
+		return false
+	if (pausa or not b.comecou) and not bool(b.dif["ordens_em_pausa"]):
+		return false
+	return true
+
+
+# ---------- o que aconteceu → efeitos e avisos ----------
+
+func _ler_eventos() -> void:
+	for e: Dictionary in b.eventos:
+		var tipo: String = e["tipo"]
+		var lado := int(e.get("lado", -1))
+		var meu := lado == 0
+		var u: Unidade = null
+		if e.has("u"):
+			u = b.unidades[int(e["u"])]
+		var ex := float(e.get("x", 0.0))
+		var ey := float(e.get("y", 0.0))
+		match tipo:
+			"baixa":
+				tropas[u.id].causa = String(e["causa"])
+			"queda":
+				_espetar(e)
+				som.emit("flechas_caem", ex, ey, 0.5)
+			"carga":
+				for _k in 12:
+					_puf(ex + _rng.randf_range(-34.0, 34.0), ey + _rng.randf_range(-26.0, 26.0), 1.0)
+				var zona := int(e["zona"])
+				if e["travada"]:
+					_dizer(ex, ey, "Carga travada!", "mau" if meu else "bom")
+				elif zona == Contacto.RETAGUARDA:
+					_dizer(ex, ey, "Carga pela retaguarda!", "bom" if meu else "mau")
+				elif zona == Contacto.FLANCO:
+					_dizer(ex, ey, "Carga pelo flanco!", "bom" if meu else "mau")
+				elif e["cav"]:
+					_dizer(ex, ey, "Carga!", "bom" if meu else "mau")
+				if e["cav"] and _vis.grow(40.0).has_point(_p(ex, ey)):
+					_tremor = 0.22
+				som.emit("carga" if e["cav"] else "pancada_1", ex, ey, 0.9)
+			"flanco":
+				_dizer(ex, ey, "Pela retaguarda!" if int(e["zona"]) == Contacto.RETAGUARDA else "Pelo flanco!", "bom" if meu else "mau")
+				som.emit("pancada_2", ex, ey, 0.8)
+			"fuga":
+				_dizer(ex, ey, "Em fuga!", "mau" if meu else "bom")
+				som.emit("fuga" if meu else "brado", ex, ey, 0.75)
+				aviso.emit("%s quebraram e fogem." % u.nome, lado)
+			"reagrupar":
+				_dizer(ex, ey, "Voltam a formar", "bom" if meu else "mau")
+				aviso.emit("%s voltaram a formar." % u.nome, lado)
+			"destruida":
+				_dizer(ex, ey, "Destruídos", "mau" if meu else "bom")
+				aviso.emit("%s foram destruídos." % u.nome, lado)
+			"saiu":
+				aviso.emit("%s abandonaram o campo." % u.nome, lado)
+			"general_morto":
+				_dizer(ex, ey, "O teu general caiu!" if meu else "O general inimigo caiu!", "grande")
+				som.emit("tambor", centro.x, centro.y / KY, 1.0)
+				aviso.emit("O teu general caiu. A hoste vacila." if meu else "O Senhor de Korvath caiu. A hoste dele vacila.", lado)
+			"general_fugiu":
+				_dizer(ex, ey, "O teu general foge!" if meu else "O general inimigo foge!", "grande")
+				aviso.emit("A guarda do teu general fugiu." if meu else "O Senhor de Korvath fugiu.", lado)
+			"impetuoso":
+				_dizer(ex, ey, "Perseguem sem ordem!", "mau" if meu else "bom")
+				if meu:
+					aviso.emit("%s perseguem sem ordem. Por agora não obedecem." % u.nome, 0)
+			"fogo_amigo":
+				var antes := float(_fogo_amigo.get(u.id, -99.0))
+				if b.tempo - antes > 4.0:
+					_fogo_amigo[u.id] = b.tempo
+					_dizer(ex, ey, "Fogo amigo!", "mau" if meu else "bom")
+					if meu:
+						aviso.emit("As tuas flechas estão a cair sobre %s." % u.nome, 0)
+			"sem_flechas":
+				if meu:
+					aviso.emit("%s ficaram sem flechas." % u.nome, 0)
+			"colapso":
+				som.emit("trompa_longe", centro.x, centro.y / KY, 0.9)
+				aviso.emit("A hoste de %s debandou." % String(Cenarios.LADOS[lado]["nome"]), lado)
+	b.eventos.clear()
+
+
+func _dizer(wx: float, wy: float, texto: String, tom: String) -> void:
+	if _flutuantes.size() > 26:
+		_flutuantes.pop_front()
+	_flutuantes.append({"x": wx, "y": wy, "txt": texto, "tom": tom, "t": 0.0, "dur": 3.2 if tom == "grande" else 2.0})
+
+
+func _puf(wx: float, wy: float, forca: float) -> void:
+	if _po.size() > 140:
+		return
+	var a := _p(wx, wy)
+	_po.append({"x": a.x, "y": a.y, "vx": _rng.randf_range(-5.0, 5.0), "vy": -_rng.randf_range(3.0, 9.0) * forca,
+		"t": 0.0, "dur": _rng.randf_range(0.6, 1.3), "g": _rng.randi() % 2})
+
+
+func _espetar(e: Dictionary) -> void:
+	var n := mini(int(e["n"]), 9)
+	var c := cos(float(e["dir"]))
+	var s := sin(float(e["dir"]))
+	for _k in n:
+		var lat := _rng.randf_range(-1.0, 1.0) * float(e["w"])
+		var prof := _rng.randf_range(-1.0, 1.0) * (float(e["d"]) + 6.0)
+		var wx := float(e["x"]) - s * lat + c * prof
+		var wy := float(e["y"]) + c * lat + s * prof
+		if b.terreno.agua(wx, wy) == 2:
+			continue
+		var a := _p(wx, wy).round()
+		_espetadas.append(a)
+		_espetadas.append(a + Vector2(-1.0 if _rng.randf() < 0.5 else 1.0, -3.0))
+	if _espetadas.size() > 1400:
+		_espetadas = _espetadas.slice(400)
+	_marcas_sujas = true
+
+
+func _deixar_corpos(t: Tropa) -> void:
+	var lado := t.u.lado
+	var j := 0
+	while j < t.caidos.size():
+		var wx := t.caidos[j]
+		var wy := t.caidos[j + 1]
+		j += 2
+		if b.terreno.agua(wx, wy) == 2:
+			continue
+		var a := _p(wx, wy).round()
+		var nome := "morto_%d_%d" % [lado, _rng.randi() % 2]
+		if t.cavalo and _rng.randf() < 0.55:
+			nome = "cavalo_morto_%d" % (_rng.randi() % 2)
+		var peca: Dictionary = Figuras.pecas[nome]
+		var r: Rect2 = peca["r"]
+		var pe: Vector2 = peca["pe"]
+		_c_dst.append(Rect2(a.x - pe.x + _rng.randi_range(-1, 1), a.y - pe.y, r.size.x, r.size.y))
+		_c_src.append(r)
+		if _rng.randf() < 0.7:
+			_sangue.append(a + Vector2(_rng.randi_range(-4, 4), _rng.randi_range(-1, 2)))
+	if _sangue.size() > 900:
+		_sangue = _sangue.slice(200)
+	_marcas_sujas = true
+
+
+func _efeitos(delta: float, dt_jogo: float) -> void:
+	_tremor = maxf(0.0, _tremor - delta)
+	var i := _flutuantes.size() - 1
+	while i >= 0:
+		var f := _flutuantes[i]
+		f["t"] = float(f["t"]) + delta
+		if float(f["t"]) >= float(f["dur"]):
+			_flutuantes.remove_at(i)
+		i -= 1
+	i = _po.size() - 1
+	while i >= 0:
+		var p := _po[i]
+		p["t"] = float(p["t"]) + delta
+		p["x"] = float(p["x"]) + float(p["vx"]) * delta
+		p["y"] = float(p["y"]) + float(p["vy"]) * delta
+		if float(p["t"]) >= float(p["dur"]):
+			_po.remove_at(i)
+		i -= 1
+	i = _pings.size() - 1
+	while i >= 0:
+		var g := _pings[i]
+		g["t"] = float(g["t"]) + delta
+		if float(g["t"]) >= 0.55:
+			_pings.remove_at(i)
+		i -= 1
+	# cavalaria a galope levanta pó
+	if dt_jogo > 0.0:
+		_prox_po -= dt_jogo
+		if _prox_po <= 0.0:
+			_prox_po = 0.09
+			for t in tropas:
+				if t.cavalo and t.n > 0 and t.u.vel > 38.0:
+					var k := _rng.randi() % t.n
+					_puf(t.x[k], t.y[k], 0.6)
+	# as árvores ficam transparentes quando há tropas atrás delas
+	_prox_arv -= delta
+	if _prox_arv <= 0.0:
+		_prox_arv = 0.15
+		for j in _n_arv:
+			if _arv_some[j] == 0:
+				continue
+			var alvo := 1.0
+			var ax := _arv_wx[j]
+			var ay := _arv_wy[j]
+			for u in b.unidades:
+				if u.estado == Unidade.FORA:
+					continue
+				var ext := maxf(u.meia_larg, u.meia_prof) + 6.0
+				if u.estado == Unidade.FUGA:
+					ext = u.raio * 2.2
+				if absf(ax - u.x) < ext + 14.0 and ay > u.y - ext - 4.0 and ay < u.y + ext + 46.0:
+					alvo = 0.34
+					break
+			_arv_alvo[j] = alvo
+	for j in _n_arv:
+		if _arv_some[j] == 1 and _arv_alfa[j] != _arv_alvo[j]:
+			_arv_alfa[j] = move_toward(_arv_alfa[j], _arv_alvo[j], delta * 3.5)
+
+
+# ---------- desenhar: marcas no chão ----------
+
+func _pintar_marcas(ci: CanvasItem) -> void:
+	var atlas := Figuras.atlas
+	var branco: Rect2 = Figuras.pecas["branco"]["r"]
+	var cor_sangue := Color(0.42, 0.1, 0.12, 0.85)
+	for p in _sangue:
+		ci.draw_texture_rect_region(atlas, Rect2(p.x, p.y, 2, 1), branco, cor_sangue)
+	var cor_corpo := Color(0.86, 0.84, 0.86, 1.0)
+	for i in _c_dst.size():
+		ci.draw_texture_rect_region(atlas, _c_dst[i], _c_src[i], cor_corpo)
+	if _espetadas.size() >= 2:
+		ci.draw_multiline(_espetadas, Color(0.2, 0.16, 0.14, 0.95), -1.0)
+		var cor_pena := Color(0.93, 0.9, 0.82, 0.95)
+		var k := 1
+		while k < _espetadas.size():
+			var q := _espetadas[k]
+			ci.draw_texture_rect_region(atlas, Rect2(q.x, q.y - 1.0, 1, 1), branco, cor_pena)
+			k += 2
+
+
+# ---------- desenhar: por baixo dos bonecos ----------
+
+func _contorno(u: Unidade, folga: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	if u.estado == Unidade.FUGA:
+		var r := u.raio * 1.5 + folga
+		for k in 17:
+			var a := k * TAU / 16.0
+			pts.append(_p(u.x + cos(a) * r, u.y + sin(a) * r))
+		return pts
+	var fx := cos(u.dir)
+	var fy := sin(u.dir)
+	var w := u.meia_larg + folga
+	var d := u.meia_prof + folga
+	var cantos := [Vector2(-w, d), Vector2(w, d), Vector2(w, -d), Vector2(-w, -d), Vector2(-w, d)]
+	for i in 4:
+		var p0: Vector2 = cantos[i]
+		var p1: Vector2 = cantos[i + 1]
+		var partes := 6 if _tem_colinas else 1
+		for k in partes:
+			var q := p0.lerp(p1, float(k) / partes)
+			pts.append(_p(u.x - fy * q.x + fx * q.y, u.y + fx * q.x + fy * q.y))
+	pts.append(pts[0])
+	return pts
+
+
+func _contorno_em(x: float, y: float, frente: float, w: float, d: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var fx := cos(frente)
+	var fy := sin(frente)
+	for q: Vector2 in [Vector2(-w, d), Vector2(w, d), Vector2(w, -d), Vector2(-w, -d), Vector2(-w, d)]:
+		pts.append(_p(x - fy * q.x + fx * q.y, y + fx * q.x + fy * q.y))
+	return pts
+
+
+func _pintar_sob(ci: CanvasItem) -> void:
+	if b == null or montra:
+		return
+	for g in _pings:
+		var k := float(g["t"]) / 0.55
+		var r := 5.0 + k * 22.0
+		var cor: Color = g["cor"]
+		var pts := PackedVector2Array()
+		for i in 21:
+			var a := i * TAU / 20.0
+			pts.append(_p(float(g["x"]) + cos(a) * r, float(g["y"]) + sin(a) * r))
+		ci.draw_polyline(pts, Color(cor, 1.0 - k), -1.0)
+	for id in sel:
+		var u := b.unidades[id]
+		if u.estado == Unidade.FORA:
+			continue
+		var de := _p(u.x, u.y)
+		var o := u.ordem
+		if o != null and u.estado == Unidade.OK:
+			if o.tipo == Ordem.MOVER:
+				var ate := _p(o.x, o.y)
+				ci.draw_dashed_line(de, ate, Color(COR_SEL, 0.75), -1.0, 3.0)
+				if o.tem_frente:
+					ci.draw_polyline(_contorno_em(o.x, o.y, o.frente, u.meia_larg, u.meia_prof), Color(COR_SEL, 0.55), -1.0)
+				else:
+					ci.draw_polyline(PackedVector2Array([ate + Vector2(-3, 0), ate + Vector2(0, -2), ate + Vector2(3, 0), ate + Vector2(0, 2), ate + Vector2(-3, 0)]), Color(COR_SEL, 0.9), -1.0)
+				var ant := ate
+				for q in u.fila:
+					if q.tipo == Ordem.MOVER:
+						var prox := _p(q.x, q.y)
+						ci.draw_dashed_line(ant, prox, Color(COR_SEL, 0.45), -1.0, 3.0)
+						ant = prox
+			elif o.alvo >= 0 and not o.automatica:
+				var alvo := b.unidades[o.alvo]
+				if alvo.estado != Unidade.FORA:
+					ci.draw_dashed_line(de, _p(alvo.x, alvo.y), Color(COR_ALVO, 0.85), -1.0, 3.0)
+					ci.draw_polyline(_contorno(alvo, 3.0), Color(COR_ALVO, 0.7), -1.0)
+		var cs := _contorno(u, 3.0)
+		ci.draw_polyline(cs, COR_SEL, -1.0)
+		if u.estado == Unidade.OK:
+			# uma seta pequena a dizer para onde estão virados
+			var fx := cos(u.dir)
+			var fy := sin(u.dir)
+			var d := u.meia_prof + 3.0
+			ci.draw_polyline(PackedVector2Array([
+				_p(u.x + fx * d - fy * 5.0, u.y + fy * d + fx * 5.0), _p(u.x + fx * (d + 6.0), u.y + fy * (d + 6.0)),
+				_p(u.x + fx * d + fy * 5.0, u.y + fy * d - fx * 5.0)]), COR_SEL, -1.0)
+	if inspecionada >= 0:
+		var ui := b.unidades[inspecionada]
+		if ui.estado != Unidade.FORA:
+			ci.draw_polyline(_contorno(ui, 3.0), COR_ALVO, -1.0)
+	if hover >= 0 and not sel.has(hover) and hover != inspecionada:
+		var uh := b.unidades[hover]
+		if uh.estado != Unidade.FORA:
+			ci.draw_polyline(_contorno(uh, 3.0), Color(1, 1, 1, 0.8) if uh.lado == 0 else Color(COR_ALVO, 0.9), -1.0)
+	for g2: Array in _previa:
+		ci.draw_polyline(_contorno_em(g2[1], g2[2], g2[3], g2[4], g2[5]), Color(COR_SEL, 0.9), -1.0)
+		var fx2 := cos(float(g2[3]))
+		var fy2 := sin(float(g2[3]))
+		var d2: float = float(g2[5]) + 2.0
+		ci.draw_polyline(PackedVector2Array([
+			_p(g2[1] + fx2 * d2 - fy2 * 5.0, g2[2] + fy2 * d2 + fx2 * 5.0), _p(g2[1] + fx2 * (d2 + 7.0), g2[2] + fy2 * (d2 + 7.0)),
+			_p(g2[1] + fx2 * d2 + fy2 * 5.0, g2[2] + fy2 * d2 - fx2 * 5.0)]), Color(COR_SEL, 0.9), -1.0)
+
+
+# ---------- desenhar: bonecos e árvores, de trás para a frente ----------
+
+@warning_ignore("integer_division")
+func _pintar_vivos(ci: CanvasItem) -> void:
+	if b == null:
+		return
+	var t_ini := Time.get_ticks_usec()
+	var atlas := Figuras.atlas
+	var x0 := _vis.position.x - 14.0
+	var x1 := _vis.end.x + 14.0
+	var y0 := _vis.position.y - 4.0
+	var y1 := _vis.end.y + 26.0
+	var total := _n_arv + 8
+	for t in tropas:
+		total += t.n + 2
+	if _dx.size() < total:
+		var cap := total + 128
+		_dx.resize(cap)
+		_dy.resize(cap)
+		_dsx.resize(cap)
+		_dsy.resize(cap)
+		_dw.resize(cap)
+		_dh.resize(cap)
+		_da.resize(cap)
+		_dsomb.resize(cap)
+		_chaves.resize(cap)
+	var k := 0
+	var terreno := b.terreno
+	var colinas := _tem_colinas
+	var tempo := b.tempo
+	var pau: Dictionary = Figuras.pecas["pau"]
+	var pau_r: Rect2 = pau["r"]
+	_faiscas.clear()
+	for t in tropas:
+		var n := t.n
+		if n == 0:
+			continue
+		var u := t.u
+		var foge := u.estado == Unidade.FUGA
+		var alcance := maxf(u.meia_larg, u.meia_prof) + (150.0 if foge else 50.0)
+		var ca := Vector2(u.x, u.y * KY - u.t_altura * ALT_PX)
+		if ca.x < x0 - alcance or ca.x > x1 + alcance or ca.y < y0 - alcance or ca.y > y1 + alcance:
+			continue
+		var cav := t.cavalo
+		var base_i := (u.lado * 6 + t.tipo_i) * Figuras.N_VAR
+		var desde_tiro := tempo - u.t_tiro
+		var atira_agora := u.atira and desde_tiro < 0.8
+		var carga := cav and u.estado == Unidade.OK and (u.a_carregar or u.impeto > 0.0)
+		var cols := maxi(1, u.colunas)
+		var parede := u.parede
+		var sombra := 2 if cav else 1
+		var tx := t.x
+		var ty := t.y
+		var tox := t.ox
+		var toy := t.oy
+		var tg := t.golpe
+		var tanda := t.anda
+		var tfase := t.fase
+		var tvari := t.vari
+		var porta := t.porta if not foge else -1
+		for i in n:
+			var wx := tx[i]
+			var wy := ty[i]
+			var h := terreno.altura(wx, wy) if colinas else 0.0
+			var axp := wx
+			var ayp := wy * KY - h * ALT_PX
+			if axp < x0 or axp > x1 or ayp < y0 or ayp > y1:
+				continue
+			var pose := 0
+			var salto := 0.0
+			var g := tg[i]
+			if g > 0.0:
+				var kk := sin(PI * (1.0 - g / Tropa.T_GOLPE)) * 2.6
+				axp += t.gx[i] * kk
+				ayp += t.gy[i] * kk * KY
+				pose = 3
+				if g > 0.14 and g < 0.2 and (i & 1) == 0:
+					_faiscas.append(Vector2(axp + t.gx[i] * 5.0, ayp + t.gy[i] * 4.0 - (9.0 if cav else 6.0)))
+			elif tanda[i] == 1:
+				var f := int(tfase[i]) & 3
+				if cav:
+					pose = 3 if carga else (1 if (f & 1) == 0 else 2)
+					salto = 1.0 if (f & 1) == 1 else 0.0
+				else:
+					pose = 1 if f == 0 else (2 if f == 2 else 0)
+			elif atira_agora and desde_tiro > t.atraso[i] * 0.35 and desde_tiro < t.atraso[i] * 0.35 + 0.42:
+				pose = 3
+			elif parede and i < cols:
+				pose = 3
+			var oxv := tox[i]
+			var oyv := toy[i]
+			var vista := 0
+			if absf(oxv) > absf(oyv) * 0.9:
+				vista = 2 if oxv > 0.0 else 3
+			elif oyv > 0.0:
+				vista = 1
+			var idx := ((base_i + tvari[i]) * 4 + vista) * 4 + pose
+			var px := roundf(axp) - 11.0
+			var py := roundf(ayp) - 21.0 - salto
+			_dx[k] = px
+			_dy[k] = py
+			_dsx[k] = (idx % 32) * 23
+			_dsy[k] = (idx / 32) * 24
+			_dw[k] = 23.0
+			_dh[k] = 24.0
+			_da[k] = 1.0
+			_dsomb[k] = sombra
+			_chaves[k] = ((int(wy * 8.0) + 16384) << 20) | k
+			k += 1
+			if i == porta:
+				# o estandarte: um pau e um pano que abana
+				var nome := ("bandeira_g_%d_%d" if u.e_general else "bandeira_%d_%d") % [u.lado, (int(_t * 2.6) + u.id) & 1]
+				var pano: Rect2 = Figuras.pecas[nome]["r"]
+				var bx := px + (17.0 if not cav else 15.0)
+				var by := py - (8.0 if cav else 3.0)
+				_dx[k] = bx
+				_dy[k] = by
+				_dsx[k] = pau_r.position.x
+				_dsy[k] = pau_r.position.y
+				_dw[k] = pau_r.size.x
+				_dh[k] = pau_r.size.y
+				_da[k] = 1.0
+				_dsomb[k] = 0
+				_chaves[k] = ((int(wy * 8.0) + 16385) << 20) | k
+				k += 1
+				_dx[k] = bx + 2.0
+				_dy[k] = by + 1.0
+				_dsx[k] = pano.position.x
+				_dsy[k] = pano.position.y
+				_dw[k] = pano.size.x
+				_dh[k] = pano.size.y
+				_da[k] = 1.0
+				_dsomb[k] = 0
+				_chaves[k] = ((int(wy * 8.0) + 16385) << 20) | k
+				k += 1
+	for j in _n_arv:
+		var dxj := _arv_dx[j]
+		var dyj := _arv_dy[j]
+		if dxj > x1 or dxj + _arv_w[j] < x0 or dyj > y1 or dyj + _arv_h[j] < y0:
+			continue
+		_dx[k] = dxj
+		_dy[k] = dyj
+		_dsx[k] = _arv_sx[j]
+		_dsy[k] = _arv_sy[j]
+		_dw[k] = _arv_w[j]
+		_dh[k] = _arv_h[j]
+		_da[k] = _arv_alfa[j]
+		_dsomb[k] = 0
+		_chaves[k] = ((int(_arv_wy[j] * 8.0) + 16384) << 20) | k
+		k += 1
+
+	# sombras primeiro, depois tudo por ordem de profundidade
+	var s_p: Rect2 = Figuras.pecas["sombra_p"]["r"]
+	var s_c: Rect2 = Figuras.pecas["sombra_c"]["r"]
+	for i in k:
+		var s := _dsomb[i]
+		if s == 1:
+			ci.draw_texture_rect_region(atlas, Rect2(_dx[i] + 8.0, _dy[i] + 20.0, 9.0, 4.0), s_p, COR_SOMBRA)
+		elif s == 2:
+			ci.draw_texture_rect_region(atlas, Rect2(_dx[i] + 4.0, _dy[i] + 18.0, 17.0, 6.0), s_c, COR_SOMBRA)
+	var ordem := _chaves.slice(0, k)
+	ordem.sort()
+	var branco := Color.WHITE
+	for chave in ordem:
+		var i := chave & 0xFFFFF
+		var alfa := _da[i]
+		ci.draw_texture_rect_region(atlas, Rect2(_dx[i], _dy[i], _dw[i], _dh[i]), Rect2(_dsx[i], _dsy[i], _dw[i], _dh[i]),
+			branco if alfa >= 1.0 else Color(1, 1, 1, alfa))
+	# faíscas dos golpes
+	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
+	for p in _faiscas:
+		ci.draw_texture_rect_region(atlas, Rect2(roundf(p.x), roundf(p.y), 1, 1), pixel, Color(1, 0.97, 0.85))
+	n_desenhados = k
+	custo_desenho = lerpf(custo_desenho, (Time.get_ticks_usec() - t_ini) / 1000.0, 0.1)
+
+
+# ---------- desenhar: o que anda no ar ----------
+
+static func _acaso(n: int) -> float:
+	var s := sin(float(n) * 12.9898) * 43758.5453
+	return s - floorf(s)
+
+
+func _pintar_ar(ci: CanvasItem) -> void:
+	if b == null:
+		return
+	var atlas := Figuras.atlas
+	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
+	var vis := _vis.grow(8.0)
+	# brilhos da água
+	for i in _brilhos.size():
+		var p := _brilhos[i]
+		if not vis.has_point(p):
+			continue
+		var s := sin(_t * (1.1 + (i % 5) * 0.23) + i * 1.7)
+		if s > 0.55:
+			ci.draw_texture_rect_region(atlas, Rect2(p.x, p.y, 2 if s > 0.85 else 1, 1), pixel, Color(1.0, 0.96, 0.82, 0.9))
+	# ciscos de luz
+	for i in _ciscos.size():
+		var c := _ciscos[i]
+		var fase: float = c["f"]
+		var wx := float(c["x"]) + sin(_t * 0.31 + fase) * 9.0
+		var wy := float(c["y"]) + cos(_t * 0.23 + fase * 1.3) * 6.0
+		var a := _p(wx, wy)
+		if c["sobe"]:
+			a.y -= fposmod(_t * 5.0 + fase * 7.0, 22.0)
+		else:
+			a.y -= 8.0 + sin(_t * 0.5 + fase) * 5.0
+		if not vis.has_point(a):
+			continue
+		var brilho := 0.5 + 0.5 * sin(_t * 1.7 + fase * 3.0)
+		if brilho > 0.25:
+			ci.draw_texture_rect_region(atlas, Rect2(roundf(a.x), roundf(a.y), 1, 1), pixel, Color(c["cor"], brilho * 0.9))
+	# flechas no ar
+	if not b.salvas.is_empty():
+		var pts := PackedVector2Array()
+		var pontas := PackedVector2Array()
+		for v: Dictionary in b.salvas:
+			var prog := float(v["t"]) / float(v["T"])
+			var n := int(v["n"])
+			var sem := int(v["semente"]) % 100000
+			var sdir := float(v["sdir"])
+			var tdir := float(v["tdir"])
+			var srx := -sin(sdir)
+			var sry := cos(sdir)
+			var trx := -sin(tdir)
+			var try_ := cos(tdir)
+			var dist := Vector2(float(v["ax"]) - float(v["sx"]), float(v["ay"]) - float(v["sy"])).length()
+			for j in n:
+				var r1 := _acaso(sem + j * 3)
+				var r2 := _acaso(sem + j * 3 + 1)
+				var r3 := _acaso(sem + j * 3 + 2)
+				var pj := clampf(prog * 1.14 - r3 * 0.14, 0.0, 1.0)
+				if pj <= 0.02 or pj >= 1.0:
+					continue
+				var ix := float(v["sx"]) + srx * (r1 * 2.0 - 1.0) * float(v["sw"])
+				var iy := float(v["sy"]) + sry * (r1 * 2.0 - 1.0) * float(v["sw"])
+				var fx := float(v["ax"]) + trx * (r2 * 2.0 - 1.0) * float(v["tw"]) + try_ * (r3 * 2.0 - 1.0) * float(v["td"])
+				var fy := float(v["ay"]) + try_ * (r2 * 2.0 - 1.0) * float(v["tw"]) - trx * (r3 * 2.0 - 1.0) * float(v["td"])
+				var p0 := pj - 0.05
+				var a1 := _p(lerpf(ix, fx, pj), lerpf(iy, fy, pj)) - Vector2(0.0, sin(PI * pj) * dist * 0.2 + 6.0 * (1.0 - pj))
+				var a0 := _p(lerpf(ix, fx, p0), lerpf(iy, fy, p0)) - Vector2(0.0, sin(PI * p0) * dist * 0.2 + 6.0 * (1.0 - p0))
+				if not vis.has_point(a1):
+					continue
+				pts.append(a0)
+				pts.append(a1)
+				pontas.append(a1)
+		if pts.size() >= 2:
+			ci.draw_multiline(pts, Color(0.16, 0.13, 0.12), -1.0)
+			for q in pontas:
+				ci.draw_texture_rect_region(atlas, Rect2(roundf(q.x), roundf(q.y), 1, 1), pixel, Color(0.95, 0.93, 0.86))
+	# pó
+	var po1: Rect2 = Figuras.pecas["po_1"]["r"]
+	var po2: Rect2 = Figuras.pecas["po_2"]["r"]
+	for d in _po:
+		var k := float(d["t"]) / float(d["dur"])
+		var r: Rect2 = po2 if int(d["g"]) == 1 and k < 0.6 else po1
+		ci.draw_texture_rect_region(atlas, Rect2(roundf(float(d["x"])) - 2.0, roundf(float(d["y"])) - 2.0, r.size.x, r.size.y), r, Color(0.84, 0.76, 0.6, 0.6 * (1.0 - k)))
+
+
+# ---------- desenhar: por cima de tudo, em tamanho real ----------
+
+func _pintar_sobre(ci: CanvasItem) -> void:
+	if b == null:
+		return
+	var jan := get_viewport_rect().size
+	_placas.clear()
+	if not montra:
+		# nomes dos sítios
+		if zoom <= 3:
+			for r in _rotulos:
+				var p := mundo_para_ecra(r["x"], r["y"])
+				if p.x < -200.0 or p.x > jan.x + 200.0 or p.y < -40.0 or p.y > jan.y + 40.0:
+					continue
+				var txt: String = r["txt"]
+				var tam := 15 if zoom == 1 else 17
+				var larg := Tema.titulo_mapa.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+				var org := Vector2(roundf(p.x - larg / 2.0), roundf(p.y + tam))
+				var cor := Color(Tema.OSSO, 0.74)
+				if r["eco"]:
+					cor = Color("ffe2a0") if r["bom"] else Color("d2b4ff")
+				ci.draw_string_outline(Tema.titulo_mapa, org, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 4, Color(0.04, 0.06, 0.09, 0.62))
+				ci.draw_string(Tema.titulo_mapa, org, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+		# estandartes de cada unidade
+		var esc := 0.86 if zoom == 1 else 1.0
+		var pw := roundf(30.0 * esc)
+		var ph := roundf(21.0 * esc)
+		for u in b.unidades:
+			if u.estado == Unidade.FORA:
+				continue
+			var foge := u.estado == Unidade.FUGA
+			var topo := (u.meia_prof if not foge else u.raio) * KY + (30.0 if u.tipo.cavalaria else 23.0)
+			var c := (Chao.projetar(u.x, u.y, u.t_altura) - Vector2(0.0, topo) - _tl) * zoom
+			var rect := Rect2(roundf(c.x - pw / 2.0), roundf(c.y - ph - 6.0), pw, ph)
+			if rect.end.x < 0.0 or rect.position.x > jan.x or rect.end.y < 0.0 or rect.position.y > jan.y:
+				continue
+			_placas[u.id] = rect.grow(3.0)
+			var estilo := 0
+			if sel.has(u.id) or u.id == inspecionada:
+				estilo = 1
+			elif u.id == hover:
+				estilo = 2
+			if foge:
+				if fmod(_t, 0.8) < 0.4:
+					estilo = 3
+			var caixa: StyleBoxFlat = _cx_placa[u.lado][estilo]
+			ci.draw_style_box(caixa, rect)
+			var cor_icone := Tema.OSSO if estilo != 3 else Color(Tema.EQUIPAS[u.lado]["escura"])
+			var ie := 15.0 * esc / 24.0
+			Icones.desenhar(ci, u.tipo.chave, rect.position + Vector2((pw - 24.0 * ie) / 2.0, (ph - 24.0 * ie) / 2.0), ie, cor_icone)
+			# força (comprimento) e moral (cor)
+			var barra := Rect2(rect.position.x, rect.end.y + 2.0, pw, 4.0)
+			ci.draw_rect(barra, Color(0.04, 0.05, 0.08, 0.85))
+			var frac := clampf(float(u.homens) / u.homens_max, 0.0, 1.0)
+			var cor_b := Tema.tom(u.moral, 55.0, 30.0) if not foge else Color(0.85, 0.85, 0.85)
+			ci.draw_rect(Rect2(barra.position.x + 1.0, barra.position.y + 1.0, maxf(1.0, (pw - 2.0) * frac), 2.0), cor_b)
+			if u.descontrolo > 0.0 and u.estado == Unidade.OK:
+				ci.draw_string(Tema.texto_extra, rect.position + Vector2(pw + 3.0, ph - 4.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Tema.MAU)
+	# textos que sobem
+	for f in _flutuantes:
+		var k := float(f["t"]) / float(f["dur"])
+		var p2 := mundo_para_ecra(f["x"], f["y"]) - Vector2(0.0, 26.0 * zoom * 0.5 + 34.0 + float(f["t"]) * 16.0)
+		var grande: bool = f["tom"] == "grande"
+		var tam2 := 24 if grande else 17
+		var cor2 := Tema.OURO if grande else (Tema.BOM if f["tom"] == "bom" else Tema.MAU)
+		var alfa := 1.0 - smoothstep(0.65, 1.0, k)
+		var txt2: String = f["txt"]
+		var fonte := Tema.titulo_forte if grande else Tema.texto_extra
+		var l2 := fonte.get_string_size(txt2, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2).x
+		var org2 := Vector2(roundf(p2.x - l2 / 2.0), roundf(p2.y))
+		ci.draw_string_outline(fonte, org2, txt2, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2, 5, Color(0.05, 0.06, 0.09, 0.9 * alfa))
+		ci.draw_string(fonte, org2, txt2, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2, Color(cor2, alfa))
+	# retângulo de escolha
+	if _esq and _rato.distance_to(_esq_ini) > 6.0:
+		var rr := Rect2(_esq_ini, _rato - _esq_ini).abs()
+		ci.draw_rect(rr, Color(COR_SEL, 0.12))
+		ci.draw_rect(rr, Color(COR_SEL, 0.9), false, 1.0)
+
+
+# ---------- rato e teclado ----------
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if b == null or montra:
+		return
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		_rato = mb.position
+		match mb.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				if mb.pressed:
+					_zoom_em(mb.position, 1)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if mb.pressed:
+					_zoom_em(mb.position, -1)
+			MOUSE_BUTTON_MIDDLE:
+				_a_arrastar = mb.pressed
+			MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_esq = true
+					_esq_ini = mb.position
+					_esq_duplo = mb.double_click
+				elif _esq:
+					_esq = false
+					_largar_esquerdo(mb.position, mb.shift_pressed)
+			MOUSE_BUTTON_RIGHT:
+				if mb.pressed:
+					_dir = true
+					_dir_ini = mb.position
+					_dir_duplo = mb.double_click
+				elif _dir:
+					_dir = false
+					_previa.clear()
+					_largar_direito(mb.position, mb.shift_pressed)
+	elif ev is InputEventMouseMotion:
+		var mm := ev as InputEventMouseMotion
+		_rato = mm.position
+		if _a_arrastar:
+			_centro_alvo -= mm.relative / zoom
+			centro = _centro_alvo
+	elif ev is InputEventKey:
+		var k := ev as InputEventKey
+		if not k.pressed or k.echo:
+			return
+		match k.keycode:
+			KEY_SPACE:
+				alternar_pausa()
+			KEY_1:
+				por_velocidade(0.5)
+			KEY_2:
+				por_velocidade(1.0)
+			KEY_3:
+				por_velocidade(2.0)
+			KEY_4:
+				por_velocidade(4.0)
+			KEY_H:
+				pediu.emit("ajuda")
+			KEY_ESCAPE:
+				if not sel.is_empty() or inspecionada >= 0:
+					sel.clear()
+					inspecionada = -1
+					selecao_mudou.emit()
+				else:
+					pediu.emit("menu")
+			KEY_T:
+				ordem_parar()
+			KEY_R:
+				ordem_correr()
+			KEY_F:
+				ordem_fogo()
+			KEY_Z:
+				ordem_formacao(Unidade.LINHA)
+			KEY_X:
+				ordem_formacao(Unidade.PAREDE)
+			KEY_C:
+				ordem_formacao(Unidade.QUADRADO)
+			KEY_V:
+				ordem_formacao(Unidade.CUNHA)
+			KEY_Q:
+				ordem_postura(Unidade.DEFENSIVA)
+			KEY_E:
+				ordem_postura(Unidade.AGRESSIVA)
+			KEY_A:
+				if k.ctrl_pressed:
+					sel.clear()
+					for u in b.unidades:
+						if u.lado == 0 and u.estado == Unidade.OK:
+							sel.append(u.id)
+					inspecionada = -1
+					selecao_mudou.emit()
+
+
+## O que está debaixo do rato, e a pré-visualização de quando se arrasta com o botão direito.
+func _ver_rato() -> void:
+	var sobre_painel := get_viewport().gui_get_hovered_control() != null
+	_rato = get_viewport().get_mouse_position()
+	if sobre_painel and not _esq and not _dir:
+		hover = -1
+		return
+	var u := _apanhar(_rato)
+	hover = u.id if u != null else -1
+	_previa.clear()
+	if _dir and _rato.distance_to(_dir_ini) > 14.0:
+		var us := minhas()
+		if not us.is_empty():
+			var w0 := ecra_para_mundo(_dir_ini)
+			var w1 := ecra_para_mundo(_rato)
+			var frente := atan2(w1.y - w0.y, w1.x - w0.x)
+			for o: Array in _alinhar(us, w0.x, w0.y, frente):
+				var uu: Unidade = o[0]
+				_previa.append([uu.id, o[1], o[2], frente, uu.meia_larg, uu.meia_prof])
+
+
+func _dist_unidade(u: Unidade, w: Vector2) -> float:
+	var dx := w.x - u.x
+	var dy := w.y - u.y
+	if u.estado == Unidade.FUGA:
+		return maxf(0.0, sqrt(dx * dx + dy * dy) - u.raio * 1.5)
+	var fx := cos(u.dir)
+	var fy := sin(u.dir)
+	var lf := dx * fx + dy * fy
+	var ll := -dx * fy + dy * fx
+	var ox := maxf(absf(ll) - u.meia_larg, 0.0)
+	var oy := maxf(absf(lf) - u.meia_prof, 0.0)
+	return sqrt(ox * ox + oy * oy)
+
+
+## A unidade que está neste ponto do ecrã (ou null).
+func _apanhar(pos: Vector2) -> Unidade:
+	for id: int in _placas:
+		var r: Rect2 = _placas[id]
+		if r.has_point(pos):
+			return b.unidades[id]
+	var a := ecra_para_arte(pos)
+	var w := _arte_para_mundo(a)
+	var w2 := _arte_para_mundo(a + Vector2(0.0, 8.0))      # os bonecos têm altura: também conta um pouco abaixo
+	var melhor: Unidade = null
+	var md := 7.0
+	for u in b.unidades:
+		if u.estado == Unidade.FORA:
+			continue
+		var d := minf(_dist_unidade(u, w), _dist_unidade(u, w2))
+		if d < md:
+			md = d
+			melhor = u
+	return melhor
+
+
+func _largar_esquerdo(pos: Vector2, shift: bool) -> void:
+	if pos.distance_to(_esq_ini) > 6.0:
+		var rr := Rect2(_esq_ini, pos - _esq_ini).abs()
+		if not shift:
+			sel.clear()
+		for u in b.unidades:
+			if u.lado != 0 or u.estado == Unidade.FORA:
+				continue
+			var c := mundo_para_ecra(u.x, u.y) - Vector2(0.0, 6.0 * zoom)
+			if rr.has_point(c) and not sel.has(u.id):
+				sel.append(u.id)
+		inspecionada = -1
+	else:
+		var u := _apanhar(pos)
+		if u != null and u.lado == 0:
+			inspecionada = -1
+			if _esq_duplo:
+				sel.clear()
+				for o in b.unidades:
+					if o.lado == 0 and o.estado == Unidade.OK and o.tipo == u.tipo:
+						sel.append(o.id)
+			elif shift:
+				if sel.has(u.id):
+					sel.erase(u.id)
+				else:
+					sel.append(u.id)
+			else:
+				sel.clear()
+				sel.append(u.id)
+		elif u != null:
+			inspecionada = u.id
+			sel.clear()
+		elif not shift:
+			sel.clear()
+			inspecionada = -1
+	selecao_mudou.emit()
+
+
+func _largar_direito(pos: Vector2, shift: bool) -> void:
+	var us := minhas()
+	if us.is_empty():
+		for id in sel:
+			var su := b.unidades[id]
+			if su.lado == 0 and su.estado == Unidade.OK and su.descontrolo > 0.0:
+				_dizer(su.x, su.y, "Não obedecem!", "mau")
+		return
+	if not pode_mandar():
+		if b.acabou:
+			return
+		recusado.emit("Em Marechal não se dão ordens em pausa." if b.comecou else "Em Marechal as ordens só se dão com a batalha a correr.")
+		return
+	var w0 := ecra_para_mundo(_dir_ini)
+	if pos.distance_to(_dir_ini) > 14.0:
+		var w1 := ecra_para_mundo(pos)
+		var frente := atan2(w1.y - w0.y, w1.x - w0.x)
+		for o: Array in _alinhar(us, w0.x, w0.y, frente):
+			var u: Unidade = o[0]
+			b.mandar_mover(u, o[1], o[2], true, frente, u.correr or _dir_duplo, shift)
+		_pings.append({"x": w0.x, "y": w0.y, "t": 0.0, "cor": COR_SEL})
+		som.emit("ordem", w0.x, w0.y, 0.7)
+		return
+	var alvo := _apanhar(pos)
+	if alvo != null and alvo.lado == 1:
+		for u2 in us:
+			b.mandar_atacar(u2, alvo.id, u2.correr or _dir_duplo, shift)
+		_pings.append({"x": alvo.x, "y": alvo.y, "t": 0.0, "cor": COR_ALVO})
+		som.emit("ordem", alvo.x, alvo.y, 0.7)
+		return
+	var c := Vector2.ZERO
+	for u3 in us:
+		c += Vector2(u3.x, u3.y)
+	c /= us.size()
+	for u4 in us:
+		b.mandar_mover(u4, w0.x + u4.x - c.x, w0.y + u4.y - c.y, false, 0.0, u4.correr or _dir_duplo, shift)
+	_pings.append({"x": w0.x, "y": w0.y, "t": 0.0, "cor": COR_SEL})
+	som.emit("ordem", w0.x, w0.y, 0.7)
+
+
+## Põe as unidades em linha, viradas para "frente": infantaria ao meio, cavalaria nas pontas,
+## arqueiros atrás e o general atrás de todos. Devolve uma lista de [unidade, x, y].
+func _alinhar(us: Array[Unidade], x: float, y: float, frente: float) -> Array:
+	var lx := -sin(frente)
+	var ly := cos(frente)
+	var fx := cos(frente)
+	var fy := sin(frente)
+	var linha: Array[Unidade] = []
+	var cav: Array[Unidade] = []
+	var arq: Array[Unidade] = []
+	var gen: Array[Unidade] = []
+	for u in us:
+		if u.e_general:
+			gen.append(u)
+		elif u.papel == "cav":
+			cav.append(u)
+		elif u.papel == "tiro":
+			arq.append(u)
+		else:
+			linha.append(u)
+	var por_lado := func(p: Unidade, q: Unidade) -> bool: return p.x * lx + p.y * ly < q.x * lx + q.y * ly
+	linha.sort_custom(por_lado)
+	cav.sort_custom(por_lado)
+	arq.sort_custom(por_lado)
+	var primeira: Array[Unidade] = []
+	if not linha.is_empty():
+		var meio := ceili(cav.size() / 2.0)
+		for i in meio:
+			primeira.append(cav[i])
+		for u2 in linha:
+			primeira.append(u2)
+		for i in range(meio, cav.size()):
+			primeira.append(cav[i])
+	else:
+		primeira = cav
+	var segunda := arq
+	if primeira.is_empty():
+		primeira = segunda
+		segunda = []
+	if primeira.is_empty():
+		primeira = gen
+		gen = []
+	var out := []
+	var tot := 0.0
+	for i in primeira.size():
+		tot += primeira[i].meia_larg * 2.0
+		if i > 0:
+			tot += 34.0 if (primeira[i].tipo.cavalaria or primeira[i - 1].tipo.cavalaria) else 15.0
+	var pos := -tot / 2.0
+	for i in primeira.size():
+		if i > 0:
+			pos += 34.0 if (primeira[i].tipo.cavalaria or primeira[i - 1].tipo.cavalaria) else 15.0
+		var c := pos + primeira[i].meia_larg
+		pos += primeira[i].meia_larg * 2.0
+		out.append([primeira[i], x + lx * c, y + ly * c])
+	if not segunda.is_empty():
+		var tot2 := 0.0
+		for u3 in segunda:
+			tot2 += u3.meia_larg * 2.0
+		var gap := 0.0
+		if segunda.size() > 1:
+			gap = maxf(15.0, (maxf(tot, tot2) * 0.7 - tot2) / (segunda.size() - 1))
+		var pos2 := -(tot2 + gap * (segunda.size() - 1)) / 2.0
+		for u4 in segunda:
+			var c2 := pos2 + u4.meia_larg
+			pos2 += u4.meia_larg * 2.0 + gap
+			out.append([u4, x + lx * c2 - fx * 56.0, y + ly * c2 - fy * 56.0])
+	var recuo := 118.0 if not segunda.is_empty() else 100.0
+	for i in gen.size():
+		out.append([gen[i], x + lx * i * 90.0 - fx * recuo, y + ly * i * 90.0 - fy * recuo])
+	return out
+
+
+# ---------- ordens (também chamadas pelos botões da interface) ----------
+
+## As unidades escolhidas que são do jogador e obedecem.
+func minhas() -> Array[Unidade]:
+	var out: Array[Unidade] = []
+	if b == null:
+		return out
+	for id in sel:
+		var u := b.unidades[id]
+		if u.lado == 0 and b.pode_receber_ordens(u):
+			out.append(u)
+	return out
+
+
+func _posso() -> bool:
+	if pode_mandar():
+		return true
+	if b != null and not b.acabou and not montra:
+		recusado.emit("Em Marechal não se dão ordens em pausa.")
+	return false
+
+
+func ordem_parar() -> void:
+	if not _posso():
+		return
+	for u in minhas():
+		b.mandar_parar(u)
+
+
+func ordem_correr() -> void:
+	var us := minhas()
+	if us.is_empty():
+		return
+	var ligar := false
+	for u in us:
+		if not u.correr:
+			ligar = true
+	for u in us:
+		u.correr = ligar
+		if u.ordem != null:
+			u.ordem.correr = ligar
+
+
+## Arqueiros: suster o fogo (não disparam até nova ordem) ou voltar a disparar.
+func ordem_fogo() -> void:
+	var us: Array[Unidade] = []
+	for u in minhas():
+		if u.atira:
+			us.append(u)
+	if us.is_empty():
+		return
+	var suster := false
+	for u in us:
+		if not u.suster_fogo:
+			suster = true
+	for u in us:
+		u.suster_fogo = suster
+
+
+func ordem_formacao(f: int) -> void:
+	if not _posso():
+		return
+	for u in minhas():
+		b.mudar_formacao(u, f)
+
+
+## Põe a postura; se todas já a tiverem, volta ao normal.
+func ordem_postura(p: int) -> void:
+	var us := minhas()
+	if us.is_empty():
+		return
+	var todas := true
+	for u in us:
+		if u.postura != p:
+			todas = false
+	for u in us:
+		b.mudar_postura(u, Unidade.NORMAL if todas else p)
+
+
+## Escolhe uma unidade (pelos cartões da interface).
+func escolher(id: int, juntar: bool) -> void:
+	inspecionada = -1
+	if juntar:
+		if sel.has(id):
+			sel.erase(id)
+		else:
+			sel.append(id)
+	else:
+		sel.clear()
+		sel.append(id)
+	selecao_mudou.emit()
