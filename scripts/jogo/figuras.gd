@@ -9,11 +9,11 @@ extends RefCounted
 ## Para mudar o aspeto de uma tropa: mexer nos mapas (TRONCO, CABECAS, _equipamento...) ou nas cores (_paleta).
 ## Para ver o resultado sem abrir o jogo:  godot --headless --path . -s res://scripts/testes/ver_figuras.gd
 
-const CL := 23                   ## largura de uma célula (um boneco numa pose)
-const CA := 24                   ## altura de uma célula
-const PE := Vector2(11, 21)      ## onde ficam os pés dentro da célula
+const CL := 36                   ## largura de uma célula (um boneco numa pose)
+const CA := 36                   ## altura de uma célula
+const PE := Vector2(17, 31)      ## onde ficam os pés dentro da célula
 const COLUNAS := 32
-const N_VAR := 3                 ## variantes de cada tropa (tons de pele, pelagens, chapéus)
+const N_VAR := 3                 ## variantes de cada tropa (tons de pele, cabelo, pelagens, chapéus)
 const TIPOS: Array[String] = ["lanceiros", "pesada", "levas", "arqueiros", "cavalaria", "general"]
 
 # para onde o boneco está virado
@@ -30,93 +30,94 @@ const ATAQUE := 3
 
 const LARG := COLUNAS * CL
 const ALT_CELULAS := 18 * CA
-const ALT := 640
+const ALT := 980
 
-# O corpo de um peão tem 7 pixels de largo; o canto dele fica aqui dentro da célula.
-const OX := 8
-const OY := 10
+# O corpo de um peão tem 11 pixels de largo e 20 de alto; o canto dele fica aqui dentro da célula.
+const OX := 12
+const OY := 12
 
-# Letras: t/T/u túnica (cor da hoste, escura, clara) · h/H elmo ou capuz · s/S pele · l pernas · f botas
-#         w madeira · i ferro · g ouro · q couro · o/O/e escudo (face, orla, emblema) · c penacho ou capa · k escuro
+# Letras: t/T túnica ou sobreveste (cor da hoste, escura) · e emblema · m mangas (cota de malha, placas ou pano)
+#         h/H elmo, capuz ou chapéu · y cabelo · s/S pele · k olhos e fendas · l pernas · f botas · q couro · g ouro
+#         w madeira · i ferro · o/O escudo (face, orla) · c penacho ou capa
 #         b/B/n/d cavalo (pelo, sombra, crina, cascos) · x/X manta da sela
-const TRONCO := [
-	[".ttttt.", "TtttttT", "TtttttT", ".ttttt.", ".TTTTT."],
-	[".ttttt.", "TtttttT", "TtttttT", ".ttttt.", ".TTTTT."],
-	["..ttt..", ".tttt..", ".tTtts.", "..ttt..", "..TTT.."],
+const CABECAS := {
+	"lanceiros": [
+		["....hhh....", "..hhhhhhh..", ".hhhhhhhhh.", "HHHHHHHHHHH", "..yyyyyyy..", "..yyyyyyy..", "...SSSSS..."],
+		["....hhh....", "..hhhhhhh..", ".hhhhhhhhh.", "HHHHHHHHHHH", "..sksssks..", "..sssssss..", "...sssss..."],
+		["....hhh....", "..hhhhhhh..", ".hhhhhhhhh.", "HHHHHHHHHHH", "...yysssk..", "...yysssss.", "....ySSs..."],
+	],
+	"pesada": [
+		["....ccc....", "...hhhhh...", "..hhhhhhh..", "..hhhhhhh..", "..hhhhhhh..", "..HhhhhhH..", "...HHHHH..."],
+		["....ccc....", "...hhhhh...", "..hhhhhhh..", "..kkkkkkk..", "..hhhkhhh..", "..hhhkhhh..", "...HHHHH..."],
+		["....ccc....", "...hhhhh...", "..hhhhhhh..", "..hhhhkkk..", "..hhhhhhh..", "..hhhhhkh..", "...HHHHH..."],
+	],
+	"levas": [
+		["...........", "...hhhhh...", "..hhhhhhh..", "..hhhhhhh..", "..hhhhhhh..", "..hhhhhhh..", "...SSSSS..."],
+		["...........", "...hhhhh...", "..hhhhhhh..", "..hsssssh..", "..sksssks..", "..sssssss..", "...sssss..."],
+		["...........", "...hhhhh...", "..hhhhhhh..", "..hhhhsss..", "..hhhssks..", "..hhssssss.", "...hSSs...."],
+	],
+	"levas_chapeu": [
+		["....hhh....", "...hhhhh...", "hhhhhhhhhhh", "..yyyyyyy..", "..yyyyyyy..", "..yyyyyyy..", "...SSSSS..."],
+		["....hhh....", "...hhhhh...", "hhhhhhhhhhh", "..sksssks..", "..sssssss..", "..sssssss..", "...sssss..."],
+		["....hhh....", "...hhhhh...", "hhhhhhhhhhh", "...yysssk..", "...yysssss.", "...yyssss..", "....ySSs..."],
+	],
+	"arqueiros": [
+		[".....h.....", "....hhh....", "...hhhhh...", "..hhhhhhh..", "..hhhhhhh..", "..hhhhhhh..", "...hhhhh..."],
+		[".....h.....", "....hhh....", "...hhhhh...", "..hhhhhhh..", "..hsksksh..", "..hsssssh..", "...hsssh..."],
+		[".....h.....", "....hhh....", "...hhhhh...", "..hhhhhhh..", "..hhhhsks..", "..hhhhssss.", "...hhhSs..."],
+	],
+}
+
+## Tronco: de costas, de frente, de lado (virado para a direita). 9 linhas, debaixo da cabeça.
+const TRONCOS := [
+	[".mmtttttmm.", "mmmtttttmmm", "mmmtttttmmm", "mmmtttttmmm", "mmmtttttmmm", "smmtttttmms", "s..qqqqq..s", "...ttttt...", "...tt.tt..."],
+	[".mmtttttmm.", "mmmtttttmmm", "mmmttettmmm", "mmmteeetmmm", "mmmttettmmm", "smmtttttmms", "s..qqgqq..s", "...ttttt...", "...tt.tt..."],
+	["...mttm....", "...mmttt...", "...mmttt...", "...mmttt...", "...mmttts..", "...mmttts..", "...qqgqq...", "...ttttt...", "...tt.tt..."],
 ]
 
 ## Pernas: [de frente ou de costas, de lado], cada uma com parado, passo 1 e passo 2.
 const PERNAS := [
-	[[".ll.ll.", ".ll.ll.", ".ff.ff."], [".ll.ll.", ".ff.ll.", "....ff."], [".ll.ll.", ".ll.ff.", ".ff...."]],
-	[["..ll...", "..ll...", "..fff.."], ["..lll..", ".ll.ll.", ".f...ff"], ["..ll...", "..ll...", "..fff.."]],
+	[["...ll.ll...", "...ll.ll...", "...ll.ll...", "...ff.ff..."],
+	 ["...ll.ll...", "...ll.ll...", "...ff.ll...", "......ff..."],
+	 ["...ll.ll...", "...ll.ll...", "...ll.ff...", "...ff......"]],
+	[["....ll.....", "....ll.....", "....ll.....", "....fff...."],
+	 ["...l..l....", "..ll..ll...", ".ll....ll..", ".f......ff."],
+	 ["....ll.....", "....ll.....", "...ll......", "...fff....."]],
 ]
 
-## Cabeças: de costas, de frente, de lado. Começam uma linha acima do corpo.
-const CABECAS := {
-	"lanceiros": [
-		["..hhh..", ".hhhhh.", "hhHHHhh", "..HHH..", "..SSS.."],
-		["..hhh..", ".hhhhh.", "hhhhhhh", "..sss..", "..sss.."],
-		["..hhh..", "..hhhh.", ".hhhhhh", "...sss.", "...ss.."],
-	],
-	"pesada": [
-		["...c...", "..hhh..", ".hhhhh.", ".hHHHh.", "..HHH.."],
-		["...c...", "..hhh..", ".hhhhh.", ".hkkkh.", "..hhh.."],
-		["...c...", "..hhh..", "..hhhh.", "..hhkk.", "...hh.."],
-	],
-	"levas": [
-		[".......", "..hhh..", ".hhhhh.", ".hhhhh.", "..SSS.."],
-		[".......", "..hhh..", ".hhhhh.", ".hsssh.", "..sss.."],
-		[".......", "..hhh..", "..hhhh.", "..hhss.", "...ss.."],
-	],
-	"levas_chapeu": [
-		[".......", "..hhh..", "hhhhhhh", "..HHH..", "..SSS.."],
-		[".......", "..hhh..", "hhhhhhh", "..sss..", "..sss.."],
-		[".......", "..hhh..", ".hhhhhh", "...sss.", "...ss.."],
-	],
-	"arqueiros": [
-		["...h...", "..hhh..", ".hhhhh.", ".hhHhh.", "..HHH.."],
-		["...h...", "..hhh..", ".hhhhh.", ".hsssh.", "..sss.."],
-		["...h...", "..hhh..", "..hhhh.", "..hhss.", "...ss.."],
-	],
-}
-
-## Cavalo visto de lado (virado para a direita): corpo, e depois as pernas paradas, estendidas e recolhidas.
+## Cavalo visto de lado (virado para a direita): 12 linhas de corpo e 4 de pernas (parado, estendido, recolhido).
 const CAVALO_LADO := [
-	".............bb...",
-	"............nbbb..",
-	"...........nnbbbb.",
-	"...........nbbbbbb",
-	"..........nbbb..bb",
-	"n.bbbbbbbbbbbb....",
-	"nbbbbbbbbbbbbb....",
-	"nbbbbbbbbbbbbB....",
-	"n.BbbbbbbbbBB.....",
+	"..................nn....",
+	".................nbbb...",
+	"................nbbbbb..",
+	"...............nnbbbbbb.",
+	"...............nbbbkbbbb",
+	"..............nnbb...BBb",
+	"..............nbbb......",
+	"nn..bbbbbbbbbbbbbbb.....",
+	"nnbbbbbbbbbbbbbbbbbb....",
+	"nbbbbbbbbbbbbbbbbbbB....",
+	"n.bbbbbbbbbbbbbbbbBB....",
+	"n..BBbbbbbbbbbbbBBB.....",
 ]
 const CAVALO_LADO_PERNAS := [
-	["..bb.......bb.....", "..bb.......bb.....", "..b.b......b.b....", "..d.d......d.d...."],
-	[".bbb.......bbb....", "bb...........bbb..", "b..............bb.", "d...............d."],
-	["..bbb.....bbb.....", "...bbb...bbb......", "....bb...bb.......", ".....d...d........"],
+	["...bb..........bb.......", "...bb..........bb.......", "...b.b.........b.b......", "...d.d.........d.d......"],
+	["..bb............bbb.....", ".bb...............bb....", "bb..................bb..", "d....................d.."],
+	["....bbb.......bbb.......", ".....bb.....bb.........", ".....b.b...b.b.........", ".....d.d...d.d........."],
 ]
-const CAVALEIRO_LADO := [".hhh.", ".hhhh", ".hHss", "..ss.", ".ttt.", "tttt.", "tTtts", ".ttt."]
+const CAVALO_COSTAS := ["..bbbbbbb..", ".bbbbbbbbb.", ".bbbbnbbbb.", ".bbbbnbbbb.", ".BbbbnbbbB."]
+const CAVALO_FRENTE := ["....b.b....", "....bbb....", "....bnb....", "....bbb....", "....bbb....", "....kbk....",
+	"...........", "..bbbbbbb..", ".bbbbbbbbb.", ".bbbbbbbbb.", ".bbbbbbbbb.", ".BbbbbbbbB."]
+const CAVALO_PERNAS_FRENTE := [
+	[".bb.....bb.", ".bb.....bb.", ".b.......b.", ".d.......d."],
+	[".bb.....bb.", ".bb.....bb.", ".b.......d.", ".d........."],
+	[".bb.....bb.", ".bb.....bb.", ".d.......b.", ".........d."],
+]
 
-## Cavalo visto de trás (garupa e cauda) e de frente (cabeça e peito).
-const CAVALO_COSTAS := ["..bbbbb..", ".bbbbbbb.", ".bbbnbbb.", ".bbbnbbb.", ".bbbnbbb.", ".bbBnBbb."]
-const CAVALO_COSTAS_PERNAS := [
-	[".bb.n.bb.", ".bb...bb.", ".b.....b.", ".d.....d."],
-	[".bb.n.bb.", ".bb...bb.", ".b.....d.", ".d......."],
-	[".bb.n.bb.", ".bb...bb.", ".d.....b.", ".......d."],
-]
-const CAVALEIRO_COSTAS := ["..hhh..", ".hhhhh.", ".hHHHh.", "..HHH..", ".ttttt.", "TtttttT", "TtttttT", ".ttttt."]
-const CAVALO_FRENTE := ["...b.b...", "...bbb...", "...bnb...", ".bbbbbbb.", ".bxxxxxb.", ".bbBbBbb.", ".bb.B.bb."]
-const CAVALO_FRENTE_PERNAS := [
-	[".bb...bb.", ".bb...bb.", ".b.....b.", ".d.....d."],
-	[".bb...bb.", ".bb...bb.", ".b.....d.", ".d......."],
-	[".bb...bb.", ".bb...bb.", ".d.....b.", ".......d."],
-]
-const CAVALEIRO_FRENTE := ["..hhh..", ".hhhhh.", ".hsssh.", "..sss..", ".ttttt.", "TtttttT", "TtttttT", ".ttttt."]
+const MORTO := ["..hh..ttttt.....", ".hshh.tttttllllf", "..hh..tttttllllf", ".......ttt......"]
+const CAVALO_MORTO := ["......bbbbbbbb.....", "..nbbbbbbbbbbbbb...", ".nbbbbbbbbbbbbbbbb.", "nbbbbbbbbbbbbbbbbbb",
+	"...b.b.....bb.bbbbb", "...d.d.........bbb."]
 
-const MORTO := [".llttt.hh.", "fllttttshh", "f...tt...."]
-const CAVALO_MORTO := ["....bbbbbb.....", ".nbbbbbbbbbb...", "nbbbbbbbbbbbbb.", "..b.b...bb.bbbb", "..d.d.......bb."]
 const BANDEIRA := [
 	["tttttt.", "teeettt", "ttttttt", "tttttt.", "..tt..."],
 	[".tttttt", "tteeett", "ttttttt", ".tttttt", "...tt.."],
@@ -219,179 +220,157 @@ static func _compor_peao(g: PackedByteArray, tipo: String, variante: int, vista:
 	var eq := _equipamento(tipo, vista, pose)
 	for p: Array in eq[0]:
 		_por(g, p[0], OX + int(p[1]), OY + int(p[2]))
-	_por(g, TRONCO[vista], OX, OY + 4)
-	var passo := pose if pose < 3 else (1 if vista == DIREITA else 0)
-	_por(g, PERNAS[1 if vista == DIREITA else 0][passo], OX, OY + 9)
+	var lado := 1 if vista == DIREITA else 0
+	var passo := pose if pose < 3 else (1 if lado == 1 else 0)
+	_por(g, PERNAS[lado][passo], OX, OY + 16)
+	_por(g, TRONCOS[vista], OX, OY + 7)
 	var cab := tipo
 	if tipo == "levas" and variante == 1:
 		cab = "levas_chapeu"
-	_por(g, CABECAS[cab][vista], OX, OY - 1)
+	_por(g, CABECAS[cab][vista], OX, OY)
 	for p2: Array in eq[1]:
 		_por(g, p2[0], OX + int(p2[1]), OY + int(p2[2]))
 
 
 ## O que cada tropa traz nas mãos. Devolve [peças atrás do corpo, peças à frente do corpo];
-## cada peça é [mapa, x, y] a contar do canto do corpo.
+## cada peça é [mapa, x, y] a contar do canto do corpo (11 de largo; a cabeça começa em y = 0, os pés acabam em y = 19).
 static func _equipamento(tipo: String, vista: int, pose: int) -> Array:
 	var antes := []
 	var depois := []
 	var atq := pose == ATAQUE
+	var escudo_redondo := [".ooo.", "ooooo", "oOeOo", "ooooo", ".ooo."]
+	var escudo_longo := ["oooooo", "ooeeoo", "oeeeeo", "ooeeoo", "ooeeoo", ".oeeo.", "..oo.."]
 	match tipo:
-		"lanceiros":
+		"lanceiros", "levas":
+			var ponta := [".i.", ".i."] if tipo == "lanceiros" else ["i.i", "iii"]
 			if vista == COSTAS:
-				antes.append([["Oo", "Oo", "Oo", "Oo", "O."], -1, 4])
+				if tipo == "lanceiros":
+					antes.append([["Oo", "Oo", "Oo", "Oo", "Oo", "O."], -1, 8])
 				if atq:
-					depois.append(_v(7, -5, -4, "i"))
-					depois.append(_v(7, -3, 6, "w"))
+					depois.append([ponta, 9, -6])
+					depois.append(_v(10, -4, 13, "w"))
 				else:
-					depois.append(_v(7, -9, -8, "i"))
-					depois.append(_v(7, -7, 7, "w"))
+					depois.append([ponta, 9, -11])
+					depois.append(_v(10, -9, 15, "w"))
 			elif vista == FRENTE:
 				if atq:
-					depois.append(_v(-1, 3, 10, "w"))
-					depois.append(_v(-1, 11, 12, "i"))
+					depois.append(_v(10, 10, 20, "w"))
+					depois.append([ponta, 9, 21])
 				else:
-					depois.append(_v(-1, -9, -8, "i"))
-					depois.append(_v(-1, -7, 7, "w"))
-				depois.append([[".ooo.", "ooooo", "ooeoo", "ooooo", ".ooo."], 3, 4])
+					depois.append([ponta, 9, -11])
+					depois.append(_v(10, -9, 15, "w"))
+				if tipo == "lanceiros":
+					depois.append([escudo_redondo, -2, 8])
 			else:
-				depois.append([["o.", "oo", "oo", "oo", "o."], 4, 4])
 				if atq:
-					depois.append(_h(0, 9, 5, "w"))
-					depois.append(_h(10, 11, 5, "i"))
+					depois.append(_h(0, 15, 11, "w"))
+					depois.append([["ii"] if tipo == "lanceiros" else ["i.", "ii", "i."], 16, 11 if tipo == "lanceiros" else 10])
 				else:
-					depois.append(_v(6, -9, -8, "i"))
-					depois.append(_v(6, -7, 8, "w"))
+					antes.append([ponta, 6, -11])
+					antes.append(_v(7, -9, 15, "w"))
+				if tipo == "lanceiros":
+					depois.append([["oo.", "ooo", "ooo", "ooo", "ooo", "oo."], 7, 8])
 		"pesada":
 			if vista == COSTAS:
-				antes.append([["OO.", "Ooo", "Ooo", "Ooo", "Ooo", "OO.", ".O."], -2, 3])
+				antes.append([["OO", "Oo", "Oo", "Oo", "Oo", "Oo", ".O"], -1, 7])
 				if atq:
-					depois.append(_v(6, -4, -1, "i"))
-					depois.append([["g", "T", "T", "T"], 6, 0])
+					depois.append(_v(10, -6, 0, "i"))
+					depois.append([["ggg", ".q."], 9, 1])
 				else:
-					depois.append(_v(7, 1, 4, "i"))
-					depois.append([["g"], 7, 5])
+					depois.append([["g"], 10, 13])
+					depois.append(_v(10, 14, 18, "i"))
 			elif vista == FRENTE:
 				if atq:
-					depois.append([["g"], -1, 5])
-					depois.append(_v(-1, 6, 9, "i"))
+					depois.append(_v(10, -6, 0, "i"))
+					depois.append([["ggg", ".q."], 9, 1])
 				else:
-					depois.append(_v(-1, 1, 4, "i"))
-					depois.append([["g"], -1, 5])
-				depois.append([["ooooo", "ooeoo", "oeeeo", "ooeoo", "ooeoo", ".ooo.", "..o.."], 2, 4])
-			else:
-				depois.append([["oo", "oo", "oo", "oo", "oo", ".o"], 4, 3])
-				if atq:
-					depois.append([["g"], 6, 5])
-					depois.append(_h(7, 10, 5, "i"))
-				else:
-					depois.append(_v(6, 1, 4, "i"))
-					depois.append([["g"], 6, 5])
-		"levas":
-			if vista == COSTAS:
-				if atq:
-					depois.append([["i.i", "iii"], 6, -4])
-					depois.append(_v(7, -2, 6, "w"))
-				else:
-					depois.append([["i.i", "iii"], 6, -7])
-					depois.append(_v(7, -5, 7, "w"))
-			elif vista == FRENTE:
-				if atq:
-					depois.append(_v(-1, 3, 10, "w"))
-					depois.append([["iii", "i.i"], -2, 11])
-				else:
-					depois.append([["i.i", "iii"], -2, -7])
-					depois.append(_v(-1, -5, 7, "w"))
+					depois.append(_v(10, 6, 11, "i"))
+					depois.append([["ggg", ".q."], 9, 12])
+				depois.append([escudo_longo, -3, 7])
 			else:
 				if atq:
-					depois.append(_h(0, 9, 5, "w"))
-					depois.append([["ii", "i.", "ii"], 10, 4])
+					depois.append([["g", "g", "g"], 9, 10])
+					depois.append(_h(10, 15, 11, "i"))
 				else:
-					depois.append([["i.i", "iii"], 5, -7])
-					depois.append(_v(6, -5, 8, "w"))
+					antes.append(_v(6, 4, 10, "i"))
+					antes.append([["ggg"], 5, 11])
+				depois.append([["oo.", "ooo", "ooo", "ooo", "ooo", "ooo", ".o."], 7, 7])
 		"arqueiros":
-			var arco_e := [".w", "w.", "w.", "w.", "w.", "w.", ".w"]
-			var arco_d := ["w.", ".w", ".w", ".w", ".w", ".w", "w."]
+			var arco := ["w.", ".w", ".w", ".w", ".w", ".w", ".w", ".w", ".w", "w."]
 			if vista == COSTAS:
-				depois.append([["..e", "..e", ".q.", ".q.", "q..", "q.."], 3, 2])
-				depois.append([arco_e, -1, -2 if atq else 3])
-				if atq:
-					depois.append([["T", "T"], 6, 3])
+				depois.append([["..ee", "..ee", ".qq.", ".qq.", "qq..", "qq..", "q..."], 5, 6])
+				depois.append([[".w", "w.", "w.", "w.", "w.", "w.", "w.", "w.", "w.", ".w"], -2, 3 if atq else 6])
 			elif vista == FRENTE:
-				depois.append([arco_d, 6, 0 if atq else 3])
+				depois.append([arco, 10, 3 if atq else 6])
 				if atq:
-					depois.append([["i"], 5, 3])
+					depois.append([["i"], 9, 7])
 			else:
 				if atq:
-					depois.append([arco_d, 7, 2])
-					depois.append(_h(2, 8, 5, "w"))
-					depois.append([["i"], 9, 5])
-					depois.append([["e"], 1, 5])
+					depois.append([arco, 9, 3])
+					depois.append(_h(3, 10, 8, "w"))
+					depois.append([["i"], 11, 8])
+					depois.append([["e"], 2, 8])
 				else:
-					depois.append([arco_d, 5, 2])
+					depois.append([arco, 7, 6])
+				antes.append([["ee", "q.", "q.", "q."], 1, 6])
 	return [antes, depois]
 
 
 static func _compor_cavalo(g: PackedByteArray, general: bool, vista: int, pose: int) -> void:
 	var pernas := pose if pose < 3 else 1
 	var atq := pose == ATAQUE
-	var oy := 9
+	var topo := int(PE.y) - 15
 	if vista == DIREITA:
-		var ox := 2
-		_por(g, CAVALO_LADO, ox, oy)
-		_por(g, CAVALO_LADO_PERNAS[pernas], ox, oy + 9)
+		var hx := 6
+		_por(g, CAVALO_LADO, hx, topo)
+		_por(g, CAVALO_LADO_PERNAS[pernas], hx, topo + 12)
 		if general:
-			_por(g, ["xxxxxxxxxxx", "xxxxxxxxxxx", "xxxxxxxxxxx", "XXXXXXXXXX."], ox + 2, oy + 5)
-			_por(g, ["c..", "cc.", "ccc", ".cc"], ox + 4, oy + 1)
+			_por(g, ["xxxxxxxxxxxx", "xxxxxxxxxxxx", "xxxxxxxxxxxx", "XXXXXXXXXXX."], hx + 3, topo + 7)
 		else:
-			_por(g, ["xxxxxx", "xxxxxx", "XXXXXX"], ox + 5, oy + 5)
-		_por(g, CAVALEIRO_LADO, ox + 6, oy - 3)
-		_por(g, ["l", "l", "l", "ff"], ox + 8, oy + 5)
+			_por(g, ["xxxxxxx", "xxxxxxx", "xxxxxxx", "XXXXXXX"], hx + 6, topo + 7)
+		var rx := hx + 9 - 3
+		var ry := topo + 7 - 6
 		if general:
-			_por(g, ["c"], ox + 8, oy - 4)
+			_por(g, ["cc..", "ccc.", "cccc", ".ccc", "..cc"], rx + 1, ry + 1)
+		_por(g, TRONCOS[DIREITA].slice(0, 6), rx, ry)
+		_por(g, CABECAS["lanceiros"][DIREITA] if not general else CABECAS["pesada"][DIREITA], rx, ry - 7)
+		_por(g, ["l", "l", "l", "ff"], rx + 5, ry + 6)
 		if atq:
-			_por(g, ["wwwwwwwwwwwii"], ox + 8, oy + 4)
+			_por(g, _h(0, 18, 0, "w")[0], rx + 4, ry + 3)
+			_por(g, ["ii"], rx + 23, ry + 3)
 		else:
-			_por(g, _v(0, 0, 1, "i")[0], ox + 11, oy - 9)
-			_por(g, _v(0, 0, 10, "w")[0], ox + 11, oy - 7)
-	elif vista == COSTAS:
-		var ox2 := 7
-		_por(g, CAVALO_COSTAS, ox2, oy + 3)
-		_por(g, CAVALO_COSTAS_PERNAS[pernas], ox2, oy + 9)
-		_por(g, ["xxxxxxx", "XxxxxxX"], ox2 + 1, oy + 4)
-		if general:
-			_por(g, ["x.....x", "x.....x", "X.....X"], ox2 + 1, oy + 6)
-		_por(g, CAVALEIRO_COSTAS, ox2 + 1, oy - 3)
-		if general:
-			_por(g, ["c"], ox2 + 4, oy - 4)
-			_por(g, ["ccccc", "ccccc", "ccccc", ".ccc."], ox2 + 2, oy + 1)
-		_por(g, ["l", "l", "f"], ox2, oy + 5)
-		_por(g, ["l", "l", "f"], ox2 + 8, oy + 5)
-		if atq:
-			_por(g, _v(0, 0, 1, "i")[0], ox2 + 8, oy - 5)
-			_por(g, _v(0, 0, 6, "w")[0], ox2 + 8, oy - 3)
-		else:
-			_por(g, _v(0, 0, 1, "i")[0], ox2 + 8, oy - 9)
-			_por(g, _v(0, 0, 10, "w")[0], ox2 + 8, oy - 7)
+			_por(g, [".i.", ".i."], rx + 7, ry - 13)
+			_por(g, _v(0, 0, 18, "w")[0], rx + 8, ry - 11)
 	else:
-		var ox3 := 7
-		_por(g, CAVALEIRO_FRENTE, ox3 + 1, oy - 3)
-		if general:
-			_por(g, ["c"], ox3 + 4, oy - 4)
-			_por(g, ["c.....c", "c.....c"], ox3 + 1, oy + 2)
-		_por(g, CAVALO_FRENTE, ox3, oy + 2)
-		_por(g, CAVALO_FRENTE_PERNAS[pernas], ox3, oy + 9)
-		if general:
-			_por(g, [".xxxxx.", ".xxxxx.", "..XXX.."], ox3 + 1, oy + 5)
-		_por(g, ["l", "f"], ox3, oy + 6)
-		_por(g, ["l", "f"], ox3 + 8, oy + 6)
-		_por(g, [".o.", "oeo", ".o."], ox3 + 5, oy + 1)
-		if atq:
-			_por(g, _v(0, 0, 7, "w")[0], ox3, oy + 3)
-			_por(g, _v(0, 0, 1, "i")[0], ox3, oy + 11)
+		var hx2 := OX
+		var ry2 := topo + 7 - 6
+		var frente := vista == FRENTE
+		if not frente:
+			_por(g, CAVALO_COSTAS, hx2, topo + 7)
+			_por(g, CAVALO_PERNAS_FRENTE[pernas], hx2, topo + 12)
+		var tronco: Array = TRONCOS[vista].slice(0, 6)
+		if general and not frente:
+			_por(g, [".ccccccccc.", ".ccccccccc.", ".ccccccccc.", "ccccccccccc", "ccccccccccc", ".ccccccccc."], hx2, ry2 + 1)
+		_por(g, tronco, hx2, ry2)
+		_por(g, CABECAS["pesada" if general else "lanceiros"][vista], hx2, ry2 - 7)
+		_por(g, ["l", "l", "f"], hx2 - 1, ry2 + 6)
+		_por(g, ["l", "l", "f"], hx2 + 11, ry2 + 6)
+		if frente:
+			_por(g, CAVALO_FRENTE, hx2, topo)
+			_por(g, CAVALO_PERNAS_FRENTE[pernas], hx2, topo + 12)
+			if general:
+				_por(g, ["x.......x", "x.......x", "X.......X"], hx2 + 1, topo + 8)
 		else:
-			_por(g, _v(0, 0, 1, "i")[0], ox3, oy - 9)
-			_por(g, _v(0, 0, 10, "w")[0], ox3, oy - 7)
+			_por(g, ["x.......x", "X.......X"], hx2 + 1, topo + 8)
+		if atq and frente:
+			_por(g, _v(0, 0, 9, "w")[0], hx2 + 10, ry2 + 4)
+			_por(g, [".i.", ".i."], hx2 + 9, ry2 + 14)
+		elif atq:
+			_por(g, [".i.", ".i."], hx2 + 9, ry2 - 7)
+			_por(g, _v(0, 0, 9, "w")[0], hx2 + 10, ry2 - 5)
+		else:
+			_por(g, [".i.", ".i."], hx2 + 9, ry2 - 13)
+			_por(g, _v(0, 0, 18, "w")[0], hx2 + 10, ry2 - 11)
 
 
 ## Risco escuro à volta do boneco, para se ler bem em cima da erva.
@@ -462,6 +441,7 @@ static func _cores_base(lado: int, v: int) -> Dictionary:
 		"h": Color("bcc5cf"), "H": Color("818d9b"),
 		"b": Color("8a5a36"), "B": Color("603c24"), "n": Color("2a1c16"), "d": Color("1e1a1c"),
 		"x": cor, "X": escura, "r": Color("7a1f1f"),
+		"m": Color("8f97a3"), "y": [Color("3a2a20"), Color("6b4a2a"), Color("a8783c")][v % 3],
 	}
 
 
@@ -472,6 +452,7 @@ static func _paleta(tipo: String, lado: int, v: int) -> Array:
 	var escura: Color = eq["escura"]
 	match tipo:
 		"pesada":
+			p["m"] = Color("c3cad3")
 			p["h"] = Color("ccd4dd")
 			p["H"] = Color("8892a1")
 			p["T"] = Color("6f7a88")
@@ -483,7 +464,11 @@ static func _paleta(tipo: String, lado: int, v: int) -> Array:
 			p["h"] = [Color("5a3a22"), Color("dcb95c"), Color("2c2420")][v]
 			p["H"] = [Color("3a2618"), Color("b08f3c"), Color("1c1614")][v]
 			p["i"] = Color("b9bfc6")
+			p["m"] = (p["t"] as Color).darkened(0.18)
+			p["e"] = p["t"]
 		"arqueiros":
+			p["m"] = Color("7a5a3a")
+			p["e"] = Color("e8e2d0")
 			p["h"] = escura.lightened(0.08 * v)
 			p["H"] = escura.darkened(0.3)
 			p["T"] = Color("5f4630")
@@ -493,6 +478,7 @@ static func _paleta(tipo: String, lado: int, v: int) -> Array:
 			p["B"] = [Color("603c24"), Color("2e2830"), Color("7a5230")][v]
 			p["n"] = [Color("2a1c16"), Color("18151c"), Color("e8dcc0")][v]
 		"general":
+			p["m"] = Color("d7b464")
 			p["h"] = Color("e9bd58")
 			p["H"] = Color("a87a2a")
 			p["b"] = [Color("e6e0d2"), Color("cfc8ba"), Color("dccca4")][v]
@@ -578,7 +564,7 @@ static func _aderecos() -> void:
 	_guardar("branco", br, Vector2.ZERO)
 
 	# sombras no chão
-	for s: Array in [["sombra_p", 9, 4], ["sombra_c", 17, 6], ["sombra_a", 26, 10], ["sombra_g", 34, 12]]:
+	for s: Array in [["sombra_p", 13, 5], ["sombra_c", 24, 7], ["sombra_a", 26, 10], ["sombra_g", 34, 12]]:
 		var w: int = s[1]
 		var h: int = s[2]
 		var im := Image.create(w, h, false, Image.FORMAT_RGBA8)
