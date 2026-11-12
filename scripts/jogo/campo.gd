@@ -97,6 +97,9 @@ var _arv_some := PackedByteArray()      ## 1 = fica transparente quando há trop
 var _prox_arv := 0.0
 var _orla: Array[Dictionary] = []
 var _enfeites: Array[Dictionary] = []
+var _acamp: Array[Dictionary] = []
+var _clareiras: Array[Rect2] = []
+var _fogos := PackedVector2Array()      ## fogueiras dos acampamentos (pixels de arte)
 var _sombras_fixas: Array[Dictionary] = []
 var _brilhos := PackedVector2Array()
 var _ciscos: Array[Dictionary] = []
@@ -320,7 +323,26 @@ func _montar_cenario(sem: int) -> void:
 		_arv_alvo[j] = 1.0
 		_arv_some[j] = 1 if j < n_matas and r.size.y > 14.0 else 0
 		_sombras_fixas.append({"x": roundf(a.x), "y": roundf(a.y), "g": 2 if r.size.y > 30.0 else (1 if r.size.y > 14.0 else 0)})
-	_orla = Chao.arvores_da_orla(t, campo, arte_org, arte_tam, sem)
+	var acamp := Chao.acampamentos(campo, sem)
+	_acamp = acamp
+	var clareiras: Array[Rect2] = []
+	for lado in 2:
+		var caixa := Rect2()
+		var primeiro := true
+		for d in acamp:
+			if (String(d["peca"]).ends_with("_%d" % lado) and String(d["peca"]).begins_with("pa")):
+				caixa = Rect2(float(d["x"]) - 215.0, float(d["y"]) - 40.0, 430.0, 175.0)
+				primeiro = false
+		if not primeiro:
+			clareiras.append(caixa)
+	_clareiras = clareiras
+	_orla = Chao.arvores_da_orla(t, campo, arte_org, arte_tam, sem, clareiras)
+	_fogos.clear()
+	for d in acamp:
+		_orla.append(d)
+		if d.has("fogo"):
+			var pa := _p(d["x"], d["y"])
+			_fogos.append(pa.round() + Vector2(0, -3))
 
 	# brilhos na água e ciscos de luz perto das matas e dos ecos
 	_brilhos = Chao.brilhos_da_agua(t, campo, sem)
@@ -382,7 +404,7 @@ func _cozer_chao(sem: int) -> void:
 	if not estrada.is_empty():
 		larg_estrada = float(((cen["terreno"] as Dictionary)["estrada"] as Dictionary).get("largura", 12.0))
 	_enfeites = Chao.enfeites(b.terreno, Vector2(b.larg, b.alt), estrada, sem)
-	r.material = Chao.material(b.terreno, arte_org, arte_tam, Vector2(b.larg, b.alt), float(sem % 89), estrada, larg_estrada)
+	r.material = Chao.material(b.terreno, arte_org, arte_tam, Vector2(b.larg, b.alt), float(sem % 89), estrada, larg_estrada, _clareiras)
 	_forno.add_child(r)
 	var orla := Tela.new()
 	orla.position = -arte_org
@@ -418,6 +440,8 @@ func _pintar_orla(ci: CanvasItem) -> void:
 		var a := _p(d["x"], d["y"])
 		var fora := maxf(maxf(-float(d["x"]), float(d["x"]) - b.larg), maxf(-float(d["y"]), float(d["y"]) - b.alt))
 		var esc := 1.0 - clampf((fora - 40.0) / 240.0, 0.0, 1.0) * 0.5
+		if d.has("fogo") or not String(d["peca"]).contains("_") or String(d["peca"]).begins_with("tenda") or String(d["peca"]).begins_with("pavilhao"):
+			esc = 1.0
 		ci.draw_texture_rect_region(atlas, Rect2(roundf(a.x) - pe.x, roundf(a.y) - pe.y, r.size.x, r.size.y), r, Color(esc, esc, minf(1.0, esc + 0.08), 1.0))
 
 
@@ -1153,6 +1177,24 @@ func _pintar_ar(ci: CanvasItem) -> void:
 		var brilho := 0.5 + 0.5 * sin(_t * 1.7 + fase * 3.0)
 		if brilho > 0.25:
 			ci.draw_texture_rect_region(atlas, Rect2(roundf(a.x), roundf(a.y), 1, 1), pixel, Color(c["cor"], brilho * 0.9))
+	# fogueiras dos acampamentos: chamas a tremer e fumo a subir
+	var chamas := [Color("fff3b0"), Color("ffc24a"), Color("f2792e"), Color("c8402a")]
+	var po: Rect2 = Figuras.pecas["po_1"]["r"]
+	for fi in _fogos.size():
+		var f := _fogos[fi]
+		if not vis.grow(40.0).has_point(f):
+			continue
+		for k in 7:
+			var semente := fi * 31 + k * 7 + int(_t * 9.0)
+			var dx := floorf(_acaso(semente) * 5.0) - 2.0
+			var alto := floorf(_acaso(semente + 3) * (5.0 - absf(dx)))
+			var c: Color = chamas[mini(3, int(alto * 0.5 + absf(dx) * 0.6))]
+			ci.draw_texture_rect_region(atlas, Rect2(f.x + dx, f.y - alto, 1, 1), pixel, c)
+		for k in 5:
+			var fase := fposmod(_t * 0.22 + k * 0.2 + fi * 0.37, 1.0)
+			var sx := f.x + sin(_t * 0.7 + k * 2.1) * 2.0 + fase * 7.0
+			var sy := f.y - 7.0 - fase * 34.0
+			ci.draw_texture_rect_region(atlas, Rect2(roundf(sx) - 1.0, roundf(sy) - 1.0, po.size.x, po.size.y), po, Color(0.78, 0.76, 0.74, 0.42 * (1.0 - fase)))
 	# flechas no ar
 	if not b.salvas.is_empty():
 		var pts := PackedVector2Array()

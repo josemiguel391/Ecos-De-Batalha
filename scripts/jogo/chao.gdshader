@@ -32,6 +32,9 @@ uniform int n_vaus = 0;
 uniform vec2 vau_pos[4];
 uniform float vau_raio[4];
 
+uniform int n_clareiras = 0;
+uniform vec4 clareira[2];                  // x, y, largura, altura (no campo): acampamentos, sem mata
+
 uniform int n_estrada = 0;
 uniform vec2 estrada[40];
 uniform float estrada_larg = 12.0;
@@ -179,7 +182,13 @@ void fragment() {
 	float borda = clamp(fora / 110.0, 0.0, 1.0);
 	float m = mata_em(w);
 	bool mata = m > 0.03 + (n2 - 0.5) * 0.22 + (n3 - 0.5) * 0.1;
-	if (borda + (n2 - 0.5) * 0.5 > 0.3) {
+	float acamp = 0.0;
+	for (int i = 0; i < n_clareiras; i++) {
+		vec2 c = clareira[i].xy + clareira[i].zw * 0.5;
+		vec2 q = (w - c) / (clareira[i].zw * 0.5);
+		acamp = max(acamp, 1.0 - dot(q, q));
+	}
+	if (borda + (n2 - 0.5) * 0.5 > 0.3 && acamp + (n3 - 0.5) * 0.3 < 0.05) {
 		mata = true;
 	}
 
@@ -202,7 +211,10 @@ void fragment() {
 	int nivel = int(floor(clamp(tom, 0.0, 0.999) * 5.0 + (d - 0.5) * 1.0));
 	nivel = clamp(nivel, 0, 4);
 	float seco = ruido(w / 80.0 + 31.0 + semente * 0.7) + (n3 - 0.5) * 0.10;
-	bool palha = !mata && seco + (d - 0.5) * 0.10 > 0.70;
+	bool palha = !mata && (seco + (d - 0.5) * 0.10 > 0.70 || acamp + (n2 - 0.5) * 0.4 + (d - 0.5) * 0.2 > 0.35);
+	if (acamp > 0.0) {
+		borda *= 0.3;
+	}
 	vec3 cor = mata ? tom_mata(nivel) : (palha ? tom_palha(nivel) : tom_erva(nivel));
 
 	if (aqui > sul) {

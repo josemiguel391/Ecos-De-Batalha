@@ -414,15 +414,33 @@ static func _contornar(g: PackedByteArray) -> void:
 			g[i + CL] = 35
 
 
-static func _pintar(g: PackedByteArray, pal: Dictionary, dados: PackedByteArray, cx: int, cy: int, espelho: bool) -> void:
+## Pinta um boneco no atlas. "pal" traz três paletas: normal, com luz e na sombra.
+## A luz vem de poente, da esquerda do ecrã: o pixel com o contorno à esquerda fica mais claro,
+## o pixel com o contorno à direita (ou por baixo) fica mais escuro. Dá volume sem desenhar à mão.
+static func _pintar(g: PackedByteArray, pal: Array, dados: PackedByteArray, cx: int, cy: int, espelho: bool) -> void:
+	var normal: Dictionary = pal[0]
+	var claro: Dictionary = pal[1]
+	var escuro: Dictionary = pal[2]
+	var lado_luz := 1 if espelho else -1
 	for y in CA:
 		var base := y * CL
 		for x in CL:
 			var k := g[base + x]
 			if k == 0:
 				continue
+			var cor: int = normal[k]
+			if k != 35:
+				var xl := x + lado_luz
+				var xs := x - lado_luz
+				var luz := xl < 0 or xl >= CL or g[base + xl] == 35 or g[base + xl] == 0
+				var sombra := xs < 0 or xs >= CL or g[base + xs] == 35 or g[base + xs] == 0
+				var em_baixo := y + 1 >= CA or g[base + CL + x] == 35
+				if luz and not sombra:
+					cor = claro[k]
+				elif (sombra and not luz) or (em_baixo and not luz):
+					cor = escuro[k]
 			var px := cx + (CL - 1 - x if espelho else x)
-			dados.encode_u32(((cy + y) * LARG + px) * 4, int(pal[k]))
+			dados.encode_u32(((cy + y) * LARG + px) * 4, cor)
 
 
 # ---------- cores ----------
@@ -447,7 +465,7 @@ static func _cores_base(lado: int, v: int) -> Dictionary:
 	}
 
 
-static func _paleta(tipo: String, lado: int, v: int) -> Dictionary:
+static func _paleta(tipo: String, lado: int, v: int) -> Array:
 	var p := _cores_base(lado, v)
 	var eq: Dictionary = Tema.EQUIPAS[lado]
 	var cor: Color = eq["cor"]
@@ -483,10 +501,15 @@ static func _paleta(tipo: String, lado: int, v: int) -> Dictionary:
 			p["X"] = Color("e2b04a")
 			p["d"] = Color("3a3436")
 	var out := {}
+	var claro := {}
+	var escuro := {}
 	for k: String in p:
 		var c: Color = p[k]
-		out[k.unicode_at(0)] = c.to_abgr32()
-	return out
+		var i := k.unicode_at(0)
+		out[i] = c.to_abgr32()
+		claro[i] = Color(c.lightened(0.16).lerp(Color("ffd9a0"), 0.1), c.a).to_abgr32()
+		escuro[i] = Color(c.darkened(0.22).lerp(Color("2a2448"), 0.08), c.a).to_abgr32()
+	return [out, claro, escuro]
 
 
 # ---------- adereços: árvores, pedras, corpos, estandartes ----------
@@ -612,6 +635,44 @@ static func _aderecos() -> void:
 		var im_e := _de_mapa(enfeites[nome], c_chao, Color(0.07, 0.11, 0.14, 0.75) if com_risco else Color(0, 0, 0, 0))
 		_guardar(nome, im_e, Vector2(im_e.get_width() / 2.0, im_e.get_height() - 1.0))
 
+	# acampamento: tendas nas cores de cada hoste, barris, caixas, sacos, lenha, feno, armas, carroça, cerca, fogueira
+	var c_campo := {"w": Color("8f6d45"), "W": Color("5b4334"), "o": Color("b08a5a"), "O": Color("7a5a3a"), "i": Color("aeb4bd"),
+		"k": Color("2a2428"), "s": Color("cdb78a"), "S": Color("9a8460"), "q": Color("6b4a2e"), "h": Color("e0c060"), "H": Color("b08f3c"),
+		"a": Color("95918a"), "e": Color("64626a"), "g": Color("e2b04a")}
+	var cantos := Color(0.07, 0.09, 0.12, 0.85)
+	var mapas := {
+		"barril": [".wwww.", "WiiiiW", "wwwwwW", "wwwwwW", "WiiiiW", ".WWWW."],
+		"caixa": ["ooooooo", "oOoooOO", "ooOoOoO", "oooOooO", "ooOoOoO", "oOoooOO", "OOOOOOO"],
+		"saco": ["..q..", ".sss.", "sssss", "ssssS", ".SSS."],
+		"lenha": [".oo.oo.oo.", "oOooOooOo.", ".oo.oo.oo.", "..oo.oo.oo", ".oOooOooOo", "..oo.oo.oo"],
+		"feno": ["...hhhh...", "..hhhhHh..", ".hhhhhhHh.", "hhhhhhhhHH", "HhHhHhHHHH"],
+		"armas": ["i...i...i", "w.i.w.i.w", "w.w.w.w.w", "wWWWWWWWw", "w.w.w.w.w", "w.w.w.w.w", "W.......W"],
+		"carroca": ["..wwwwwwwwwwwwww..", "..WoooooooooooOW..", "..WoooooooooooOW..", "wwwwwwwwwwwwwwwwww", "...k.kkk....k.kkk.", "...kkWkk....kkWkk.", "....kkk......kkk.."],
+		"cerca": ["w....w....w.", "wwwwwwwwwwww", "w....w....w.", "wwwwwwwwwwww", "W....W....W."],
+		"fogueira": [".a.wW.a.", "aeWwwWea", ".eaeaea."],
+	}
+	for nome: String in mapas:
+		var im_c := _de_mapa(mapas[nome], c_campo, cantos)
+		_guardar(nome, im_c, Vector2(im_c.get_width() / 2.0, im_c.get_height() - 1.0))
+	var tenda := [
+		"......w......", ".....uwt.....", "....uuwtT....", "...uuuwttT...", "..uuuuwtttT..", ".uuuuu.ttttT.",
+		"uuuuu.k.ttttT", "uuuu.kkk.tttT", "uuu.kkkkk.ttT", "UUU.kkkkk.TTT"]
+	var pavilhao := [
+		"........g........", "........w........", ".......uwt.......", ".....uuuwttt.....", "...uuuuuwttttt...", ".uuuuuuuwttttttT.",
+		"uuuuuuuuwtttttttT", ".eueueueueTeTeTe.", ".uuuu.kkkkk.tttT.", ".uuuu.kkkkk.tttT.", ".UUUU.kkkkk.TTTT."]
+	for lado in 2:
+		var eq: Dictionary = Tema.EQUIPAS[lado]
+		var c_t := c_campo.duplicate()
+		c_t["u"] = (eq["clara"] as Color).lerp(Color("e8dcc0"), 0.35)
+		c_t["t"] = (eq["cor"] as Color).lerp(Color("c8b898"), 0.25)
+		c_t["T"] = eq["escura"]
+		c_t["U"] = (c_t["u"] as Color).darkened(0.28)
+		c_t["e"] = eq["orla"]
+		var im_t := _de_mapa(tenda, c_t, cantos)
+		_guardar("tenda_%d" % lado, im_t, Vector2(im_t.get_width() / 2.0, im_t.get_height() - 1.0))
+		var im_p := _de_mapa(pavilhao, c_t, cantos)
+		_guardar("pavilhao_%d" % lado, im_p, Vector2(im_p.get_width() / 2.0, im_p.get_height() - 1.0))
+
 	# pedras ao alto (ecos bons), estacas (ecos maus), dólmen e marco de batalhas passadas
 	for i in 4:
 		var im6 := _pedra(r, 4 + i % 3, 8 + (i * 5) % 6)
@@ -674,7 +735,65 @@ static func _aderecos() -> void:
 	_guardar("po_2", _de_mapa([".ooo.", "ooooo", "ooooo", ".ooo."], {"o": Color.WHITE}), Vector2(3, 3))
 
 
+## Árvore de folha: um tronco com ramos e uma copa feita de cachos, cada um com o seu brilho e a sua sombra.
 static func _arvore(r: RandomNumberGenerator, tons: Array, tam: float, casca: Array = [Color("5b4334"), Color("3a2a26")], largo: float = 1.25) -> Image:
+	var w := 58
+	var h := 66
+	var im := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var bx := 29
+	var by := h - 2
+	var th := r.randi_range(8, 11) + roundi(tam * 2.0)
+	var claro_casca: Color = (casca[0] as Color).lightened(0.18)
+	for y in th + 8:
+		im.set_pixel(bx - 1, by - y, casca[0] if y > 1 else casca[1])
+		im.set_pixel(bx, by - y, casca[1])
+		if y < 4:
+			im.set_pixel(bx + 1, by - y, casca[1])
+		if y % 5 == 2:
+			im.set_pixel(bx - 1, by - y, claro_casca)
+	im.set_pixel(bx - 2, by, casca[1])
+	im.set_pixel(bx + 2, by, casca[1])
+	# dois ramos a abrir
+	for k in 5:
+		im.set_pixel(bx - 2 - k, by - th - 3 - k, casca[0])
+		im.set_pixel(bx + 1 + k, by - th - 4 - k, casca[1])
+	var cy := by - th - 9.0 * tam
+	var rx := 11.0 * tam * largo * 0.85
+	var ry := 10.0 * tam * (2.05 - largo)
+	var cachos: Array[Vector3] = []
+	for _i in r.randi_range(15, 21):
+		var a := r.randf() * TAU
+		var d := sqrt(r.randf())
+		cachos.append(Vector3(bx - 0.5 + cos(a) * d * rx, cy + sin(a) * d * ry, r.randf_range(3.2, 4.9) * maxf(tam, 0.75)))
+	# de trás para a frente: os de baixo tapam os de cima
+	cachos.sort_custom(func(p: Vector3, q: Vector3) -> bool: return p.y < q.y)
+	var brilho: Color = (tons[0] as Color).lightened(0.22)
+	for c in cachos:
+		var x0 := int(c.x - c.z) - 1
+		var x1 := int(c.x + c.z) + 1
+		var y0 := int(c.y - c.z) - 1
+		var y1 := int(c.y + c.z) + 1
+		for y in range(maxi(0, y0), mini(h, y1 + 1)):
+			for x in range(maxi(0, x0), mini(w, x1 + 1)):
+				var dx := (x + 0.5 - c.x) / c.z
+				var dy := (y + 0.5 - c.y) / c.z
+				var d2 := dx * dx + dy * dy
+				if d2 > 1.0:
+					continue
+				var local := -(dx * 0.6 + dy * 0.8)
+				var geral := -((x - bx) / rx * 0.45 + (y - cy) / ry * 0.65)
+				var val := local * 0.55 + geral * 0.55 + (r.randf() - 0.5) * 0.22
+				var tom := 0 if val > 0.48 else (1 if val > 0.05 else (2 if val > -0.38 else 3))
+				if d2 > 0.7 and dy > 0.25:
+					tom = 3
+				var cor: Color = tons[tom]
+				if tom == 0 and r.randf() < 0.12:
+					cor = brilho
+				im.set_pixel(x, y, cor)
+	return im
+
+
+static func _arvore_antiga(r: RandomNumberGenerator, tons: Array, tam: float, casca: Array = [Color("5b4334"), Color("3a2a26")], largo: float = 1.25) -> Image:
 	var w := 52
 	var h := 62
 	var im := Image.create(w, h, false, Image.FORMAT_RGBA8)

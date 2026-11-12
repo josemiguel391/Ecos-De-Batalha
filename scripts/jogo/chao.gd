@@ -33,8 +33,13 @@ static func estrada_de(cen: Dictionary) -> PackedVector2Array:
 	return pts
 
 
-static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0) -> ShaderMaterial:
+static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0, clareiras: Array[Rect2] = []) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
+	var cl := [Vector4.ZERO, Vector4.ZERO]
+	for i in mini(2, clareiras.size()):
+		cl[i] = Vector4(clareiras[i].position.x, clareiras[i].position.y, clareiras[i].size.x, clareiras[i].size.y)
+	m.set_shader_parameter("n_clareiras", mini(2, clareiras.size()))
+	m.set_shader_parameter("clareira", cl)
 	m.shader = PINTOR
 	m.set_shader_parameter("origem", org)
 	m.set_shader_parameter("tamanho", tam)
@@ -197,7 +202,33 @@ static func _que_arvore(r: RandomNumberGenerator, orla: bool) -> String:
 
 
 ## As árvores que fecham o campo por fora, até ao limite da imagem. Ficam pintadas no chão de uma vez.
-static func arvores_da_orla(t: Terreno, campo: Vector2, org: Vector2, tam: Vector2, semente: int) -> Array[Dictionary]:
+## O acampamento de cada hoste, fora do campo, atrás de onde ela começa. Cada coisa: {"x", "y", "peca"};
+## as fogueiras levam também "fogo": true (o campo põe-lhes chamas e fumo).
+static func acampamentos(campo: Vector2, semente: int) -> Array[Dictionary]:
+	var r := RandomNumberGenerator.new()
+	r.seed = semente + 6061
+	var out: Array[Dictionary] = []
+	for lado in 2:
+		var y0 := campo.y + 92.0 if lado == 0 else -118.0
+		var cx := campo.x * (0.5 + r.randf_range(-0.1, 0.1))
+		out.append({"x": cx, "y": y0 - 8.0, "peca": "pavilhao_%d" % lado})
+		for i in 8:
+			var lx := (i - 3.5) * 34.0 + r.randf_range(-5.0, 5.0)
+			if absf(lx) < 26.0:
+				lx += 22.0 * signf(lx + 0.01)
+			out.append({"x": cx + lx, "y": y0 + r.randf_range(-8.0, 8.0) + (i % 2) * 22.0 - 6.0, "peca": "tenda_%d" % lado})
+		for k in 2:
+			out.append({"x": cx + (k * 2 - 1) * 62.0 + r.randf_range(-10.0, 10.0), "y": y0 + 44.0 + r.randf_range(-4.0, 4.0), "peca": "fogueira", "fogo": true})
+		var soltos := ["barril", "barril", "barril", "caixa", "caixa", "saco", "saco", "saco", "lenha", "feno", "armas", "armas", "carroca"]
+		for nome: String in soltos:
+			out.append({"x": cx + r.randf_range(-150.0, 150.0), "y": y0 + r.randf_range(30.0, 66.0), "peca": nome})
+		for k in 3:
+			out.append({"x": cx - 175.0 + k * 13.0, "y": y0 + 74.0, "peca": "cerca"})
+			out.append({"x": cx + 150.0 + k * 13.0, "y": y0 + 74.0, "peca": "cerca"})
+	return out
+
+
+static func arvores_da_orla(t: Terreno, campo: Vector2, org: Vector2, tam: Vector2, semente: int, clareiras: Array[Rect2] = []) -> Array[Dictionary]:
 	var r := RandomNumberGenerator.new()
 	r.seed = semente + 991
 	var leito := leito_longo(t)
@@ -212,6 +243,12 @@ static func arvores_da_orla(t: Terreno, campo: Vector2, org: Vector2, tam: Vecto
 			var py := y + (r.randf() - 0.5) * 12.0
 			x += 21.0 + r.randf() * 9.0
 			var fora := maxf(maxf(-px, px - campo.x), maxf(-py, py - campo.y))
+			var na_clareira := false
+			for c in clareiras:
+				if c.has_point(Vector2(px, py)):
+					na_clareira = true
+			if na_clareira:
+				continue
 			# perto do campo a mata é rala; ao fundo fecha-se. Em baixo começa mais longe, para não tapar ninguém.
 			var minimo := 46.0 if py > campo.y else 12.0
 			if fora < minimo:

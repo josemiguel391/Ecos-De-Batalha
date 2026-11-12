@@ -24,6 +24,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _medir()
 		"anim":
 			await _anim()
+		"acampamento":
+			await _acampamento()
 		_:
 			await _tudo()
 	jogo.get_tree().quit()
@@ -352,3 +354,26 @@ func _anim() -> void:
 			c.centro = c._centro_alvo
 		await _espera(0.5)
 		await _foto("anim_flechas_%d" % k)
+
+
+func _acampamento() -> void:
+	jogo.comecar_batalha()
+	var c := jogo.campo
+	jogo.interface._hud.visible = false
+	c.zoom = 3
+	c._ajustar_ecra()
+	c._centro_alvo = c._p(c.b.larg * 0.5, c.b.alt + 60.0)
+	c.centro = c._centro_alvo
+	await _espera(1.5)
+	await _foto("acampamento_nosso")
+	c._centro_alvo = c._p(c.b.larg * 0.5, -60.0)
+	c.centro = c._centro_alvo
+	await _espera(1.5)
+	await _foto("acampamento_deles")
+	c.zoom = 2
+	c._ajustar_ecra()
+	var f: Dictionary = c.b.terreno.florestas[0]
+	c._centro_alvo = c._p(f["x"], f["y"])
+	c.centro = c._centro_alvo
+	await _espera(1.0)
+	await _foto("mata")
