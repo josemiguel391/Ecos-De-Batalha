@@ -232,6 +232,11 @@ func _rato() -> void:
 	var w := c.ecra_para_mundo(destino)
 	_ver("clique direito manda marchar", u.ordem != null and u.ordem.tipo == Ordem.MOVER and Vector2(u.ordem.x, u.ordem.y).distance_to(w) < 3.0,
 		"" if u.ordem == null else "%s para %s" % [Vector2(u.ordem.x, u.ordem.y), w])
+	# o painel da unidade pode tapar o canto: põe a unidade no meio do ecrã
+	c._centro_alvo = c._p(u.x, u.y)
+	c.centro = c._centro_alvo
+	await _espera(0.2)
+	pu = c.mundo_para_ecra(u.x, u.y)
 	await _clique(pu, MOUSE_BUTTON_LEFT, true)
 	_ver("duplo clique escolhe as do mesmo tipo", c.sel.size() == 3, str(c.sel))
 	# afastar para caberem todas no ecrã, e escolher com um retângulo

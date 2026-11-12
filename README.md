@@ -65,7 +65,7 @@ scripts/
     tema.gd, icones.gd       cores, fontes e ícones
   testes/                  ferramentas para quem desenvolve (não fazem parte do jogo)
 sons/                      os sons, feitos por síntese (ferramentas/gerar_sons.py). Troca um .wav pelo teu com o mesmo nome.
-fontes/                    Grenze Gotisch e Alegreya Sans (licença livre, OFL)
+fontes/                    Ecos Gotica (Gotfridus da GGBotNet com acentos, ferramentas/acentos_fonte.py), Grenze Gotisch e Alegreya Sans — todas OFL
 docs/design.md             o documento de design do jogo inteiro
 ```
 

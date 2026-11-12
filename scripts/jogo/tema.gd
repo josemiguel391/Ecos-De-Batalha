@@ -49,6 +49,7 @@ static var texto_extra: Font
 static var titulo: Font
 static var titulo_forte: Font
 static var titulo_mapa: Font
+static var pixel: Font                  ## letra gótica em pixel (Ecos Gotica): títulos, cabeçalhos e botões
 static var _feito := false
 
 
@@ -64,7 +65,12 @@ static func preparar() -> void:
 	titulo = _peso(gotica, 700, 0)
 	titulo_forte = _peso(gotica, 900, 0)
 	titulo_mapa = _peso(gotica, 500, 2)
-	_papel = _fazer_papel(48, true, 7, PAPEL, PAPEL_ESCURO)
+	var molde := _fazer_moldura(44, 7)
+	_molde_grande = _textura(molde, 3)
+	_molde_fino = _textura(molde, 2)
+	pixel = _fonte("res://fontes/EcosGotica.ttf")
+	if pixel is FontFile:
+		(pixel as FontFile).fallbacks = [gotica]
 
 
 static func _fonte(caminho: String) -> Font:
@@ -89,74 +95,195 @@ static func _peso(base: Font, peso: int, espaco: int) -> Font:
 	return v
 
 
-static var _papel: ImageTexture
-static var _papel_botao: ImageTexture
+static var _molde_grande: ImageTexture
+static var _molde_fino: ImageTexture
+static var _botoes := {}
 
 
-## Uma folha de pergaminho em pixel art: manchas, bordas queimadas e rasgadas. Feita uma vez, esticada aos bocados.
-static func _fazer_papel(lado: int, rasgado: bool, semente: int, base: Color, escura: Color) -> ImageTexture:
+static func _pintar(im: Image, x: int, y: int, c: Color) -> void:
+	if x >= 0 and y >= 0 and x < im.get_width() and y < im.get_height():
+		im.set_pixel(x, y, c)
+
+
+## Grão de madeira: riscas ao comprido com nós, escuras e claras.
+static func _madeira(r: RandomNumberGenerator, ruido: FastNoiseLite, x: int, y: int, deitada: bool, base: Color) -> Color:
+	var u := float(y) if deitada else float(x)
+	var v := float(x) if deitada else float(y)
+	var veio := ruido.get_noise_2d(v * 0.35, u * 2.2) * 0.5 + 0.5
+	var c := base
+	if veio > 0.68:
+		c = base.darkened(0.25)
+	elif veio < 0.3:
+		c = base.lightened(0.12)
+	if r.randf() < 0.03:
+		c = c.darkened(0.15)
+	return c
+
+
+## Uma moldura de madeira escura com cantoneiras de ferro e rebites, e pergaminho velho por dentro.
+## Desenhada em pixels grandes (cada pixel de arte fica com "escala" pixels de ecrã) e esticada aos bocados.
+static func _fazer_moldura(n: int, semente: int) -> Image:
 	var r := RandomNumberGenerator.new()
 	r.seed = semente
-	var n := lado
-	var im := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	var ruido := FastNoiseLite.new()
 	ruido.seed = semente
-	ruido.frequency = 0.09
-	var bordo := PackedFloat32Array()
-	bordo.resize(n * 4)
-	for i in bordo.size():
-		bordo[i] = floorf((ruido.get_noise_1d(i * 7.0) * 0.5 + 0.5) * 2.6) if rasgado else 0.0
+	ruido.frequency = 0.08
+	var im := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var preto := Color("140e0a")
+	var pau := Color("4a3324")
+	var ouro := Color("a07a3a")
+	var papel_c := Color("ddcdab")
+	var papel_e := Color("c4ad84")
+	var largura := 5
 	for y in n:
 		for x in n:
-			var d_esq := x - bordo[y]
-			var d_dir := (n - 1 - x) - bordo[n + y]
-			var d_cima := y - bordo[2 * n + x]
-			var d_baixo := (n - 1 - y) - bordo[3 * n + x]
-			var d := minf(minf(d_esq, d_dir), minf(d_cima, d_baixo))
-			if d < 0.0:
-				continue
-			if d < 1.0:
-				im.set_pixel(x, y, PAPEL_ORLA)
-				continue
-			var mancha := ruido.get_noise_2d(x * 2.0, y * 2.0) * 0.5 + 0.5
-			var queimado := 1.0 - clampf((d - 1.0) / 5.0, 0.0, 1.0)
-			var v := mancha * 0.45 + queimado * 0.75 + (r.randf() - 0.5) * 0.08
-			var c := base
-			if v > 0.72:
-				c = escura.darkened(0.12)
-			elif v > 0.5:
-				c = escura
-			elif v > 0.36:
-				c = base.lerp(escura, 0.45)
-			if r.randf() < 0.015:
-				c = c.darkened(0.12)
+			var d := mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
+			var c: Color
+			if d == 0:
+				c = preto
+			elif d <= largura:
+				var deitada := mini(y, n - 1 - y) < mini(x, n - 1 - x)
+				c = _madeira(r, ruido, x, y, deitada, pau)
+				if d == 1 and (x < n / 2 or y < n / 2) and mini(x, y) == 1:
+					c = c.lightened(0.18)
+				if d == largura:
+					c = c.darkened(0.35)
+			elif d == largura + 1:
+				c = preto.lightened(0.05)
+			elif d == largura + 2:
+				c = ouro
+			else:
+				# o meio repete-se ao esticar, por isso é quase liso: só uns pontinhos; a sombra fica junto à moldura
+				var junto := 1.0 - clampf(float(d - largura - 3) / 3.0, 0.0, 1.0)
+				c = papel_c
+				if junto > 0.6:
+					c = papel_e
+				elif junto > 0.0:
+					c = papel_c.lerp(papel_e, 0.5)
+				if r.randf() < 0.025:
+					c = c.darkened(0.06)
 			im.set_pixel(x, y, c)
-	im.resize(n * 3, n * 3, Image.INTERPOLATE_NEAREST)
-	return ImageTexture.create_from_image(im)
+	# cantoneiras de ferro com rebites
+	var ferro := Color("6f7277")
+	var ferro_c := Color("a8acb0")
+	var ferro_e := Color("34363b")
+	for canto in 4:
+		var sx := 1 if canto % 2 == 0 else -1
+		var sy := 1 if canto < 2 else -1
+		var ox := 0 if sx == 1 else n - 1
+		var oy := 0 if sy == 1 else n - 1
+		for a in 10:
+			for b in 4:
+				for troca in 2:
+					var px := a if troca == 0 else b
+					var py := b if troca == 0 else a
+					var c2 := ferro
+					if b == 0 or (troca == 0 and a == 0) or (troca == 1 and a == 0):
+						c2 = ferro_c
+					if b == 3 or a == 9:
+						c2 = ferro_e
+					_pintar(im, ox + sx * (px + 1), oy + sy * (py + 1), c2)
+		for rb: Vector2i in [Vector2i(7, 2), Vector2i(2, 7), Vector2i(2, 2)]:
+			_pintar(im, ox + sx * rb.x, oy + sy * rb.y, ferro_c.lightened(0.2))
+			_pintar(im, ox + sx * (rb.x + 1), oy + sy * (rb.y + 1), ferro_e)
+	return im
 
 
-## Painel de pergaminho. "margem_x/y" é o espaço entre a borda e o conteúdo.
-static func papel(margem_x: float = 16.0, margem_y: float = 12.0) -> StyleBoxTexture:
+## Placa de madeira para botões: "estado" = normal, hover, escolhido, desligado, principal.
+static func _fazer_placa(estado: String) -> Image:
+	var r := RandomNumberGenerator.new()
+	r.seed = 99
+	var ruido := FastNoiseLite.new()
+	ruido.seed = 31
+	ruido.frequency = 0.09
+	var w := 24
+	var h := 14
+	var im := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var pau := Color("4a3324")
+	if estado == "hover":
+		pau = Color("5c4130")
+	elif estado == "escolhido":
+		pau = Color("6a4626")
+	elif estado == "principal":
+		pau = Color("7a2a1e")
+	elif estado == "desligado":
+		pau = Color("4a4038")
+	var ouro := Color("d9a441")
+	for y in h:
+		for x in w:
+			var d := mini(mini(x, y), mini(w - 1 - x, h - 1 - y))
+			var c := pau
+			if y == 4 or y == 9:
+				c = pau.darkened(0.18)
+			elif y == 6:
+				c = pau.lightened(0.07)
+			if d == 0:
+				c = Color("140e0a")
+			elif y == 1:
+				c = c.lightened(0.2)
+			elif y == h - 2:
+				c = c.darkened(0.35)
+			if d == 1 and (estado == "escolhido" or estado == "principal"):
+				c = ouro if y != h - 2 else ouro.darkened(0.3)
+			im.set_pixel(x, y, c)
+	# rebites nos cantos
+	for p: Vector2i in [Vector2i(2, 3), Vector2i(w - 3, 3), Vector2i(2, h - 4), Vector2i(w - 3, h - 4)]:
+		im.set_pixel(p.x, p.y, Color("b9a07a") if estado != "desligado" else Color("7a7068"))
+		im.set_pixel(p.x, p.y + 1, Color("2a1e14"))
+	if estado == "desligado":
+		for y in h:
+			for x in w:
+				var c3 := im.get_pixel(x, y)
+				im.set_pixel(x, y, Color(c3, c3.a * 0.6))
+	return im
+
+
+static func _textura(im: Image, escala: int) -> ImageTexture:
+	var c := im.duplicate() as Image
+	c.resize(im.get_width() * escala, im.get_height() * escala, Image.INTERPOLATE_NEAREST)
+	return ImageTexture.create_from_image(c)
+
+
+## Painel: moldura de madeira e ferro com pergaminho dentro. "fino" para barras (moldura mais pequena).
+static func papel(margem_x: float = 16.0, margem_y: float = 12.0, fino: bool = false) -> StyleBoxTexture:
 	preparar()
 	var s := StyleBoxTexture.new()
-	s.texture = _papel
-	s.set_texture_margin_all(30.0)
+	s.texture = _molde_fino if fino else _molde_grande
+	var m := 22.0 if fino else 33.0
+	s.set_texture_margin_all(m)
 	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	s.content_margin_left = margem_x + 4.0
-	s.content_margin_right = margem_x + 4.0
-	s.content_margin_top = margem_y + 3.0
-	s.content_margin_bottom = margem_y + 3.0
+	var borda := 16.0 if fino else 24.0
+	s.content_margin_left = margem_x + borda
+	s.content_margin_right = margem_x + borda
+	s.content_margin_top = margem_y + borda - 4.0
+	s.content_margin_bottom = margem_y + borda - 4.0
 	return s
 
 
-## Botão: um pedaço de pergaminho mais escuro, com borda de tinta.
-static func botao(fundo: Color, borda: Color, margem_x: float = 12.0, margem_y: float = 6.0) -> StyleBoxFlat:
-	var s := caixa(fundo, borda, 2, margem_x, margem_y)
-	s.set_border_width_all(2)
-	s.border_width_bottom = 3
-	s.anti_aliasing = false
+## Botão de madeira. "estado": normal, hover, escolhido, desligado, principal.
+static func placa(estado: String, margem_x: float = 14.0, margem_y: float = 7.0) -> StyleBoxTexture:
+	preparar()
+	if not _botoes.has(estado):
+		_botoes[estado] = _textura(_fazer_placa(estado), 2)
+	var s := StyleBoxTexture.new()
+	s.texture = _botoes[estado]
+	s.set_texture_margin_all(10.0)
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	s.content_margin_left = margem_x
+	s.content_margin_right = margem_x
+	s.content_margin_top = margem_y
+	s.content_margin_bottom = margem_y + 2.0
 	return s
+
+
+## Mantido por compatibilidade: botões passam a ser placas de madeira.
+static func botao(fundo: Color, borda: Color, margem_x: float = 12.0, margem_y: float = 6.0) -> StyleBoxTexture:
+	var estado := "normal"
+	if borda == Color("8f2a1f"):
+		estado = "escolhido"
+	return placa(estado, margem_x, margem_y)
 
 
 static func caixa(fundo: Color, borda: Color, raio: int = 5, margem_x: float = 12.0, margem_y: float = 8.0) -> StyleBoxFlat:
@@ -193,20 +320,20 @@ static func criar_tema() -> Theme:
 	foco.set_border_width_all(2)
 	foco.set_corner_radius_all(5)
 	foco.set_expand_margin_all(2.0)
-	t.set_stylebox("normal", "Button", botao(Color("dcc28c"), Color("7a5634")))
-	t.set_stylebox("hover", "Button", botao(Color("eedaa6"), Color("4a3020")))
-	t.set_stylebox("pressed", "Button", botao(Color("8f2a1f"), Color("4a120c")))
-	t.set_stylebox("hover_pressed", "Button", botao(Color("a6362a"), Color("4a120c")))
-	t.set_stylebox("disabled", "Button", botao(Color("d8c49a", 0.55), Color("7a5634", 0.4)))
-	t.set_stylebox("focus", "Button", foco)
-	t.set_font("font", "Button", texto_forte)
-	t.set_font_size("font_size", "Button", 14)
-	t.set_color("font_color", "Button", OSSO)
-	t.set_color("font_hover_color", "Button", OSSO)
-	t.set_color("font_focus_color", "Button", OSSO)
-	t.set_color("font_pressed_color", "Button", Color("fbeccb"))
-	t.set_color("font_hover_pressed_color", "Button", Color("fbeccb"))
-	t.set_color("font_disabled_color", "Button", CINZA)
+	t.set_stylebox("normal", "Button", placa("normal", 9.0, 5.0))
+	t.set_stylebox("hover", "Button", placa("hover", 9.0, 5.0))
+	t.set_stylebox("pressed", "Button", placa("escolhido", 9.0, 5.0))
+	t.set_stylebox("hover_pressed", "Button", placa("escolhido", 9.0, 5.0))
+	t.set_stylebox("disabled", "Button", placa("desligado", 9.0, 5.0))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_font("font", "Button", pixel)
+	t.set_font_size("font_size", "Button", 20)
+	t.set_color("font_color", "Button", Color("ead7a4"))
+	t.set_color("font_hover_color", "Button", Color("fff0c8"))
+	t.set_color("font_focus_color", "Button", Color("ead7a4"))
+	t.set_color("font_pressed_color", "Button", Color("ffd77a"))
+	t.set_color("font_hover_pressed_color", "Button", Color("ffe39a"))
+	t.set_color("font_disabled_color", "Button", Color("9a8a76"))
 
 	t.set_constant("separation", "HBoxContainer", 8)
 	t.set_constant("separation", "VBoxContainer", 8)
