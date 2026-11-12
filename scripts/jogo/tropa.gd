@@ -28,7 +28,10 @@ var atraso := PackedFloat32Array()      ## uns reagem mais tarde do que outros (
 var vari := PackedByteArray()           ## variante do boneco (pele, pelagem, chapéu)
 var anda := PackedByteArray()           ## 1 se está a andar
 var luta := PackedByteArray()           ## 1 se está encostado ao inimigo
-var caidos := PackedFloat32Array()      ## x, y de quem caiu neste instante (o campo deixa lá um corpo)
+var abalo := PackedFloat32Array()       ## > 0 enquanto recua por levar um golpe ou um encontrão
+var brande := PackedFloat32Array()      ## > 0 enquanto quem está atrás levanta a arma e grita
+var caidos := PackedFloat32Array()      ## de quem caiu neste instante: x, y, para onde é atirado (x, y), variante
+const CAI_PASSO := 5
 var causa := ""                         ## de que foram as últimas baixas ("flechas" ou "corpo")
 var porta := 0                          ## quem leva o estandarte
 
@@ -42,6 +45,8 @@ var _efx := PackedFloat32Array()
 var _efy := PackedFloat32Array()
 var _ew := PackedFloat32Array()
 var _ed := PackedFloat32Array()
+var _epq := PackedByteArray()           ## 1 se o inimigo encostado é pouca gente (dá para o cercar)
+var _ecg := PackedByteArray()           ## 1 se o inimigo encostado é cavalaria a carregar
 var _rng := RandomNumberGenerator.new()
 
 
@@ -74,6 +79,10 @@ func _init(unidade: Unidade, semente: int) -> void:
 	_efy.resize(4)
 	_ew.resize(4)
 	_ed.resize(4)
+	_epq.resize(4)
+	_ecg.resize(4)
+	abalo.resize(n)
+	brande.resize(n)
 	vari.resize(n)
 	anda.resize(n)
 	luta.resize(n)
@@ -130,6 +139,9 @@ func atualizar(dt: float) -> void:
 		var px := x[i]
 		var py := y[i]
 		var a_lutar := false
+		var perto := 1e9
+		var cerca := false
+		var choque := false
 		if m > 0:
 			# a que distância está do inimigo mais próximo, e para que lado ele fica
 			var melhor := 1e9
@@ -147,6 +159,8 @@ func atualizar(dt: float) -> void:
 				var dd := sqrt(vl * vl + vf * vf)
 				if dd < melhor:
 					melhor = dd
+					cerca = _epq[k] == 1
+					choque = _ecg[k] == 1
 					if dd > 0.01:
 						bx = (-_efy[k] * vl + _efx[k] * vf) / dd
 						by = (_efx[k] * vl + _efy[k] * vf) / dd
@@ -154,15 +168,34 @@ func atualizar(dt: float) -> void:
 						var dc := sqrt(dx0 * dx0 + dy0 * dy0) + 0.001
 						bx = -dx0 / dc
 						by = -dy0 / dc
+			perto = melhor
 			if melhor < alcance:
 				a_lutar = true
-				gx[i] = bx
-				gy[i] = by
 				if melhor > 5.0:
 					var aperta := minf(melhor - 5.0, 3.5)
 					ax += bx * aperta
 					ay += by * aperta
+				if choque and abalo[i] <= 0.0 and _rng.randf() < dt * 3.0:
+					# a cavalaria entra a galope: quem está à frente é atirado para trás
+					abalo[i] = 0.45
+			elif cerca and melhor < 90.0:
+				# o inimigo é pouca gente: quem não chega lá dá a volta e fecha-o num anel
+				var anel := alcance * 0.55
+				ax = px + bx * (melhor - anel) + rx * jx[i] * 2.0
+				ay = py + by * (melhor - anel) + ry * jx[i] * 2.0
+			elif melhor < 70.0:
+				# os de trás empurram para a frente, à espera de vez
+				ax += bx * minf(melhor * 0.25, 5.0)
+				ay += by * minf(melhor * 0.25, 5.0)
+			if melhor < 90.0:
+				gx[i] = bx
+				gy[i] = by
 		luta[i] = 1 if a_lutar else 0
+		if abalo[i] > 0.0:
+			# recua um passo, aos tropeções
+			var q := abalo[i]
+			ax -= gx[i] * 6.0 * q
+			ay -= gy[i] * 6.0 * q
 		var dx := ax - px
 		var dy := ay - py
 		var d := sqrt(dx * dx + dy * dy)
@@ -179,9 +212,18 @@ func atualizar(dt: float) -> void:
 			ox[i] = gx[i]
 			oy[i] = gy[i]
 			prox[i] -= dt
-			if prox[i] <= 0.0:
+			if prox[i] <= 0.0 and abalo[i] <= 0.0:
 				golpe[i] = T_GOLPE
-				prox[i] = 0.55 + _rng.randf() * 1.5
+				prox[i] = 0.4 + _rng.randf() * (0.9 if u.impeto > 0.0 else 1.1)
+			# quem perde homens depressa leva encontrões e recua
+			if golpe[i] <= 0.0 and abalo[i] <= 0.0 and _rng.randf() < dt * (0.25 + u.sofrido * 0.04):
+				abalo[i] = 0.3
+		elif perto < 90.0 and not foge:
+			# atrás da primeira fila: virado para o inimigo, a brandir a arma de vez em quando
+			ox[i] = gx[i]
+			oy[i] = gy[i]
+			if brande[i] <= 0.0 and _rng.randf() < dt * 0.45:
+				brande[i] = 0.5
 		elif rapido and d > 3.0:
 			ox[i] = dx / d
 			oy[i] = dy / d
@@ -190,6 +232,10 @@ func atualizar(dt: float) -> void:
 			oy[i] = _ly[i]
 		if golpe[i] > 0.0:
 			golpe[i] = maxf(0.0, golpe[i] - dt)
+		if abalo[i] > 0.0:
+			abalo[i] = maxf(0.0, abalo[i] - dt)
+		if brande[i] > 0.0:
+			brande[i] = maxf(0.0, brande[i] - dt)
 	porta = mini(n - 1, maxi(0, u.colunas >> 1))
 
 
@@ -219,6 +265,15 @@ func _vitima() -> int:
 func _cair(k: int) -> void:
 	caidos.append(x[k])
 	caidos.append(y[k])
+	# para onde vai o corpo: para trás de quem lhe bateu, ou para um lado qualquer
+	if luta[k] == 1 or causa != "flechas":
+		caidos.append(-gx[k])
+		caidos.append(-gy[k])
+	else:
+		var a := _rng.randf() * TAU
+		caidos.append(cos(a) * 0.4)
+		caidos.append(sin(a) * 0.4)
+	caidos.append(float(vari[k]))
 	var ult := n - 1
 	if k != ult:
 		# o último da formação vem ocupar o lugar de quem caiu (mas parte de onde está)
@@ -228,6 +283,8 @@ func _cair(k: int) -> void:
 		oy[k] = oy[ult]
 		fase[k] = fase[ult]
 		golpe[k] = golpe[ult]
+		abalo[k] = abalo[ult]
+		brande[k] = brande[ult]
 		prox[k] = prox[ult]
 		jx[k] = jx[ult]
 		jy[k] = jy[ult]
@@ -236,6 +293,8 @@ func _cair(k: int) -> void:
 		vari[k] = vari[ult]
 		anda[k] = anda[ult]
 		luta[k] = 0
+		gx[k] = gx[ult]
+		gy[k] = gy[ult]
 	n = ult
 
 
@@ -258,6 +317,9 @@ func _ler_inimigos() -> int:
 		else:
 			_ew[k] = e.meia_larg
 			_ed[k] = e.meia_prof
+		# poucos e apertados: os de trás vêm à volta deles
+		_epq[k] = 1 if (e.cercada or (e.figuras <= 12 and u.figuras >= e.figuras * 2)) else 0
+		_ecg[k] = 1 if (e.tipo.cavalaria and e.impeto > 0.0 and c.zona_em_mim != Contacto.RETAGUARDA) else 0
 		k += 1
 	return k
 

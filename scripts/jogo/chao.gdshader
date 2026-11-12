@@ -9,7 +9,7 @@ render_mode unshaded;
 uniform vec2 origem;                       // canto da imagem, em pixels de arte
 uniform vec2 tamanho = vec2(2400.0, 1200.0);
 uniform vec2 campo = vec2(1800.0, 950.0);  // tamanho do campo, em passos
-uniform float ky = 0.68;
+uniform float ky = 0.56;
 uniform float alt_px = 26.0;
 uniform float semente = 0.0;
 

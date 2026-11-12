@@ -10,7 +10,7 @@ extends Node2D
 ##  - A vista é inclinada: um ponto (x, y) do campo, à altura h, cai em (x, y * KY - h * ALT_PX). Ver Chao.projetar.
 ##  - Estandartes, letreiros e textos que sobem são desenhados por cima, em tamanho real ("_sobre"), para se lerem bem.
 ##
-## Camadas dentro do mundo, de baixo para cima: chão · marcas (corpos, flechas espetadas) · sob (anéis de seleção,
+## Camadas dentro do mundo, de baixo para cima: chão · marcas (corpos, flechas espetadas) · sob (aneis de seleção,
 ## ordens) · vivos (bonecos e árvores, ordenados de trás para a frente) · ar (flechas, pó, brilhos).
 
 signal aviso(texto: String, lado: int)       ## uma linha para o registo da batalha
@@ -18,7 +18,8 @@ signal selecao_mudou
 signal batalha_acabou(vencedor: int)
 signal recusado(texto: String)               ## uma ordem que não pôde ser dada, e porquê
 signal som(nome: String, wx: float, wy: float, vol: float)   ## algo que se ouve, num sítio do campo
-signal pediu(o_que: String)                  ## o jogador carregou numa tecla que é com a interface ("ajuda", "menu")
+signal pediu(o_que: String)
+signal ordem_dada(texto: String)             ## uma ordem do jogador, já em palavras, para o registo de ordens                  ## o jogador carregou numa tecla que é com a interface ("ajuda", "menu")
 
 const KY := Chao.KY
 const ALT_PX := Chao.ALT_PX
@@ -30,6 +31,8 @@ const ZOOM_MAX := 5
 const COR_SEL := Color("ffe9a8")
 const COR_ALVO := Color("ff7a5c")
 const COR_SOMBRA := Color(1, 1, 1, 0.3)
+## Um risco da cor da hoste aos pés de cada boneco (tecla K liga e desliga).
+var aneis := true
 
 var b: Batalha
 var cen := {}
@@ -129,6 +132,9 @@ var _da := PackedFloat32Array()
 var _dsomb := PackedByteArray()
 var _chaves := PackedInt64Array()
 var _faiscas := PackedVector2Array()
+var _quedas: Array[Dictionary] = []     ## quem está a cair agora (só depois fica um corpo no chão)
+var _salpicos := PackedVector2Array()   ## gotas no ar: posição e velocidade, aos pares
+const T_QUEDA := 0.42
 var _cx_placa: Array = []
 
 # quanto custa cada imagem, em milésimos de segundo (para o mostrador do F3)
@@ -256,6 +262,8 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	_c_dst.clear()
 	_c_src.clear()
 	_sangue.clear()
+	_quedas.clear()
+	_salpicos.clear()
 	_espetadas.clear()
 	_flutuantes.clear()
 	_po.clear()
@@ -372,20 +380,20 @@ func _montar_cenario(sem: int) -> void:
 	_rotulos.clear()
 	var usados := {}
 	for e2 in t.ecos:
-		_rotulos.append({"x": float(e2["x"]), "y": float(e2["y"]) + float(e2["r"]) + 8.0, "txt": String(e2["nome"]), "eco": true, "bom": e2["tipo"] == "bom"})
+		_rotulos.append({"x": float(e2["x"]), "y": float(e2["y"]) + float(e2["r"]) + 8.0, "txt": Lingua.t(String(e2["nome"])), "eco": true, "bom": e2["tipo"] == "bom"})
 		usados[String(e2["nome"])] = true
 	for k in t.colinas:
 		if k.has("nome"):
-			_rotulos.append({"x": float(k["x"]), "y": float(k["y"]) + float(k["ry"]) * 0.45, "txt": String(k["nome"]), "eco": false, "bom": true})
+			_rotulos.append({"x": float(k["x"]), "y": float(k["y"]) + float(k["ry"]) * 0.45, "txt": Lingua.t(String(k["nome"])), "eco": false, "bom": true})
 	for f2 in t.florestas:
 		if f2.has("nome"):
-			_rotulos.append({"x": float(f2["x"]), "y": float(f2["y"]) + float(f2["ry"]) + 4.0, "txt": String(f2["nome"]), "eco": false, "bom": true})
+			_rotulos.append({"x": float(f2["x"]), "y": float(f2["y"]) + float(f2["ry"]) + 4.0, "txt": Lingua.t(String(f2["nome"])), "eco": false, "bom": true})
 	if t.tem_rio:
 		var xr := b.larg * 0.84
-		_rotulos.append({"x": xr, "y": t.rio_y(xr), "txt": String(t.rio.get("nome", "Rio")), "eco": false, "bom": true})
+		_rotulos.append({"x": xr, "y": t.rio_y(xr), "txt": Lingua.t(String(t.rio.get("nome", "Rio"))), "eco": false, "bom": true})
 		for v in t.vaus:
 			if v.has("nome") and not usados.has(String(v["nome"])):
-				_rotulos.append({"x": float(v["x"]), "y": float(v["y"]) + float(v["r"]) * 0.75, "txt": String(v["nome"]), "eco": false, "bom": true})
+				_rotulos.append({"x": float(v["x"]), "y": float(v["y"]) + float(v["r"]) * 0.75, "txt": Lingua.t(String(v["nome"])), "eco": false, "bom": true})
 
 
 ## Pinta o chão uma vez para uma imagem (com as árvores de fora do campo e as sombras das de dentro).
@@ -607,7 +615,8 @@ func _process(delta: float) -> void:
 	for t in tropas:
 		t.atualizar(dt_jogo)
 		if not t.caidos.is_empty():
-			_deixar_corpos(t)
+			_comecar_quedas(t)
+	_avancar_quedas(dt_jogo)
 	custo_regras = lerpf(custo_regras, (t1 - t0) / 1000.0, 0.1)
 	custo_bonecos = lerpf(custo_bonecos, (Time.get_ticks_usec() - t1) / 1000.0, 0.1)
 	_efeitos(delta, dt_jogo)
@@ -674,55 +683,55 @@ func _ler_eventos() -> void:
 					_puf(ex + _rng.randf_range(-34.0, 34.0), ey + _rng.randf_range(-26.0, 26.0), 1.0)
 				var zona := int(e["zona"])
 				if e["travada"]:
-					_dizer(ex, ey, "Carga travada!", "mau" if meu else "bom")
+					_dizer(ex, ey, Lingua.t("Carga travada!"), "mau" if meu else "bom")
 				elif zona == Contacto.RETAGUARDA:
-					_dizer(ex, ey, "Carga pela retaguarda!", "bom" if meu else "mau")
+					_dizer(ex, ey, Lingua.t("Carga pela retaguarda!"), "bom" if meu else "mau")
 				elif zona == Contacto.FLANCO:
-					_dizer(ex, ey, "Carga pelo flanco!", "bom" if meu else "mau")
+					_dizer(ex, ey, Lingua.t("Carga pelo flanco!"), "bom" if meu else "mau")
 				elif e["cav"]:
-					_dizer(ex, ey, "Carga!", "bom" if meu else "mau")
+					_dizer(ex, ey, Lingua.t("Carga!"), "bom" if meu else "mau")
 				if e["cav"] and _vis.grow(40.0).has_point(_p(ex, ey)):
 					_tremor = 0.22
 				som.emit("carga" if e["cav"] else "pancada_1", ex, ey, 0.9)
 			"flanco":
-				_dizer(ex, ey, "Pela retaguarda!" if int(e["zona"]) == Contacto.RETAGUARDA else "Pelo flanco!", "bom" if meu else "mau")
+				_dizer(ex, ey, Lingua.t("Pela retaguarda!") if int(e["zona"]) == Contacto.RETAGUARDA else Lingua.t("Pelo flanco!"), "bom" if meu else "mau")
 				som.emit("pancada_2", ex, ey, 0.8)
 			"fuga":
-				_dizer(ex, ey, "Em fuga!", "mau" if meu else "bom")
+				_dizer(ex, ey, Lingua.t("Em fuga!"), "mau" if meu else "bom")
 				som.emit("fuga" if meu else "brado", ex, ey, 0.75)
-				aviso.emit("%s quebraram e fogem." % u.nome, lado)
+				aviso.emit(Lingua.t("%s quebraram e fogem.") % u.nome, lado)
 			"reagrupar":
-				_dizer(ex, ey, "Voltam a formar", "bom" if meu else "mau")
-				aviso.emit("%s voltaram a formar." % u.nome, lado)
+				_dizer(ex, ey, Lingua.t("Voltam a formar"), "bom" if meu else "mau")
+				aviso.emit(Lingua.t("%s voltaram a formar.") % u.nome, lado)
 			"destruida":
-				_dizer(ex, ey, "Destruídos", "mau" if meu else "bom")
-				aviso.emit("%s foram destruídos." % u.nome, lado)
+				_dizer(ex, ey, Lingua.t("Destruídos"), "mau" if meu else "bom")
+				aviso.emit(Lingua.t("%s foram destruídos.") % u.nome, lado)
 			"saiu":
-				aviso.emit("%s abandonaram o campo." % u.nome, lado)
+				aviso.emit(Lingua.t("%s abandonaram o campo.") % u.nome, lado)
 			"general_morto":
-				_dizer(ex, ey, "O teu general caiu!" if meu else "O general inimigo caiu!", "grande")
+				_dizer(ex, ey, Lingua.t("O teu general caiu!") if meu else Lingua.t("O general inimigo caiu!"), "grande")
 				som.emit("tambor", centro.x, centro.y / KY, 1.0)
-				aviso.emit("O teu general caiu. A hoste vacila." if meu else "O Senhor de Korvath caiu. A hoste dele vacila.", lado)
+				aviso.emit(Lingua.t("O teu general caiu. A hoste vacila.") if meu else Lingua.t("O Senhor de Korvath caiu. A hoste dele vacila."), lado)
 			"general_fugiu":
-				_dizer(ex, ey, "O teu general foge!" if meu else "O general inimigo foge!", "grande")
-				aviso.emit("A guarda do teu general fugiu." if meu else "O Senhor de Korvath fugiu.", lado)
+				_dizer(ex, ey, Lingua.t("O teu general foge!") if meu else Lingua.t("O general inimigo foge!"), "grande")
+				aviso.emit(Lingua.t("A guarda do teu general fugiu.") if meu else Lingua.t("O Senhor de Korvath fugiu."), lado)
 			"impetuoso":
-				_dizer(ex, ey, "Perseguem sem ordem!", "mau" if meu else "bom")
+				_dizer(ex, ey, Lingua.t("Perseguem sem ordem!"), "mau" if meu else "bom")
 				if meu:
-					aviso.emit("%s perseguem sem ordem. Por agora não obedecem." % u.nome, 0)
+					aviso.emit(Lingua.t("%s perseguem sem ordem. Por agora não obedecem.") % u.nome, 0)
 			"fogo_amigo":
 				var antes := float(_fogo_amigo.get(u.id, -99.0))
 				if b.tempo - antes > 4.0:
 					_fogo_amigo[u.id] = b.tempo
-					_dizer(ex, ey, "Fogo amigo!", "mau" if meu else "bom")
+					_dizer(ex, ey, Lingua.t("Fogo amigo!"), "mau" if meu else "bom")
 					if meu:
-						aviso.emit("As tuas flechas estão a cair sobre %s." % u.nome, 0)
+						aviso.emit(Lingua.t("As tuas flechas estão a cair sobre %s.") % u.nome, 0)
 			"sem_flechas":
 				if meu:
-					aviso.emit("%s ficaram sem flechas." % u.nome, 0)
+					aviso.emit(Lingua.t("%s ficaram sem flechas.") % u.nome, 0)
 			"colapso":
 				som.emit("trompa_longe", centro.x, centro.y / KY, 0.9)
-				aviso.emit("A hoste de %s debandou." % String(Cenarios.LADOS[lado]["nome"]), lado)
+				aviso.emit(Lingua.t("A hoste de %s debandou.") % Lingua.t(String(Cenarios.LADOS[lado]["nome"])), lado)
 	b.eventos.clear()
 
 
@@ -759,26 +768,79 @@ func _espetar(e: Dictionary) -> void:
 	_marcas_sujas = true
 
 
-func _deixar_corpos(t: Tropa) -> void:
+## Quem cai não desaparece logo: é atirado para trás, tomba e só então fica um corpo no chão.
+func _comecar_quedas(t: Tropa) -> void:
 	var lado := t.u.lado
 	var j := 0
-	while j < t.caidos.size():
+	var passo := Tropa.CAI_PASSO
+	while j + passo <= t.caidos.size():
 		var wx := t.caidos[j]
 		var wy := t.caidos[j + 1]
-		j += 2
-		if b.terreno.agua(wx, wy) == 2:
+		var kx := t.caidos[j + 2]
+		var ky := t.caidos[j + 3]
+		var v := int(t.caidos[j + 4])
+		j += passo
+		if _quedas.size() > 260:
+			_deixar_corpo(lado, t.cavalo, wx, wy)
 			continue
-		var a := _p(wx, wy).round()
-		var nome := "morto_%d_%d" % [lado, _rng.randi() % 2]
-		if t.cavalo and _rng.randf() < 0.55:
-			nome = "cavalo_morto_%d" % (_rng.randi() % 2)
-		var peca: Dictionary = Figuras.pecas[nome]
-		var r: Rect2 = peca["r"]
-		var pe: Vector2 = peca["pe"]
-		_c_dst.append(Rect2(a.x - pe.x + _rng.randi_range(-1, 1), a.y - pe.y, r.size.x, r.size.y))
-		_c_src.append(r)
-		if _rng.randf() < 0.7:
-			_sangue.append(a + Vector2(_rng.randi_range(-4, 4), _rng.randi_range(-1, 2)))
+		# vira-se para quem lhe bateu (o contrário de para onde é atirado)
+		var vista := 0
+		if absf(kx) > absf(ky) * 0.9:
+			vista = 3 if kx > 0.0 else 2
+		elif ky < 0.0:
+			vista = 1
+		var lado_q := signf(kx) if absf(kx) > 0.2 else (1.0 if _rng.randf() < 0.5 else -1.0)
+		_quedas.append({"x": wx, "y": wy, "kx": kx, "ky": ky, "t": 0.0, "lado": lado, "cav": t.cavalo,
+			"idx": (((lado * 6 + t.tipo_i) * Figuras.N_VAR + v) * 4 + vista) * 4, "rot": lado_q})
+		# um salpico de sangue
+		if _rng.randf() < 0.8 and _salpicos.size() < 600:
+			var a := _p(wx, wy) + Vector2(0, -7.0 if not t.cavalo else -10.0)
+			for _q in 3:
+				_salpicos.append(a)
+				_salpicos.append(Vector2(kx * 22.0 + _rng.randf_range(-14, 14), -_rng.randf_range(10, 26)))
+
+
+func _avancar_quedas(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var i := _quedas.size() - 1
+	while i >= 0:
+		var q := _quedas[i]
+		q["t"] = float(q["t"]) + dt
+		if float(q["t"]) >= T_QUEDA:
+			var wx: float = float(q["x"]) + float(q["kx"]) * 5.0
+			var wy: float = float(q["y"]) + float(q["ky"]) * 5.0
+			_deixar_corpo(int(q["lado"]), bool(q["cav"]), wx, wy)
+			_quedas.remove_at(i)
+		i -= 1
+	var k := _salpicos.size() - 2
+	while k >= 0:
+		var v := _salpicos[k + 1]
+		v.y += 90.0 * dt
+		_salpicos[k] += v * dt
+		_salpicos[k + 1] = v
+		if v.y > 30.0:
+			_sangue.append(_salpicos[k].round())
+			_salpicos.remove_at(k + 1)
+			_salpicos.remove_at(k)
+			_marcas_sujas = true
+		k -= 2
+
+
+func _deixar_corpo(lado: int, cavalo: bool, wx: float, wy: float) -> void:
+	if b.terreno.agua(wx, wy) == 2:
+		return
+	var a := _p(wx, wy).round()
+	var nome := "morto_%d_%d" % [lado, _rng.randi() % 2]
+	if cavalo and _rng.randf() < 0.55:
+		nome = "cavalo_morto_%d" % (_rng.randi() % 2)
+	var peca: Dictionary = Figuras.pecas[nome]
+	var r: Rect2 = peca["r"]
+	var pe: Vector2 = peca["pe"]
+	_c_dst.append(Rect2(a.x - pe.x + _rng.randi_range(-1, 1), a.y - pe.y, r.size.x, r.size.y))
+	_c_src.append(r)
+	if _rng.randf() < 0.7:
+		_sangue.append(a + Vector2(_rng.randi_range(-4, 4), _rng.randi_range(-1, 2)))
 	if _sangue.size() > 900:
 		_sangue = _sangue.slice(200)
 	_marcas_sujas = true
@@ -1014,7 +1076,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		var carga := cav and u.estado == Unidade.OK and (u.a_carregar or u.impeto > 0.0)
 		var cols := maxi(1, u.colunas)
 		var parede := u.parede
-		var sombra := 2 if cav else 1
+		var sombra := (2 if cav else 1) + u.lado * 10
 		var tx := t.x
 		var ty := t.y
 		var tox := t.ox
@@ -1036,12 +1098,29 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			var salto := 0.0
 			var g := tg[i]
 			if g > 0.0:
-				var kk := sin(PI * (1.0 - g / Tropa.T_GOLPE)) * 2.6
+				# encolhe-se para trás a ganhar balanço e depois estoca com o corpo todo
+				var pg := 1.0 - g / Tropa.T_GOLPE
+				var kk := 0.0
+				if pg < 0.35:
+					kk = -1.6 * pg / 0.35
+					pose = 0
+					salto = 1.0
+				else:
+					kk = sin(PI * (pg - 0.35) / 0.65) * (5.5 if cav else 4.0)
+					pose = 3
 				axp += t.gx[i] * kk
 				ayp += t.gy[i] * kk * KY
-				pose = 3
-				if g > 0.14 and g < 0.2 and (i & 1) == 0:
-					_faiscas.append(Vector2(axp + t.gx[i] * 5.0, ayp + t.gy[i] * 4.0 - (9.0 if cav else 6.0)))
+				if pg > 0.5 and pg < 0.68 and (i & 1) == 0:
+					var fp := Vector2(axp + t.gx[i] * 6.0, ayp + t.gy[i] * 4.0 - (9.0 if cav else 6.0))
+					_faiscas.append(fp)
+					_faiscas.append(fp + Vector2(1.0 if t.gx[i] > 0.0 else -1.0, -1.0))
+			elif t.abalo[i] > 0.0:
+				pose = 0
+				salto = 1.0 if int(t.abalo[i] * 20.0) & 1 else 0.0
+			elif t.brande[i] > 0.0:
+				# lá atrás: levanta a arma, grita, salta
+				pose = 3 if int(t.brande[i] * 10.0) & 1 else 0
+				salto = 1.0 if t.brande[i] > 0.25 else 0.0
 			elif tanda[i] == 1:
 				var f := int(tfase[i]) & 3
 				if cav:
@@ -1118,12 +1197,26 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	# sombras primeiro, depois tudo por ordem de profundidade
 	var s_p: Rect2 = Figuras.pecas["sombra_p"]["r"]
 	var s_c: Rect2 = Figuras.pecas["sombra_c"]["r"]
+	var a_p: Rect2 = Figuras.pecas["anel_p"]["r"]
+	var a_c: Rect2 = Figuras.pecas["anel_c"]["r"]
+	var cor_anel: Array[Color] = [Color(Tema.EQUIPAS[0]["clara"], 0.55), Color(Tema.EQUIPAS[1]["clara"], 0.55)]
 	for i in k:
-		var s := _dsomb[i]
+		var s0 := _dsomb[i]
+		if s0 == 0:
+			continue
+		@warning_ignore("integer_division")
+		var ld := s0 / 10
+		var s := s0 % 10
 		if s == 1:
-			ci.draw_texture_rect_region(atlas, Rect2(_dx[i] + Figuras.PE.x - 6.0, _dy[i] + Figuras.PE.y - 2.0, 13.0, 5.0), s_p, COR_SOMBRA)
+			var r1 := Rect2(_dx[i] + Figuras.PE.x - 6.0, _dy[i] + Figuras.PE.y - 2.0, 13.0, 5.0)
+			ci.draw_texture_rect_region(atlas, r1, s_p, COR_SOMBRA)
+			if aneis:
+				ci.draw_texture_rect_region(atlas, r1, a_p, cor_anel[ld])
 		elif s == 2:
-			ci.draw_texture_rect_region(atlas, Rect2(_dx[i] + Figuras.PE.x - 11.0, _dy[i] + Figuras.PE.y - 3.0, 24.0, 7.0), s_c, COR_SOMBRA)
+			var r2 := Rect2(_dx[i] + Figuras.PE.x - 11.0, _dy[i] + Figuras.PE.y - 3.0, 24.0, 7.0)
+			ci.draw_texture_rect_region(atlas, r2, s_c, COR_SOMBRA)
+			if aneis:
+				ci.draw_texture_rect_region(atlas, r2, a_c, cor_anel[ld])
 	var ordem := _chaves.slice(0, k)
 	ordem.sort()
 	var branco := Color.WHITE
@@ -1132,8 +1225,28 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		var alfa := _da[i]
 		ci.draw_texture_rect_region(atlas, Rect2(_dx[i], _dy[i], _dw[i], _dh[i]), Rect2(_dsx[i], _dsy[i], _dw[i], _dh[i]),
 			branco if alfa >= 1.0 else Color(1, 1, 1, alfa))
-	# faíscas dos golpes
+	# quem está a cair: tomba de lado, atirado para trás
+	for q in _quedas:
+		var pq := float(q["t"]) / T_QUEDA
+		var wx: float = float(q["x"]) + float(q["kx"]) * 5.0 * pq
+		var wy: float = float(q["y"]) + float(q["ky"]) * 5.0 * pq
+		var hq := terreno.altura(wx, wy) if colinas else 0.0
+		var pp := Vector2(roundf(wx), roundf(wy * KY - hq * ALT_PX - sin(PI * pq) * 3.0))
+		if not _vis.grow(30.0).has_point(pp):
+			continue
+		var idq := int(q["idx"])
+		var ang: float = float(q["rot"]) * PI * 0.5 * minf(1.0, pq * pq * 1.6)
+		ci.draw_set_transform(pp, ang, Vector2.ONE)
+		ci.draw_texture_rect_region(atlas, Rect2(-Figuras.PE.x, -Figuras.PE.y, Figuras.CL, Figuras.CA),
+			Rect2((idq % Figuras.COLUNAS) * Figuras.CL, (idq / Figuras.COLUNAS) * Figuras.CA, Figuras.CL, Figuras.CA), branco)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# faíscas dos golpes e gotas no ar
 	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
+	var sg := 0
+	while sg < _salpicos.size():
+		var sp := _salpicos[sg]
+		ci.draw_texture_rect_region(atlas, Rect2(roundf(sp.x), roundf(sp.y), 1, 1), pixel, Color(0.62, 0.08, 0.07))
+		sg += 2
 	for p in _faiscas:
 		ci.draw_texture_rect_region(atlas, Rect2(roundf(p.x), roundf(p.y), 1, 1), pixel, Color(1, 0.97, 0.85))
 	n_desenhados = k
@@ -1378,6 +1491,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 				por_velocidade(4.0)
 			KEY_H:
 				pediu.emit("ajuda")
+			KEY_L:
+				pediu.emit("codice")
+			KEY_K:
+				aneis = not aneis
+				aviso.emit(Lingua.t("Cores da hoste aos pés: ") + (Lingua.t("ligadas") if aneis else Lingua.t("desligadas")), -1)
+			KEY_O:
+				pediu.emit("ordens")
 			KEY_ESCAPE:
 				if not sel.is_empty() or inspecionada >= 0:
 					sel.clear()
@@ -1513,12 +1633,12 @@ func _largar_direito(pos: Vector2, shift: bool) -> void:
 		for id in sel:
 			var su := b.unidades[id]
 			if su.lado == 0 and su.estado == Unidade.OK and su.descontrolo > 0.0:
-				_dizer(su.x, su.y, "Não obedecem!", "mau")
+				_dizer(su.x, su.y, Lingua.t("Não obedecem!"), "mau")
 		return
 	if not pode_mandar():
 		if b.acabou:
 			return
-		recusado.emit("Em Marechal não se dão ordens em pausa." if b.comecou else "Em Marechal as ordens só se dão com a batalha a correr.")
+		recusado.emit(Lingua.t("Em Marechal não se dão ordens em pausa.") if b.comecou else Lingua.t("Em Marechal as ordens só se dão com a batalha a correr."))
 		return
 	var w0 := ecra_para_mundo(_dir_ini)
 	if pos.distance_to(_dir_ini) > 14.0:
@@ -1527,6 +1647,7 @@ func _largar_direito(pos: Vector2, shift: bool) -> void:
 		for o: Array in _alinhar(us, w0.x, w0.y, frente):
 			var u: Unidade = o[0]
 			b.mandar_mover(u, o[1], o[2], true, frente, u.correr or _dir_duplo, shift)
+		_registar_ordem(us, Lingua.t("formar em linha") + (Lingua.t(" (a correr)") if _dir_duplo else ""))
 		_pings.append({"x": w0.x, "y": w0.y, "t": 0.0, "cor": COR_SEL})
 		som.emit("ordem", w0.x, w0.y, 0.7)
 		return
@@ -1534,6 +1655,7 @@ func _largar_direito(pos: Vector2, shift: bool) -> void:
 	if alvo != null and alvo.lado == 1:
 		for u2 in us:
 			b.mandar_atacar(u2, alvo.id, u2.correr or _dir_duplo, shift)
+		_registar_ordem(us, Lingua.t("atacar %s%s") % [alvo.nome, Lingua.t(" a correr") if _dir_duplo else ""])
 		_pings.append({"x": alvo.x, "y": alvo.y, "t": 0.0, "cor": COR_ALVO})
 		som.emit("ordem", alvo.x, alvo.y, 0.7)
 		return
@@ -1541,6 +1663,7 @@ func _largar_direito(pos: Vector2, shift: bool) -> void:
 	for u3 in us:
 		c += Vector2(u3.x, u3.y)
 	c /= us.size()
+	_registar_ordem(us, Lingua.t("marchar") + (Lingua.t(" a correr") if _dir_duplo else "") + (Lingua.t(" (depois das outras ordens)") if shift else ""))
 	for u4 in us:
 		b.mandar_mover(u4, w0.x + u4.x - c.x, w0.y + u4.y - c.y, false, 0.0, u4.correr or _dir_duplo, shift)
 	_pings.append({"x": w0.x, "y": w0.y, "t": 0.0, "cor": COR_SEL})
@@ -1622,6 +1745,16 @@ func _alinhar(us: Array[Unidade], x: float, y: float, frente: float) -> Array:
 
 # ---------- ordens (também chamadas pelos botões da interface) ----------
 
+const NOMES_FORMACAO := ["linha", "parede de escudos", "quadrado", "cunha"]
+const NOMES_POSTURA := ["normal", "defensiva", "agressiva"]
+
+
+func _registar_ordem(us: Array[Unidade], o_que: String) -> void:
+	if us.is_empty():
+		return
+	var quem := us[0].nome if us.size() == 1 else Lingua.t("%d unidades") % us.size()
+	ordem_dada.emit("%s: %s" % [quem, o_que])
+
 ## As unidades escolhidas que são do jogador e obedecem.
 func minhas() -> Array[Unidade]:
 	var out: Array[Unidade] = []
@@ -1638,7 +1771,7 @@ func _posso() -> bool:
 	if pode_mandar():
 		return true
 	if b != null and not b.acabou and not montra:
-		recusado.emit("Em Marechal não se dão ordens em pausa.")
+		recusado.emit(Lingua.t("Em Marechal não se dão ordens em pausa."))
 	return false
 
 
@@ -1647,6 +1780,7 @@ func ordem_parar() -> void:
 		return
 	for u in minhas():
 		b.mandar_parar(u)
+	_registar_ordem(minhas(), "parar")
 
 
 func ordem_correr() -> void:
@@ -1661,6 +1795,7 @@ func ordem_correr() -> void:
 		u.correr = ligar
 		if u.ordem != null:
 			u.ordem.correr = ligar
+	_registar_ordem(us, Lingua.t("andar a correr") if ligar else Lingua.t("andar a passo"))
 
 
 ## Arqueiros: suster o fogo (não disparam até nova ordem) ou voltar a disparar.
@@ -1677,6 +1812,7 @@ func ordem_fogo() -> void:
 			suster = true
 	for u in us:
 		u.suster_fogo = suster
+	_registar_ordem(us, Lingua.t("suster o fogo") if suster else Lingua.t("retomar o fogo"))
 
 
 func ordem_formacao(f: int) -> void:
@@ -1684,6 +1820,7 @@ func ordem_formacao(f: int) -> void:
 		return
 	for u in minhas():
 		b.mudar_formacao(u, f)
+	_registar_ordem(minhas(), Lingua.t("formação em ") + Lingua.t(NOMES_FORMACAO[f]))
 
 
 ## Põe a postura; se todas já a tiverem, volta ao normal.
@@ -1697,6 +1834,7 @@ func ordem_postura(p: int) -> void:
 			todas = false
 	for u in us:
 		b.mudar_postura(u, Unidade.NORMAL if todas else p)
+	_registar_ordem(us, Lingua.t("postura ") + Lingua.t(NOMES_POSTURA[Unidade.NORMAL if todas else p]))
 
 
 ## Escolhe uma unidade (pelos cartões da interface).

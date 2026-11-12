@@ -18,7 +18,8 @@ const COMO_JOGAR := [
 	["Roda do rato", "aproximar e afastar."],
 	["W A S D ou setas", "mover a câmara. Também com o botão do meio do rato."],
 	["H  ·  Esc", "esta ajuda · largar a escolha, ou abrir o menu de pausa."],
-	["F11  ·  M  ·  F3", "ecrã inteiro · ligar e desligar o som · mostrar as imagens por segundo."],
+	["L  ·  O", "o códice (o que é a moral, a disciplina, as formações...) · mostrar ou esconder as ordens dadas."],
+	["F11  ·  M  ·  F3  ·  K", "ecrã inteiro · ligar e desligar o som · mostrar as imagens por segundo · cores da hoste aos pés."],
 ]
 
 const REGRAS_DE_OURO := [
@@ -28,6 +29,21 @@ const REGRAS_DE_OURO := [
 	"Uma unidade não luta até ao último homem: quebra quando a moral acaba. Fugas ao lado e o general caído pesam.",
 	"Parede de escudos aguenta mais mas quase não anda. Quadrado não tem flancos. Cunha é para a cavalaria romper.",
 	"Os ecos são sítios com memória: os dourados dão firmeza a quem lá luta, os roxos tiram-na.",
+]
+
+## O que está no códice: [título, texto]. Explica para que serve cada coisa.
+const CODICE := [
+	["Moral", "É a vontade de ficar e lutar. Quando chega a zero, a unidade quebra e foge. Cai com as baixas (muito mais se vierem pelo flanco ou por trás), com cargas, quando o general cai e quando uma unidade amiga foge ao lado. Quem está a ganhar a luta aguenta melhor as suas baixas. Recupera devagar fora de combate, mais depressa perto do general."],
+	["Fôlego", "É o cansaço. Correr, lutar, subir colinas e atravessar água gastam-no; descansar devolve-o. Tropas cansadas batem e defendem pior e, exaustas, perdem moral. Guarda o correr para quando conta."],
+	["Disciplina", "É o treino: quão bem a unidade cumpre ordens. Tropas disciplinadas reagem mais depressa, viram-se e mudam de formação sem se desfazer, sentem menos os sustos e voltam a formar depois de fugir. Indisciplinadas (as levas) atiram-se atrás de quem foge sem ordem e demoram a obedecer."],
+	["Linha", "A formação de sempre: larga, com muita gente a lutar na frente. Boa para bater de frente, fraca dos lados e por trás."],
+	["Parede de escudos", "Escudos juntos: aguenta muito mais de frente e protege das flechas, mas quase não anda e bate menos. Para segurar um sítio."],
+	["Quadrado", "Todos virados para fora: deixa de ter flancos e retaguarda e trava cavalaria. Bate pouco e mal se mexe. Para não ser cercado."],
+	["Cunha", "Ponta de lança para a cavalaria: a carga rompe muito mais, mas depois do choque defende pior. Usa-a contra o flanco ou contra quem já vacila."],
+	["Postura defensiva", "Aguentam o sítio: defendem melhor parados, não perseguem ninguém e não saem da linha nem para ir atrás de quem foge."],
+	["Postura normal", "Fazem o que lhes mandas e respondem a quem os ataca."],
+	["Postura agressiva", "Batem mais forte e atiram-se sozinhos ao inimigo que estiver perto, mas defendem pior. Boa para quem tem de ganhar terreno."],
+	["Flancos e retaguarda", "O mais importante do jogo. Prende o inimigo de frente com uma unidade e bate-lhe de lado ou por trás com outra: quebra em segundos."],
 ]
 
 var jogo: Jogo
@@ -48,6 +64,9 @@ var _relogio: Label
 var _botoes_vel: Array[Button] = []
 var _bt_pausa: Button
 var _registo: VBoxContainer
+var _ordens: PanelContainer
+var _ordens_lista: VBoxContainer
+var _codice: Control
 var _painel: PanelContainer
 var _p_icone: Quadro
 var _p_nome: Label
@@ -104,7 +123,7 @@ func ligar(o_jogo: Jogo, o_campo: Campo) -> void:
 		"": Tema.caixa(Color(Tema.OSSO, 0.08), Color(Tema.OSSO, 0.3), 9, 8.0, 1.0),
 	}
 	_cx_cartao = [
-		Tema.placa("normal", 0.0, 0.0),
+		Tema.placa(Lingua.t("normal"), 0.0, 0.0),
 		Tema.placa("escolhido", 0.0, 0.0),
 		Tema.placa("principal", 0.0, 0.0),
 	]
@@ -113,10 +132,12 @@ func ligar(o_jogo: Jogo, o_campo: Campo) -> void:
 	_fazer_hud()
 	_fazer_ajuda()
 	_fazer_menu_pausa()
+	_fazer_codice()
 	_fazer_fim()
 	campo.aviso.connect(_registar)
 	campo.recusado.connect(_avisar)
 	campo.pediu.connect(_pedido)
+	campo.ordem_dada.connect(_registar_ordem)
 	campo.selecao_mudou.connect(_atualizar_painel)
 	_esconder_tudo()
 
@@ -187,7 +208,7 @@ func _botao_tecla(txt: String, tecla: String, dica: String, alternar: bool) -> B
 func _botao_ouro(txt: String) -> Button:
 	var b := _botao(txt)
 	b.custom_minimum_size = Vector2(0, 46)
-	b.add_theme_stylebox_override("normal", Tema.placa("principal", 24.0, 8.0))
+	b.add_theme_stylebox_override(Lingua.t("normal"), Tema.placa("principal", 24.0, 8.0))
 	b.add_theme_stylebox_override("hover", Tema.placa("principal", 24.0, 8.0))
 	b.add_theme_stylebox_override("pressed", Tema.placa("escolhido", 24.0, 8.0))
 	b.add_theme_font_size_override("font_size", 24)
@@ -243,8 +264,8 @@ func _grelha_teclas(linhas: Array) -> GridContainer:
 	var g := GridContainer.new()
 	g.columns = 2
 	for l: Array in linhas:
-		g.add_child(_rotulo(l[0], 14, Tema.OURO_TINTA, Tema.texto_forte))
-		var d := _paragrafo(l[1], 14)
+		g.add_child(_rotulo(Lingua.t(l[0]), 14, Tema.OURO_TINTA, Tema.texto_forte))
+		var d := _paragrafo(Lingua.t(l[1]), 14)
 		d.custom_minimum_size = Vector2(430, 0)
 		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		g.add_child(d)
@@ -252,7 +273,7 @@ func _grelha_teclas(linhas: Array) -> GridContainer:
 
 
 func _esconder_tudo() -> void:
-	for c: Control in [_menu, _instr, _hud, _ajuda, _pausa_menu, _fim, _bt_resultado, _pilula, _aviso, _dica]:
+	for c: Control in [_menu, _instr, _hud, _ajuda, _codice, _pausa_menu, _fim, _bt_resultado, _pilula, _aviso, _dica]:
 		c.visible = false
 
 
@@ -297,17 +318,17 @@ func _fazer_menu() -> void:
 	var titulo := _rotulo("Ecos de Batalha", 61, Tema.CARMIM_TINTA, Tema.pixel)
 	col.add_child(titulo)
 	col.add_child(_ornamento())
-	col.add_child(_rotulo("Protótipo · só a batalha, para ver se dá gosto comandar", 16, Tema.OURO_TINTA, Tema.texto_medio))
+	col.add_child(_rotulo(Lingua.t("Protótipo · só a batalha, para ver se dá gosto comandar"), 16, Tema.OURO_TINTA, Tema.texto_medio))
 	col.add_child(_espaco(false, 6))
 
-	col.add_child(_cabecalho("Campo"))
+	col.add_child(_cabecalho(Lingua.t("Campo")))
 	var grupo := ButtonGroup.new()
 	for i in Cenarios.LISTA.size():
 		var cen: Dictionary = Cenarios.LISTA[i]
 		var b := _botao("", "", true)
 		b.button_group = grupo
 		b.custom_minimum_size = Vector2(560, 84)
-		b.add_theme_stylebox_override("normal", Tema.botao(Color("e3cc98"), Color("9a7a52"), 0.0, 0.0))
+		b.add_theme_stylebox_override(Lingua.t("normal"), Tema.botao(Color("e3cc98"), Color("9a7a52"), 0.0, 0.0))
 		b.add_theme_stylebox_override("hover", Tema.botao(Color("efdcae"), Color("6b4a2e"), 0.0, 0.0))
 		var escolhido := Tema.botao(Color("f4e6bf"), Color("8f2a1f"), 0.0, 0.0)
 		b.add_theme_stylebox_override("pressed", escolhido)
@@ -327,10 +348,10 @@ func _fazer_menu() -> void:
 		var linha := HBoxContainer.new()
 		linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(linha)
-		linha.add_child(_rotulo(String(cen["nome"]), 25, Color("ead7a4"), Tema.pixel))
+		linha.add_child(_rotulo(Lingua.t(String(cen["nome"])), 25, Color("ead7a4"), Tema.pixel))
 		linha.add_child(_espaco())
-		linha.add_child(_rotulo("%s · %d contra %d" % [String(cen["tipo"]), Cenarios.homens_de(cen, 0), Cenarios.homens_de(cen, 1)], 13, Color("d9a441"), Tema.texto_forte))
-		var r := _paragrafo(String(cen["resumo"]), 14, Color("d8c6a0"))
+		linha.add_child(_rotulo(Lingua.t("%s · %d contra %d") % [Lingua.t(String(cen["tipo"])), Cenarios.homens_de(cen, 0), Cenarios.homens_de(cen, 1)], 13, Color("d9a441"), Tema.texto_forte))
+		var r := _paragrafo(Lingua.t(String(cen["resumo"])), 14, Color("d8c6a0"))
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(r)
 		b.pressed.connect(func() -> void: jogo.escolher_campo(i))
@@ -338,14 +359,14 @@ func _fazer_menu() -> void:
 		_cartoes_campo.append(b)
 
 	col.add_child(_espaco(false, 4))
-	col.add_child(_cabecalho("Dificuldade"))
+	col.add_child(_cabecalho(Lingua.t("Dificuldade")))
 	var linha_d := HBoxContainer.new()
 	linha_d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(linha_d)
 	var grupo_d := ButtonGroup.new()
 	for i in Cenarios.DIFICULDADES.size():
 		var d: Dictionary = Cenarios.DIFICULDADES[i]
-		var bd := _botao(String(d["nome"]), "", true)
+		var bd := _botao(Lingua.t(String(d["nome"])), "", true)
 		bd.button_group = grupo_d
 		bd.custom_minimum_size = Vector2(120, 36)
 		bd.pressed.connect(func() -> void: jogo.escolher_dificuldade(i))
@@ -355,22 +376,53 @@ func _fazer_menu() -> void:
 	_txt_dif.custom_minimum_size = Vector2(560, 40)
 	col.add_child(_txt_dif)
 
-	var entrar := _botao_ouro("Entrar em batalha")
+	var entrar := _botao_ouro(Lingua.t("Entrar em batalha"))
 	entrar.custom_minimum_size = Vector2(300, 50)
 	entrar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	entrar.pressed.connect(func() -> void: jogo.ver_instrucoes())
-	col.add_child(entrar)
+	var linha_e := HBoxContainer.new()
+	linha_e.add_theme_constant_override("separation", 14)
+	linha_e.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	linha_e.add_child(entrar)
+	col.add_child(linha_e)
 
 	col.add_child(_espaco(false, 6))
 	_cronica = VBoxContainer.new()
 	_cronica.add_theme_constant_override("separation", 2)
 	_cronica.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_cronica)
-	col.add_child(_espaco())
-	var sair := _botao("Sair do jogo")
-	sair.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var sair := _botao(Lingua.t("Sair do jogo"))
+	sair.size_flags_vertical = Control.SIZE_SHRINK_END
+	sair.custom_minimum_size = Vector2(0, 38)
 	sair.pressed.connect(func() -> void: get_tree().quit())
-	col.add_child(sair)
+	linha_e.add_child(sair)
+
+	# a língua: português de hoje, português antigo (de cronista) ou inglês; num papel ao canto
+	var folha_l := PanelContainer.new()
+	folha_l.add_theme_stylebox_override("panel", Tema.papel(8.0, 4.0, true))
+	folha_l.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	folha_l.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	folha_l.offset_left = -20.0
+	folha_l.offset_right = -20.0
+	folha_l.offset_top = 20.0
+	_menu.add_child(folha_l)
+	var linha_l := HBoxContainer.new()
+	linha_l.add_theme_constant_override("separation", 6)
+	folha_l.add_child(linha_l)
+	var rot_l := _rotulo(Lingua.t("Língua"), 18, Tema.CARMIM_TINTA, Tema.pixel)
+	rot_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	linha_l.add_child(rot_l)
+	var grupo_l := ButtonGroup.new()
+	for l: String in Lingua.LINGUAS:
+		var bl := _botao(String(Lingua.NOMES[l]), "", true)
+		bl.button_group = grupo_l
+		bl.custom_minimum_size = Vector2(0, 32)
+		bl.button_pressed = Lingua.atual == l
+		bl.pressed.connect(func() -> void:
+			if Lingua.atual != l:
+				Lingua.escolher(l)
+				get_tree().reload_current_scene())
+		linha_l.add_child(bl)
 
 
 func mostrar_menu() -> void:
@@ -380,19 +432,19 @@ func mostrar_menu() -> void:
 		_cartoes_campo[i].set_pressed_no_signal(i == jogo.cen_i)
 	for i in _botoes_dif.size():
 		_botoes_dif[i].set_pressed_no_signal(i == jogo.dif_i)
-	_txt_dif.text = String(Cenarios.DIFICULDADES[jogo.dif_i]["descricao"])
+	_txt_dif.text = Lingua.t(String(Cenarios.DIFICULDADES[jogo.dif_i]["descricao"]))
 	for c in _cronica.get_children():
 		c.queue_free()
 	if not jogo.cronica.is_empty():
-		_cronica.add_child(_cabecalho("Crónica"))
+		_cronica.add_child(_cabecalho(Lingua.t("Crónica")))
 		var n := jogo.cronica.size()
 		for k in range(n - 1, maxi(-1, n - 3), -1):
 			var r: Dictionary = jogo.cronica[k]
 			var linha := HBoxContainer.new()
 			linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var ganhou: bool = r.get("vitoria", false)
-			linha.add_child(_rotulo("Vitória" if ganhou else "Derrota", 14, Tema.BOM if ganhou else Tema.MAU, Tema.texto_forte))
-			linha.add_child(_rotulo("%s · %s · %s · perdeste %d, eles %d" % [String(r.get("nome", "")), String(r.get("dif", "")),
+			linha.add_child(_rotulo(Lingua.t("Vitória") if ganhou else Lingua.t("Derrota"), 14, Tema.BOM if ganhou else Tema.MAU, Tema.texto_forte))
+			linha.add_child(_rotulo(Lingua.t("%s · %s · %s · perdeste %d, eles %d") % [Lingua.t(String(r.get("nome", ""))), Lingua.t(String(r.get("dif", ""))),
 				_relogio_txt(float(r.get("duracao", 0.0))), int(r.get("perdas_a", 0)), int(r.get("perdas_b", 0))], 14, Tema.CLARO))
 			_cronica.add_child(linha)
 
@@ -415,8 +467,8 @@ func mostrar_instrucoes() -> void:
 		c.queue_free()
 	var cen := campo.cen
 	var dif: Dictionary = campo.b.dif
-	_instr_corpo.add_child(_rotulo("%s · %s" % [String(cen["tipo"]), String(dif["nome"])], 14, Tema.OURO_TINTA, Tema.texto_forte))
-	_instr_corpo.add_child(_rotulo(String(cen["nome"]), 41, Tema.OSSO, Tema.pixel))
+	_instr_corpo.add_child(_rotulo("%s · %s" % [Lingua.t(String(cen["tipo"])), Lingua.t(String(dif["nome"]))], 14, Tema.OURO_TINTA, Tema.texto_forte))
+	_instr_corpo.add_child(_rotulo(Lingua.t(String(cen["nome"])), 41, Tema.OSSO, Tema.pixel))
 	_instr_corpo.add_child(_ornamento())
 	_instr_corpo.add_child(_paragrafo(String(cen["intro"]), 16, Tema.OSSO))
 	var dica := PanelContainer.new()
@@ -429,19 +481,19 @@ func mostrar_instrucoes() -> void:
 	for e in campo.b.terreno.ecos:
 		if e["cronica"]:
 			var meu: bool = int(e["lado"]) == 0
-			_instr_corpo.add_child(_paragrafo("Eco da tua última batalha aqui: «%s». %s" % [String(e["nome"]), String(e["desc"])], 14, Tema.BOM if meu else Tema.MAU))
-	_instr_corpo.add_child(_cabecalho("Como se joga"))
+			_instr_corpo.add_child(_paragrafo(Lingua.t("Eco da tua última batalha aqui: «%s». %s") % [Lingua.t(String(e["nome"])), Lingua.t(String(e["desc"]))], 14, Tema.BOM if meu else Tema.MAU))
+	_instr_corpo.add_child(_cabecalho(Lingua.t("Como se joga")))
 	_instr_corpo.add_child(_grelha_teclas(COMO_JOGAR.slice(0, 7)))
 	var ordens_em_pausa: bool = dif["ordens_em_pausa"]
-	_instr_corpo.add_child(_paragrafo("Podes olhar para o campo e dar as primeiras ordens antes de começar. A batalha arranca quando carregares em Espaço."
-		if ordens_em_pausa else "Em Marechal a batalha arranca logo e não se dão ordens em pausa.", 14, Tema.CINZA))
+	_instr_corpo.add_child(_paragrafo(Lingua.t("Podes olhar para o campo e dar as primeiras ordens antes de começar. A batalha arranca quando carregares em Espaço.")
+		if ordens_em_pausa else Lingua.t("Em Marechal a batalha arranca logo e não se dão ordens em pausa."), 14, Tema.CINZA))
 	var linha := HBoxContainer.new()
 	linha.alignment = BoxContainer.ALIGNMENT_END
-	var voltar := _botao("Voltar")
+	var voltar := _botao(Lingua.t("Voltar"))
 	voltar.custom_minimum_size = Vector2(110, 46)
 	voltar.pressed.connect(func() -> void: jogo.voltar_ao_menu())
 	linha.add_child(voltar)
-	var ir := _botao_ouro("Ver o campo" if ordens_em_pausa else "Começar a batalha")
+	var ir := _botao_ouro(Lingua.t("Ver o campo") if ordens_em_pausa else Lingua.t("Começar a batalha"))
 	ir.custom_minimum_size = Vector2(230, 46)
 	ir.pressed.connect(func() -> void: jogo.fechar_instrucoes())
 	linha.add_child(ir)
@@ -482,9 +534,9 @@ func _fazer_hud() -> void:
 	hb.add_child(_nome_campo)
 	hb.add_child(_espaco())
 	_balanca = Quadro.new()
-	_balanca.custom_minimum_size = Vector2(430, 30)
+	_balanca.custom_minimum_size = Vector2(380, 30)
 	_balanca.pintor = _pintar_balanca
-	_balanca.tooltip_text = "Homens de pé e em ordem em cada hoste. Uma hoste debanda quando lhe resta menos de um quarto."
+	_balanca.tooltip_text = Lingua.t("Homens de pé e em ordem em cada hoste. Uma hoste debanda quando lhe resta menos de um quarto.")
 	hb.add_child(_balanca)
 	hb.add_child(_espaco())
 	_relogio = _rotulo("0:00", 17, Tema.CLARO, Tema.texto_forte)
@@ -495,7 +547,7 @@ func _fazer_hud() -> void:
 	var vels := [["½", 0.5], ["1×", 1.0], ["2×", 2.0], ["4×", 4.0]]
 	for i in vels.size():
 		var v: Array = vels[i]
-		var bv := _botao(String(v[0]), "Velocidade (tecla %d)" % (i + 1), true)
+		var bv := _botao(String(v[0]), Lingua.t("Velocidade (tecla %d)") % (i + 1), true)
 		bv.add_theme_font_size_override("font_size", 18)
 		bv.button_group = grupo
 		bv.custom_minimum_size = Vector2(38, 30)
@@ -503,15 +555,22 @@ func _fazer_hud() -> void:
 		bv.pressed.connect(func() -> void: campo.por_velocidade(vel))
 		hb.add_child(bv)
 		_botoes_vel.append(bv)
-	_bt_pausa = _botao("Pausa", "Espaço", true)
-	_bt_pausa.custom_minimum_size = Vector2(92, 30)
+	_bt_pausa = _botao(Lingua.t("Pausa"), Lingua.t("Espaço"), true)
+	_bt_pausa.custom_minimum_size = Vector2(80, 30)
+	_bt_pausa.add_theme_font_size_override("font_size", 18)
 	_bt_pausa.pressed.connect(func() -> void: campo.alternar_pausa())
 	hb.add_child(_bt_pausa)
-	var bt_ajuda := _botao("?", "Ajuda (H)")
+	var bt_livro := _botao(Lingua.t("Livro"), Lingua.t("O que é a moral, o fôlego, a disciplina, as formações e as posturas (L)"))
+	bt_livro.custom_minimum_size = Vector2(0, 30)
+	bt_livro.add_theme_font_size_override("font_size", 18)
+	bt_livro.pressed.connect(func() -> void: _pedido("codice"))
+	hb.add_child(bt_livro)
+	var bt_ajuda := _botao("?", Lingua.t("Ajuda (H)"))
 	bt_ajuda.custom_minimum_size = Vector2(32, 30)
 	bt_ajuda.pressed.connect(func() -> void: _pedido("ajuda"))
 	hb.add_child(bt_ajuda)
-	var bt_menu := _botao("Menu", "Esc")
+	var bt_menu := _botao(Lingua.t("Menu"), "Esc")
+	bt_menu.add_theme_font_size_override("font_size", 18)
 	bt_menu.custom_minimum_size = Vector2(0, 30)
 	bt_menu.pressed.connect(func() -> void: _abrir_menu_pausa(true))
 	hb.add_child(bt_menu)
@@ -525,6 +584,26 @@ func _fazer_hud() -> void:
 	_registo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_registo.add_theme_constant_override("separation", 1)
 	meio.add_child(_registo)
+	meio.add_child(_espaco())
+	# à direita: as ordens que já foram dadas
+	_ordens = PanelContainer.new()
+	_ordens.add_theme_stylebox_override("panel", Tema.papel(2.0, 4.0, true))
+	_ordens.custom_minimum_size = Vector2(330, 0)
+	_ordens.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_ordens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meio.add_child(_ordens)
+	var oc := VBoxContainer.new()
+	oc.add_theme_constant_override("separation", 2)
+	_ordens.add_child(oc)
+	var cab_o := HBoxContainer.new()
+	cab_o.add_child(_rotulo(Lingua.t("Ordens dadas"), 20, Tema.CARMIM_TINTA, Tema.pixel))
+	cab_o.add_child(_espaco())
+	cab_o.add_child(_rotulo(Lingua.t("O esconde"), 12, Tema.CINZA))
+	oc.add_child(cab_o)
+	_ordens_lista = VBoxContainer.new()
+	_ordens_lista.add_theme_constant_override("separation", 1)
+	oc.add_child(_ordens_lista)
+	_ordens_lista.add_child(_paragrafo(Lingua.t("Ainda não deste ordens."), 13, Tema.CINZA))
 
 	# em baixo: painel da escolha à esquerda, cartões das unidades à direita
 	var baixo := HBoxContainer.new()
@@ -553,7 +632,7 @@ func _fazer_hud() -> void:
 	_p_sub = _rotulo("", 14, Tema.CLARO)
 	nomes.add_child(_p_sub)
 	_p_barras = Quadro.new()
-	_p_barras.custom_minimum_size = Vector2(372, 44)
+	_p_barras.custom_minimum_size = Vector2(372, 84)
 	_p_barras.pintor = _pintar_barras
 	pc.add_child(_p_barras)
 	_p_estados = HFlowContainer.new()
@@ -566,14 +645,14 @@ func _fazer_hud() -> void:
 	_p_ordens = VBoxContainer.new()
 	_p_ordens.add_theme_constant_override("separation", 5)
 	pc.add_child(_p_ordens)
-	_p_ordens.add_child(_cabecalho("Formação"))
+	_p_ordens.add_child(_cabecalho(Lingua.t("Formação")))
 	var lf := HBoxContainer.new()
 	lf.add_theme_constant_override("separation", 5)
 	_p_ordens.add_child(lf)
-	var formas := [["Linha", "Z", "A formação de sempre: larga, boa para bater de frente."],
-		["Parede", "X", "Parede de escudos: aguenta muito mais de frente e as flechas, mas quase não anda."],
-		["Quadrado", "C", "Todos virados para fora: não tem flancos nem retaguarda e trava cavalaria. Bate pouco e mal se mexe."],
-		["Cunha", "V", "Ponta de lança para a cavalaria: a carga rompe mais, mas defende pior."]]
+	var formas := [[Lingua.t("Linha"), "Z", Lingua.t("A formação de sempre: larga, boa para bater de frente.")],
+		[Lingua.t("Parede"), "X", Lingua.t("Parede de escudos: aguenta muito mais de frente e as flechas, mas quase não anda.")],
+		[Lingua.t("Quadrado"), "C", Lingua.t("Todos virados para fora: não tem flancos nem retaguarda e trava cavalaria. Bate pouco e mal se mexe.")],
+		[Lingua.t("Cunha"), "V", Lingua.t("Ponta de lança para a cavalaria: a carga rompe mais, mas defende pior.")]]
 	for i in formas.size():
 		var f: Array = formas[i]
 		var bf := _botao_tecla(String(f[0]), String(f[1]), String(f[2]), true)
@@ -582,13 +661,13 @@ func _fazer_hud() -> void:
 			_atualizar_painel())
 		lf.add_child(bf)
 		_bt_form.append(bf)
-	_p_ordens.add_child(_cabecalho("Postura"))
+	_p_ordens.add_child(_cabecalho(Lingua.t("Postura")))
 	var lp := HBoxContainer.new()
 	lp.add_theme_constant_override("separation", 5)
 	_p_ordens.add_child(lp)
-	var posturas := [["Defensiva", "Q", Unidade.DEFENSIVA, "Aguentam o sítio: defendem melhor parados, não perseguem ninguém e não saem da linha."],
-		["Normal", "", Unidade.NORMAL, "Fazem o que lhes mandas e respondem a quem os ataca."],
-		["Agressiva", "E", Unidade.AGRESSIVA, "Batem mais forte e atiram-se sozinhos ao inimigo que estiver perto. Defendem pior."]]
+	var posturas := [[Lingua.t("Defensiva"), "Q", Unidade.DEFENSIVA, Lingua.t("Aguentam o sítio: defendem melhor parados, não perseguem ninguém e não saem da linha.")],
+		[Lingua.t("Normal"), "", Unidade.NORMAL, Lingua.t("Fazem o que lhes mandas e respondem a quem os ataca.")],
+		[Lingua.t("Agressiva"), "E", Unidade.AGRESSIVA, Lingua.t("Batem mais forte e atiram-se sozinhos ao inimigo que estiver perto. Defendem pior.")]]
 	for p: Array in posturas:
 		var bp := _botao_tecla(String(p[0]), String(p[1]), String(p[3]), true)
 		var qual: int = p[2]
@@ -600,15 +679,15 @@ func _fazer_hud() -> void:
 	var la := HBoxContainer.new()
 	la.add_theme_constant_override("separation", 5)
 	_p_ordens.add_child(la)
-	_bt_parar = _botao_tecla("Parar", "T", "Largam o que estão a fazer e ficam onde estão.", false)
+	_bt_parar = _botao_tecla(Lingua.t("Parar"), "T", Lingua.t("Largam o que estão a fazer e ficam onde estão."), false)
 	_bt_parar.pressed.connect(func() -> void: campo.ordem_parar())
 	la.add_child(_bt_parar)
-	_bt_correr = _botao_tecla("Correr", "R", "Andam sempre a correr: chegam depressa mas cansados, e quem está cansado bate e aguenta pior.", true)
+	_bt_correr = _botao_tecla(Lingua.t("Correr"), "R", Lingua.t("Andam sempre a correr: chegam depressa mas cansados, e quem está cansado bate e aguenta pior."), true)
 	_bt_correr.pressed.connect(func() -> void:
 		campo.ordem_correr()
 		_atualizar_painel())
 	la.add_child(_bt_correr)
-	_bt_fogo = _botao_tecla("Suster fogo", "F", "Os arqueiros deixam de disparar até nova ordem (para poupar flechas ou não acertar nos teus).", true)
+	_bt_fogo = _botao_tecla(Lingua.t("Suster fogo"), "F", Lingua.t("Os arqueiros deixam de disparar até nova ordem (para poupar flechas ou não acertar nos teus)."), true)
 	_bt_fogo.pressed.connect(func() -> void:
 		campo.ordem_fogo()
 		_atualizar_painel())
@@ -645,7 +724,7 @@ func _fazer_hud() -> void:
 	_medidor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_medidor.visible = false
 	raiz.add_child(_medidor)
-	_bt_resultado = _botao_ouro("Ver o resultado")
+	_bt_resultado = _botao_ouro(Lingua.t("Ver o resultado"))
 	_bt_resultado.pressed.connect(func() -> void:
 		_fim.visible = true
 		_bt_resultado.visible = false)
@@ -654,9 +733,12 @@ func _fazer_hud() -> void:
 
 ## Chamado quando começa uma batalha nova: nomes, cartões das unidades, registo limpo.
 func _preparar_hud() -> void:
-	_nome_campo.text = String(campo.cen["nome"])
+	_nome_campo.text = Lingua.t(String(campo.cen["nome"]))
 	for c in _registo.get_children():
 		c.queue_free()
+	for c in _ordens_lista.get_children():
+		c.queue_free()
+	_ordens_lista.add_child(_paragrafo(Lingua.t("Ainda não deste ordens."), 13, Tema.CINZA))
 	for c in _plantel.get_children():
 		c.queue_free()
 	_cartoes.clear()
@@ -666,7 +748,7 @@ func _preparar_hud() -> void:
 		var q := Quadro.new()
 		q.custom_minimum_size = Vector2(54, 50)
 		q.pintor = _pintar_cartao.bind(u.id)
-		q.tooltip_text = "%s (%s)" % [u.nome, u.tipo.nome]
+		q.tooltip_text = "%s (%s)" % [u.nome, Lingua.t(u.tipo.nome)]
 		q.gui_input.connect(_clique_cartao.bind(u.id))
 		_plantel.add_child(q)
 		_cartoes[u.id] = q
@@ -688,7 +770,7 @@ func _process(delta: float) -> void:
 		_prox_medidor -= delta
 		if _prox_medidor <= 0.0:
 			_prox_medidor = 0.25
-			_medidor.text = "%d imagens/s · regras %.1f ms · bonecos %.1f ms · desenho %.1f ms · %d bonecos à vista · zoom %d×" % [
+			_medidor.text = Lingua.t("%d imagens/s · regras %.1f ms · bonecos %.1f ms · desenho %.1f ms · %d bonecos à vista · zoom %d×") % [
 				Engine.get_frames_per_second(), campo.custo_regras, campo.custo_bonecos, campo.custo_desenho, campo.n_desenhados, campo.zoom]
 			_medidor.reset_size()
 			_medidor.position = Vector2(raiz.size.x - _medidor.size.x - 16.0, raiz.size.y - 22.0 if not _hud.visible else 62.0)
@@ -702,9 +784,9 @@ func _process(delta: float) -> void:
 		var u := b.unidades[campo.hover]
 		if u.estado != Unidade.FORA:
 			mostra_dica = true
-			var txt := "%s · %d homens · %s" % [u.nome, u.homens, b.palavra_moral(u)]
+			var txt := Lingua.t("%s · %d homens · %s") % [u.nome, u.homens, b.palavra_moral(u)]
 			if u.lado == 1:
-				txt = "%s · cerca de %d · %s" % [u.nome, roundi(u.homens / 10.0) * 10, b.palavra_moral(u)]
+				txt = Lingua.t("%s · cerca de %d · %s") % [u.nome, roundi(u.homens / 10.0) * 10, b.palavra_moral(u)]
 			_dica_txt.text = txt
 			var rato := raiz.get_local_mouse_position()
 			_dica.reset_size()
@@ -726,7 +808,7 @@ func _process(delta: float) -> void:
 	var vels := [0.5, 1.0, 2.0, 4.0]
 	for i in _botoes_vel.size():
 		_botoes_vel[i].set_pressed_no_signal(is_equal_approx(campo.velocidade, vels[i]))
-	_bt_pausa.text = "Começar" if not b.comecou else "Pausa"
+	_bt_pausa.text = Lingua.t("Começar") if not b.comecou else Lingua.t("Pausa")
 	_bt_pausa.set_pressed_no_signal(campo.pausa)
 	# a pílula ao cimo: por começar, em pausa, acabada
 	var txt_p := ""
@@ -734,11 +816,11 @@ func _process(delta: float) -> void:
 	if _instr.visible or _fim.visible:
 		txt_p = ""
 	elif b.acabou:
-		txt_p = "A batalha acabou"
+		txt_p = Lingua.t("A batalha acabou")
 	elif not b.comecou:
-		txt_p = "Dá as primeiras ordens · Espaço para começar"
+		txt_p = Lingua.t("Dá as primeiras ordens · Espaço para começar")
 	elif campo.pausa:
-		txt_p = "Em pausa · podes dar ordens" if com_ordens else "Em pausa · em Marechal não se dão ordens em pausa"
+		txt_p = Lingua.t("Em pausa · podes dar ordens") if com_ordens else Lingua.t("Em pausa · em Marechal não se dão ordens em pausa")
 	_pilula.visible = txt_p != ""
 	if txt_p != "":
 		_pilula_txt.text = txt_p
@@ -777,8 +859,8 @@ func _pintar_balanca(ci: Control) -> void:
 	var bx := (w - bw) / 2.0
 	var by := h / 2.0 - 5.0
 	var f := Tema.texto_forte
-	var nome_a := String(Cenarios.LADOS[0]["nome"])
-	var nome_b := String(Cenarios.LADOS[1]["nome"])
+	var nome_a := Lingua.t(String(Cenarios.LADOS[0]["nome"]))
+	var nome_b := Lingua.t(String(Cenarios.LADOS[1]["nome"]))
 	var ta := "%s  %d" % [nome_a, a]
 	var la := f.get_string_size(ta, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	ci.draw_string(f, Vector2(bx - 12.0 - la, h / 2.0 + 6.0), ta, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Tema.AZUL_TINTA)
@@ -829,13 +911,13 @@ func _refrescar_painel() -> void:
 	var um := _unidade_painel
 	if um != null:
 		_p_nome.text = um.nome
-		var quantos := "%d de %d homens" % [um.homens, um.homens_max]
+		var quantos := Lingua.t("%d de %d homens") % [um.homens, um.homens_max]
 		if um.lado == 1:
-			quantos = "cerca de %d homens" % (roundi(um.homens / 10.0) * 10)
-		_p_sub.text = "%s · %s" % [um.tipo.nome, quantos]
-		_p_desc.text = um.tipo.descricao
+			quantos = Lingua.t("cerca de %d homens") % (roundi(um.homens / 10.0) * 10)
+		_p_sub.text = "%s · %s" % [Lingua.t(um.tipo.nome), quantos]
+		_p_desc.text = Lingua.t(um.tipo.descricao)
 		_p_desc.visible = false
-		_p_icone.tooltip_text = um.tipo.descricao
+		_p_icone.tooltip_text = Lingua.t(um.tipo.descricao)
 		_p_barras.visible = true
 		var lista := b.estados(um)
 		var assinatura := str(um.id)
@@ -864,8 +946,8 @@ func _refrescar_painel() -> void:
 		var homens := 0
 		for u in _varias:
 			homens += u.homens
-		_p_nome.text = "%d unidades" % _varias.size()
-		_p_sub.text = "%d homens ao todo" % homens
+		_p_nome.text = Lingua.t("%d unidades") % _varias.size()
+		_p_sub.text = Lingua.t("%d homens ao todo") % homens
 		_p_desc.visible = false
 		_p_barras.visible = false
 		_p_estados.visible = false
@@ -929,7 +1011,7 @@ func _pintar_icone_painel(ci: Control) -> void:
 func _barra(ci: Control, y: float, nome: String, frac: float, cor: Color, direita: String) -> void:
 	var f := Tema.texto_medio
 	ci.draw_string(f, Vector2(0, y + 10.0), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CLARO)
-	var bx := 62.0
+	var bx := 72.0
 	var bw := 170.0
 	ci.draw_rect(Rect2(bx, y + 1.0, bw, 10.0), Color(0.02, 0.03, 0.04, 0.85))
 	ci.draw_rect(Rect2(bx + 1.0, y + 2.0, (bw - 2.0) * clampf(frac, 0.0, 1.0), 8.0), cor)
@@ -945,19 +1027,24 @@ func _pintar_barras(ci: Control) -> void:
 	if u.lado == 1:
 		# do inimigo só se sabe o que se vê de longe
 		var cor_i := Tema.tom(u.moral, 55.0, 30.0)
-		ci.draw_string(Tema.texto_medio, Vector2(0, 14.0), "Moral", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CLARO)
+		ci.draw_string(Tema.texto_medio, Vector2(0, 14.0), Lingua.t("Moral"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CLARO)
 		ci.draw_string(Tema.texto_forte, Vector2(62.0, 14.0), palavra, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, cor_i)
 		return
-	_barra(ci, 2.0, "Moral", u.moral / 100.0, Tema.tom(u.moral, 55.0, 30.0), palavra)
-	var cansaco := "Frescos"
+	_barra(ci, 2.0, Lingua.t("Moral"), u.moral / 100.0, Tema.tom(u.moral, 55.0, 30.0), palavra)
+	var cansaco := Lingua.t("Frescos")
 	if u.folego < 35.0:
-		cansaco = "Exaustos"
+		cansaco = Lingua.t("Exaustos")
 	elif u.folego < 65.0:
-		cansaco = "Cansados"
+		cansaco = Lingua.t("Cansados")
 	var direita := cansaco
 	if u.atira:
-		direita = "%s · %d flechas" % [cansaco, u.flechas]
-	_barra(ci, 24.0, "Fôlego", u.folego / 100.0, Tema.tom(u.folego, 65.0, 35.0), direita)
+		direita = Lingua.t("%s · %d flechas") % [cansaco, u.flechas]
+	_barra(ci, 24.0, Lingua.t("Fôlego"), u.folego / 100.0, Tema.tom(u.folego, 65.0, 35.0), direita)
+	var d := u.tipo.disciplina
+	_barra(ci, 46.0, Lingua.t("Disciplina"), d, Tema.AZUL_TINTA, Lingua.t("Obedientes") if d >= 0.7 else (Lingua.t("Treinados") if d >= 0.5 else Lingua.t("Indisciplinados")))
+	var motivo := b.motivo_moral(u)
+	if motivo != "":
+		ci.draw_string(Tema.texto_forte, Vector2(0, 80.0), Lingua.t("A moral caiu: ") + motivo, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.MAU)
 
 
 # ---------- cartões das unidades do jogador ----------
@@ -1025,13 +1112,45 @@ func _avisar(texto: String) -> void:
 	_aviso.visible = true
 
 
+func _registar_ordem(texto: String) -> void:
+	if campo.montra:
+		return
+	var vazio := _ordens_lista.get_child_count() == 1 and (_ordens_lista.get_child(0) as Label).text == Lingua.t("Ainda não deste ordens.")
+	if vazio:
+		var c0 := _ordens_lista.get_child(0)
+		_ordens_lista.remove_child(c0)
+		c0.queue_free()
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 6)
+	linha.add_child(_rotulo(_relogio_txt(campo.b.tempo), 13, Tema.OURO_TINTA, Tema.texto_forte))
+	var t := _paragrafo(texto, 13, Tema.OSSO)
+	t.custom_minimum_size = Vector2(260, 0)
+	linha.add_child(t)
+	_ordens_lista.add_child(linha)
+	_ordens_lista.move_child(linha, 0)
+	while _ordens_lista.get_child_count() > 9:
+		var velho := _ordens_lista.get_child(_ordens_lista.get_child_count() - 1)
+		_ordens_lista.remove_child(velho)
+		velho.queue_free()
+
+
 func _pedido(o_que: String) -> void:
+	if o_que == "codice":
+		_codice.visible = not _codice.visible
+		if _codice.visible and campo.b != null and campo.b.comecou and not campo.pausa and not campo.b.acabou and bool(campo.b.dif["ordens_em_pausa"]):
+			campo.pausa = true
+		return
+	if o_que == "ordens":
+		_ordens.visible = not _ordens.visible
+		return
 	if o_que == "ajuda":
 		_ajuda.visible = not _ajuda.visible
 		if _ajuda.visible and campo.b.comecou and not campo.pausa and not campo.b.acabou and bool(campo.b.dif["ordens_em_pausa"]):
 			campo.pausa = true
 	elif o_que == "menu":
-		if _ajuda.visible:
+		if _codice.visible:
+			_codice.visible = false
+		elif _ajuda.visible:
 			_ajuda.visible = false
 		elif _instr.visible:
 			jogo.voltar_ao_menu()
@@ -1045,19 +1164,49 @@ func _fazer_ajuda() -> void:
 	var j := _janela(820.0, 0.55)
 	_ajuda = j[0]
 	var col: VBoxContainer = j[1]
-	col.add_child(_rotulo("Como se comanda", 41, Tema.OSSO, Tema.pixel))
+	col.add_child(_rotulo(Lingua.t("Como se comanda"), 41, Tema.OSSO, Tema.pixel))
 	col.add_child(_ornamento())
 	col.add_child(_grelha_teclas(COMO_JOGAR))
-	col.add_child(_cabecalho("O que decide uma batalha"))
+	col.add_child(_cabecalho(Lingua.t("O que decide uma batalha")))
 	for r: String in REGRAS_DE_OURO:
-		var p := _paragrafo("·  " + r, 14, Tema.CLARO)
+		var p := _paragrafo("·  " + Lingua.t(r), 14, Tema.CLARO)
 		p.custom_minimum_size = Vector2(740, 0)
 		col.add_child(p)
 	var linha := HBoxContainer.new()
 	linha.alignment = BoxContainer.ALIGNMENT_END
-	var fechar := _botao_ouro("Fechar")
+	var fechar := _botao_ouro(Lingua.t("Fechar"))
 	fechar.custom_minimum_size = Vector2(150, 42)
 	fechar.pressed.connect(func() -> void: _ajuda.visible = false)
+	linha.add_child(fechar)
+	col.add_child(linha)
+
+
+# ---------- códice: para que serve cada coisa ----------
+
+func _fazer_codice() -> void:
+	var j := _janela(980.0, 0.55)
+	_codice = j[0]
+	var col: VBoxContainer = j[1]
+	col.add_child(_rotulo(Lingua.t("Códice de guerra"), 41, Tema.OSSO, Tema.pixel))
+	col.add_child(_ornamento())
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 26)
+	g.add_theme_constant_override("v_separation", 8)
+	col.add_child(g)
+	for item: Array in CODICE:
+		var caixa := VBoxContainer.new()
+		caixa.add_theme_constant_override("separation", 0)
+		caixa.add_child(_rotulo(Lingua.t(String(item[0])), 20, Tema.CARMIM_TINTA, Tema.pixel))
+		var p := _paragrafo(Lingua.t(String(item[1])), 13, Tema.CLARO)
+		p.custom_minimum_size = Vector2(440, 0)
+		caixa.add_child(p)
+		g.add_child(caixa)
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_END
+	var fechar := _botao_ouro(Lingua.t("Fechar"))
+	fechar.custom_minimum_size = Vector2(150, 42)
+	fechar.pressed.connect(func() -> void: _codice.visible = false)
 	linha.add_child(fechar)
 	col.add_child(linha)
 
@@ -1068,22 +1217,22 @@ func _fazer_menu_pausa() -> void:
 	var j := _janela(340.0, 0.5)
 	_pausa_menu = j[0]
 	var col: VBoxContainer = j[1]
-	col.add_child(_rotulo("Pausa", 41, Tema.OSSO, Tema.pixel))
+	col.add_child(_rotulo(Lingua.t("Pausa"), 41, Tema.OSSO, Tema.pixel))
 	col.add_child(_ornamento())
-	var continuar := _botao_ouro("Continuar")
+	var continuar := _botao_ouro(Lingua.t("Continuar"))
 	continuar.pressed.connect(func() -> void: _abrir_menu_pausa(false))
 	col.add_child(continuar)
-	var ajuda := _botao("Como se joga")
+	var ajuda := _botao(Lingua.t("Como se joga"))
 	ajuda.custom_minimum_size = Vector2(0, 40)
 	ajuda.pressed.connect(func() -> void:
 		_pausa_menu.visible = false
 		_ajuda.visible = true)
 	col.add_child(ajuda)
-	var outra := _botao("Recomeçar esta batalha")
+	var outra := _botao(Lingua.t("Recomeçar esta batalha"))
 	outra.custom_minimum_size = Vector2(0, 40)
 	outra.pressed.connect(func() -> void: jogo.comecar_batalha())
 	col.add_child(outra)
-	var sair := _botao("Voltar ao menu")
+	var sair := _botao(Lingua.t("Voltar ao menu"))
 	sair.custom_minimum_size = Vector2(0, 40)
 	sair.pressed.connect(func() -> void: jogo.voltar_ao_menu())
 	col.add_child(sair)
@@ -1126,7 +1275,7 @@ func mostrar_fim(d: Dictionary) -> void:
 		g.add_child(_rotulo(String(l[1]), 15, Tema.AZUL_TINTA, Tema.texto_forte))
 		g.add_child(_rotulo(String(l[2]), 15, Tema.CARMIM_TINTA, Tema.texto_forte))
 	_fim_corpo.add_child(g)
-	_fim_corpo.add_child(_cabecalho("As tuas unidades"))
+	_fim_corpo.add_child(_cabecalho(Lingua.t("As tuas unidades")))
 	var gu := GridContainer.new()
 	gu.columns = 4
 	gu.add_theme_constant_override("h_separation", 18)
@@ -1148,17 +1297,17 @@ func mostrar_fim(d: Dictionary) -> void:
 		_fim_corpo.add_child(eco)
 	var linha := HBoxContainer.new()
 	linha.alignment = BoxContainer.ALIGNMENT_END
-	var ver := _botao("Ver o campo")
+	var ver := _botao(Lingua.t("Ver o campo"))
 	ver.custom_minimum_size = Vector2(0, 46)
 	ver.pressed.connect(func() -> void:
 		_fim.visible = false
 		_bt_resultado.visible = true)
 	linha.add_child(ver)
-	var menu := _botao("Voltar ao menu")
+	var menu := _botao(Lingua.t("Voltar ao menu"))
 	menu.custom_minimum_size = Vector2(0, 46)
 	menu.pressed.connect(func() -> void: jogo.voltar_ao_menu())
 	linha.add_child(menu)
-	var outra := _botao_ouro("Lutar outra vez")
+	var outra := _botao_ouro(Lingua.t("Lutar outra vez"))
 	outra.pressed.connect(func() -> void: jogo.comecar_batalha())
 	linha.add_child(outra)
 	_fim_corpo.add_child(linha)

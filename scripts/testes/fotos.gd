@@ -24,6 +24,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _medir()
 		"anim":
 			await _anim()
+		"corpo":
+			await _corpo()
 		"acampamento":
 			await _acampamento()
 		_:
@@ -89,6 +91,10 @@ func _tudo() -> void:
 	await _espera(0.6)
 	await _foto("6_ajuda")
 	jogo.interface._pedido("ajuda")
+	jogo.interface._pedido("codice")
+	await _espera(0.6)
+	await _foto("6b_codice")
+	jogo.interface._pedido("codice")
 	c.pausa = false
 	c.velocidade = 4.0
 	var limite := 0
@@ -359,6 +365,40 @@ func _anim() -> void:
 			c.centro = c._centro_alvo
 		await _espera(0.5)
 		await _foto("anim_flechas_%d" % k)
+
+
+## Fotos seguidas de um corpo a corpo, para ver golpes, quedas e quem está atrás.
+func _corpo() -> void:
+	jogo.cen_i = 0
+	jogo.comecar_batalha()
+	var c := jogo.campo
+	var b := c.b
+	b.ia.append(IA.new(b, 0, "atacar", 2))
+	jogo.interface._hud.visible = false
+	c.alternar_pausa()
+	c.velocidade = 3.0
+	var limite := 0
+	var alvo: Unidade = null
+	while alvo == null and limite < 900:
+		await _espera(0.1)
+		limite += 1
+		for un in b.unidades:
+			if un.em_combate and not un.tipo.alcance > 0.0:
+				alvo = un
+				break
+	c.velocidade = 0.6
+	c.zoom = 4
+	c._ajustar_ecra()
+	await _espera(2.0)
+	for k in 6:
+		c._centro_alvo = c._p(alvo.x, alvo.y)
+		c.centro = c._centro_alvo
+		await _espera(0.25)
+		await _foto("corpo_%d" % k)
+	c.zoom = 2
+	c._ajustar_ecra()
+	await _espera(0.3)
+	await _foto("corpo_largo")
 
 
 func _acampamento() -> void:

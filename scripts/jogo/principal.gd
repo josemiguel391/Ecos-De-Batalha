@@ -21,6 +21,10 @@ var _fotos: Fotos                 ## só para quem desenvolve (ver scripts/teste
 
 
 func _ready() -> void:
+	var li := OS.get_cmdline_user_args().find("--lingua")
+	if li >= 0 and li + 1 < OS.get_cmdline_user_args().size():
+		Lingua.ler()
+		Lingua.atual = OS.get_cmdline_user_args()[li + 1]
 	_rng.randomize()
 	Tema.preparar()
 	Figuras.preparar()
@@ -161,15 +165,15 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 
 	var texto := ""
 	if ganhou:
-		texto = "A hoste de Korvath quebrou ao fim de %s." % duracao
+		texto = Lingua.t("A hoste de Korvath quebrou ao fim de %s.") % duracao
 		if pirrica:
-			texto += " Ganhaste o campo, mas ficou lá quase metade dos teus."
+			texto += Lingua.t(" Ganhaste o campo, mas ficou lá quase metade dos teus.")
 		if general_deles_morto:
-			texto += " O Senhor de Korvath não saiu de lá vivo."
+			texto += Lingua.t(" O Senhor de Korvath não saiu de lá vivo.")
 	else:
-		texto = "A tua hoste debandou ao fim de %s." % duracao
+		texto = Lingua.t("A tua hoste debandou ao fim de %s.") % duracao
 		if meu_general_morto:
-			texto += " O teu general ficou no campo."
+			texto += Lingua.t(" O teu general ficou no campo.")
 
 	var quebraram := [0, 0]
 	var total := [0, 0]
@@ -180,11 +184,11 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 			quebraram[u.lado] += 1
 		if u.lado == 0:
 			if u.estado == Unidade.FORA:
-				unidades.append([u.nome, "destruídos" if u.destruida else "fugiram", true])
+				unidades.append([u.nome, Lingua.t("destruídos") if u.destruida else Lingua.t("fugiram"), true])
 			elif u.estado == Unidade.FUGA:
-				unidades.append([u.nome, "em fuga", true])
+				unidades.append([u.nome, Lingua.t("em fuga"), true])
 			else:
-				unidades.append([u.nome, "%d de %d" % [u.homens, u.homens_max], false])
+				unidades.append([u.nome, Lingua.t("%d de %d") % [u.homens, u.homens_max], false])
 
 	# o eco: fica onde a hoste vencida quebrou, a favor de quem ganhou
 	var eco: Variant = null
@@ -194,15 +198,15 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 		if not e["cronica"] and Vector2(x, y).distance_to(Vector2(e["x"], e["y"])) < float(e["r"]) + 70.0:
 			x += 190.0 if x < b.larg / 2.0 else -190.0
 	if b.terreno.agua(x, y) == 0:
-		var nome := "Onde Aldermar Cedeu"
-		var desc := "Quem se lembra é Korvath: são as tropas deles que aguentam mais nesse sítio."
+		var nome := Lingua.t("Onde Aldermar Cedeu")
+		var desc := Lingua.t("Quem se lembra é Korvath: são as tropas deles que aguentam mais nesse sítio.")
 		if ganhou:
-			nome = "Onde Korvath Quebrou"
+			nome = Lingua.t("Onde Korvath Quebrou")
 			if general_deles_morto:
-				nome = "Onde Caiu o Senhor de Korvath"
+				nome = Lingua.t("Onde Caiu o Senhor de Korvath")
 			elif pirrica:
-				nome = "Campo do Sangue Caro"
-			desc = "As tuas tropas lembram-se de ter vencido ali e quebram mais devagar nesse sítio."
+				nome = Lingua.t("Campo do Sangue Caro")
+			desc = Lingua.t("As tuas tropas lembram-se de ter vencido ali e quebram mais devagar nesse sítio.")
 		eco = {"x": roundf(x), "y": roundf(y), "r": 86.0, "tipo": "bom", "lado": 0 if ganhou else 1, "nome": nome, "desc": desc}
 
 	cronica.append({"id": c["id"], "nome": c["nome"], "dif": b.dif["nome"], "vitoria": ganhou, "duracao": b.t_fim,
@@ -213,17 +217,17 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 
 	var texto_eco := ""
 	if eco != null:
-		texto_eco = "Este campo ganhou um eco: «%s». %s Conta da próxima vez que aqui lutares." % [String(eco["nome"]), String(eco["desc"])]
+		texto_eco = Lingua.t("Este campo ganhou um eco: «%s». %s Conta da próxima vez que aqui lutares.") % [String(eco["nome"]), String(eco["desc"])]
 	return {
 		"vitoria": ganhou,
-		"campo": "%s · %s" % [String(c["nome"]), String(b.dif["nome"])],
-		"titulo": ("Vitória pírrica" if pirrica else "Vitória") if ganhou else "Derrota",
+		"campo": "%s · %s" % [Lingua.t(String(c["nome"])), Lingua.t(String(b.dif["nome"]))],
+		"titulo": (Lingua.t("Vitória pírrica") if pirrica else Lingua.t("Vitória")) if ganhou else Lingua.t("Derrota"),
 		"texto": texto,
 		"contas": [
 			["", String(Cenarios.LADOS[0]["nome"]), String(Cenarios.LADOS[1]["nome"]), true],
-			["Homens no início", str(b.homens_inicio[0]), str(b.homens_inicio[1]), false],
-			["Mortos e perdidos", str(perdas_a), str(perdas_b), false],
-			["Unidades que quebraram", "%d de %d" % [quebraram[0], total[0]], "%d de %d" % [quebraram[1], total[1]], false],
+			[Lingua.t("Homens no início"), str(b.homens_inicio[0]), str(b.homens_inicio[1]), false],
+			[Lingua.t("Mortos e perdidos"), str(perdas_a), str(perdas_b), false],
+			[Lingua.t("Unidades que quebraram"), Lingua.t("%d de %d") % [quebraram[0], total[0]], Lingua.t("%d de %d") % [quebraram[1], total[1]], false],
 		],
 		"unidades": unidades,
 		"eco": texto_eco,

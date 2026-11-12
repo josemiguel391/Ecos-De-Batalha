@@ -38,6 +38,9 @@ Não é preciso instalar mais nada: os bonecos, as árvores e o chão são desen
 | W A S D, setas, botão do meio | mover a câmara |
 | H · Esc | ajuda · largar a escolha / menu de pausa |
 | F11 · M · F3 | ecrã inteiro · som ligado/desligado · mostrar imagens por segundo |
+| K | ligar/desligar a cor da hoste aos pés de cada soldado |
+
+No menu, ao canto, escolhe-se a língua: português, português antigo (de cronista) ou inglês.
 
 O essencial: **prende de frente, bate de lado**. Uma unidade apanhada pelo flanco ou pela retaguarda quebra em segundos.
 Lanças paradas travam cavalaria de frente. Quem está no alto bate mais forte (a linha castanha das colinas marca onde o terreno já conta como alto).

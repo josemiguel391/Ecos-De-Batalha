@@ -118,6 +118,23 @@ func _regras() -> void:
 				choque = "no choque: cavalaria %d (moral %d), alvo %d (moral %d)" % [b6.unidades[0].homens, roundi(b6.unidades[0].moral), b6.unidades[1].homens, roundi(b6.unidades[1].moral)]
 		print("  %s: %s | fim: %s | %s" % [caso, choque, _txt(b6.unidades[0]), _txt(b6.unidades[1])])
 
+	print("--- restos de cavalaria (6 homens) contra uma linha inteira de lanceiros")
+	var b7 := _mini([[{"tipo": "lanceiros", "x": 900, "y": 500, "nome": "Linha"}], [{"tipo": "cavalaria", "x": 900, "y": 420, "dir": PI / 2.0, "nome": "Restos"}]], {}, 4)
+	b7.unidades[1].homens = 6
+	b7.unidades[1].moral = 70.0
+	b7.mandar_atacar(b7.unidades[1], 0)
+	b7.mandar_atacar(b7.unidades[0], 1)
+	var t7 := -1.0
+	b7.comecar()
+	while not b7.acabou and b7.tempo < 120.0:
+		b7.passo(DT)
+		b7.eventos.clear()
+		if t7 < 0.0 and b7.unidades[1].em_combate:
+			t7 = b7.tempo
+		if b7.unidades[1].estado != Unidade.OK:
+			break
+	print("  os restos aguentam %.0fs | %s | %s" % [b7.tempo - t7, _txt(b7.unidades[0]), _txt(b7.unidades[1])])
+
 	print("--- colina: lanceiros no alto contra lanceiros a subir")
 	var b4 := _mini([[{"tipo": "lanceiros", "x": 900, "y": 500, "nome": "No alto"}], [{"tipo": "lanceiros", "x": 900, "y": 200, "nome": "A subir"}]],
 			{"colinas": [{"x": 900.0, "y": 520.0, "rx": 300.0, "ry": 170.0, "rot": 0.0, "h": 1.0}]}, 1)

@@ -6,8 +6,8 @@ extends RefCounted
 const PINTOR := preload("res://scripts/jogo/chao.gdshader")
 
 ## Como o campo é visto: de cima e inclinado. KY achata a profundidade, ALT_PX é quanto sobe uma colina.
-const KY := 0.68
-const ALT_PX := 26.0
+const KY := 0.56
+const ALT_PX := 30.0
 
 
 ## Onde cai no ecrã (em pixels de arte) um ponto do campo à altura h.

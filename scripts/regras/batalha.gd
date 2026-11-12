@@ -6,11 +6,11 @@ extends RefCounted
 ## Ordem de leitura sugerida: passo() no fim do ficheiro mostra o que acontece em cada instante.
 
 # ---------- números de equilíbrio ----------
-const K_CORPO := 0.031         ## baixas por combatente por segundo, antes de modificadores
+const K_CORPO := 0.085         ## baixas por combatente por segundo, antes de modificadores
 const ARM_CORPO := 0.6         ## quanto a armadura protege corpo a corpo
 const K_FLECHAS := 0.07        ## baixas por arqueiro por salva
 const ARM_FLECHAS := 0.8       ## quanto a armadura protege das flechas
-const MORAL_POR_PCT := 1.75    ## moral perdida por cada 1% de baixas
+const MORAL_POR_PCT := 1.3     ## moral perdida por cada 1% de baixas
 const CONTACTO := 3.0          ## distância a que duas unidades estão em combate
 const DT_IA := 0.4             ## de quanto em quanto tempo o inimigo repensa
 const PREF_FLECHAS := {"cavalaria": 1.25, "general": 1.1, "arqueiros": 1.15, "levas": 1.1, "lanceiros": 1.0, "pesada": 0.75}
@@ -92,7 +92,7 @@ func _criar_unidade(spec: Dictionary, lado: int) -> Unidade:
 	u.id = unidades.size()
 	u.lado = lado
 	u.tipo = t
-	u.nome = spec.get("nome", t.nome)
+	u.nome = Lingua.t(String(spec.get("nome", t.nome)))
 	u.homens = maxi(6, roundi(t.homens * mult))
 	u.homens_max = u.homens
 	u.dir = float(spec.get("dir", frente_do_lado(lado)))
@@ -248,10 +248,13 @@ func _resistencia(u: Unidade) -> float:
 	return r
 
 
-func _abalo(u: Unidade, quanto: float) -> void:
+func _abalo(u: Unidade, quanto: float, motivo: String = "") -> void:
 	if u.estado != Unidade.OK or quanto <= 0.0:
 		return
 	u.moral -= quanto * _resistencia(u)
+	if motivo != "" and quanto * _resistencia(u) >= 3.0:
+		u.motivo = motivo
+		u.t_motivo = tempo
 
 
 ## Alcance dos arqueiros de u (contra "alvo", se for dado: do alto atira-se mais longe).
@@ -1186,7 +1189,7 @@ func _impacto(a: Unidade, b: Unidade, z_a_em_b: int, z_b_em_a: int, mx: float, m
 
 
 func _golpe_flanco(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
-	_abalo(y, 22.0 if zona == Contacto.RETAGUARDA else 16.0)
+	_abalo(y, 22.0 if zona == Contacto.RETAGUARDA else 16.0, Lingua.t("Apanhados pela retaguarda") if zona == Contacto.RETAGUARDA else Lingua.t("Apanhados pelo flanco"))
 	y.t_flanco = tempo
 	y.zona_golpe = zona
 	_ev({"tipo": "flanco", "u": x.id, "v": y.id, "zona": zona, "x": mx, "y": my, "lado": x.lado})
@@ -1230,7 +1233,7 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 		sh *= 0.3
 	elif y.quadrado:
 		sh *= 0.5
-	_abalo(y, sh)
+	_abalo(y, sh, Lingua.t("Levaram com uma carga"))
 	if zona != Contacto.FRENTE:
 		y.t_flanco = tempo
 		y.zona_golpe = zona
@@ -1257,6 +1260,10 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 		comb = _combatentes_frente(u) * 0.3
 	if u.aperto > 0.0:
 		comb *= 0.6
+	var cerca := e.cercada and u.homens > e.homens * 3
+	if cerca:
+		# muitos contra poucos: os de trás contornam e chegam todos
+		comb = maxf(comb, minf(u.homens * 0.5, e.homens * 2.0 + 6.0))
 	if c.zona_nele != Contacto.FRENTE and e.estado == Unidade.OK:
 		comb *= 1.35         # quem apanha o inimigo de lado ou por trás bate à vontade
 	if u.cunha and u.impeto <= 0.0:
@@ -1300,6 +1307,8 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 			res *= 0.36
 		if e.parede and c.zona_nele == Contacto.FRENTE:
 			res *= 1.3
+		if cerca:
+			res *= 0.6
 		if e.cunha:
 			res *= 0.85
 		if e.postura == Unidade.AGRESSIVA:
@@ -1360,15 +1369,31 @@ func _baixas(u: Unidade, quantas: float, zona: int, autor: Unidade, causa: Strin
 		var zm := 1.0
 		if causa == "corpo":
 			if zona == Contacto.FLANCO:
-				zm = 2.0
+				zm = 2.6
 			elif zona == Contacto.RETAGUARDA:
-				zm = 2.8
+				zm = 3.6
+			# quem está a ganhar a troca aguenta melhor as suas baixas; quem está a perder, pior
+			var troca := (u.sofrido + 2.0) / (u.dado + 2.0)
+			zm *= clampf(pow(troca, 0.6), 0.55, 1.6)
 		elif causa == "flechas":
 			zm = 0.95
 		var em := 1.0
 		if not u.t_eco.is_empty():
 			em = 0.8 if u.t_eco["tipo"] == "bom" else 1.25
-		u.moral -= quantas / u.homens_max * 100.0 * MORAL_POR_PCT * zm * em * u.tipo.firmeza
+		var perda := quantas / u.homens_max * 100.0 * MORAL_POR_PCT * zm * em * u.tipo.firmeza
+		u.moral -= perda
+		if perda > 0.0 and tempo - u.t_motivo > 2.0:
+			if causa == "flechas":
+				u.motivo = Lingua.t("Debaixo de flechas")
+			elif zona == Contacto.FLANCO:
+				u.motivo = Lingua.t("Baixas pelo flanco")
+			elif zona == Contacto.RETAGUARDA:
+				u.motivo = Lingua.t("Baixas pela retaguarda")
+			else:
+				u.motivo = Lingua.t("A perder a luta") if u.sofrido > u.dado * 1.3 else Lingua.t("Baixas")
+	u.sofrido += quantas
+	if autor != null:
+		autor.dado += quantas
 	u.t_golpe = tempo
 	var inteiras := floori(u.baixas_acum)
 	if inteiras <= 0:
@@ -1406,7 +1431,7 @@ func _general_perdido(u: Unidade, morto: bool) -> void:
 	general_caiu[u.lado] = true
 	for f in unidades:
 		if f.lado == u.lado and f.estado == Unidade.OK and f != u:
-			_abalo(f, 26.0 if morto else 16.0)
+			_abalo(f, 26.0 if morto else 16.0, Lingua.t("O general caiu") if morto else Lingua.t("O general fugiu"))
 	_ev({"tipo": "general_morto" if morto else "general_fugiu", "u": u.id, "lado": u.lado, "x": u.x, "y": u.y})
 
 
@@ -1416,11 +1441,11 @@ func _cadeia(u: Unidade, base: float) -> void:
 		if f == u or f.estado != Unidade.OK:
 			continue
 		var d := dist(u, f)
-		if d > 280.0:
+		if d > 240.0:
 			continue
-		var w := 1.0 - d / 280.0
+		var w := 1.0 - d / 240.0
 		if f.lado == u.lado:
-			_abalo(f, base * w * clampf(float(u.homens) / maxi(1, f.homens), 0.4, 1.4))
+			_abalo(f, base * w * clampf(float(u.homens) / maxi(1, f.homens), 0.3, 1.0), Lingua.t("%s fugiram ao lado") % u.nome)
 		else:
 			f.moral = minf(maxf(f.moral, teto_moral(f)), f.moral + 7.0 * w)
 
@@ -1628,8 +1653,21 @@ func _manutencao(dt: float) -> void:
 					rec += 1.5
 				if u.moral < teto:
 					u.moral = minf(teto, u.moral + rec * dt)
-			if u.moral > teto:
-				u.moral = maxf(teto, u.moral - 6.0 * dt)
+			var esquece := exp(-dt / 8.0)
+			u.dado *= esquece
+			u.sofrido *= esquece
+			# poucos homens a lutar contra muitos: sentem-se cercados e cedem depressa
+			u.cercada = false
+			if u.em_combate and (u.homens <= 14 or u.homens < u.homens_max * 0.2):
+				var inimigos := 0
+				for c in u.contactos:
+					if c.o.estado == Unidade.OK:
+						inimigos += c.o.homens
+				if inimigos > u.homens * 3:
+					u.cercada = true
+					u.moral -= 4.5 * dt * _resistencia(u)
+					u.motivo = Lingua.t("Cercados")
+					u.t_motivo = tempo
 			if u.moral > 100.0:
 				u.moral = 100.0
 			if u.moral <= 0.0:
@@ -1775,55 +1813,69 @@ func passo(dt: float) -> void:
 
 func palavra_moral(u: Unidade) -> String:
 	if u.estado == Unidade.FORA:
-		return "Destruídos" if u.destruida else "Fugiram"
+		return Lingua.t("Destruídos") if u.destruida else Lingua.t("Fugiram")
 	if u.estado == Unidade.FUGA:
-		return "Em debandada" if u.desfeita else "Em fuga"
+		return Lingua.t("Em debandada") if u.desfeita else Lingua.t("Em fuga")
 	if u.moral >= 55.0:
-		return "Firmes"
+		return Lingua.t("Firmes")
 	if u.moral >= 30.0:
-		return "Abalados"
-	return "Vacilantes"
+		return Lingua.t("Abalados")
+	return Lingua.t("Vacilantes")
 
 
 ## Lista do que está a afetar a unidade agora. Cada item: {"t": texto, "tom": "bom"/"aviso"/"mau"/""}.
+## Porque é que a moral desceu há pouco (vazio se não houve nada de especial nos últimos segundos).
+func motivo_moral(u: Unidade) -> String:
+	if u.estado != Unidade.OK or tempo - u.t_motivo > 6.0:
+		return ""
+	return u.motivo
+
+
 func estados(u: Unidade) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if u.estado != Unidade.OK:
 		return out
 	if u.descontrolo > 0.0:
-		out.append({"t": "Fora de controlo", "tom": "mau"})
+		out.append({"t": Lingua.t("Fora de controlo"), "tom": "mau"})
+	if u.cercada:
+		out.append({"t": Lingua.t("Cercados"), "tom": "mau"})
+	if u.em_combate and u.dado + u.sofrido > 3.0:
+		if u.dado > u.sofrido * 1.3:
+			out.append({"t": Lingua.t("A ganhar a luta"), "tom": "bom"})
+		elif u.sofrido > u.dado * 1.3:
+			out.append({"t": Lingua.t("A perder a luta"), "tom": "mau"})
 	if tempo - u.t_flanco < 1.2 and u.em_combate:
-		out.append({"t": "Atacados pela retaguarda" if u.zona_golpe == Contacto.RETAGUARDA else "Flanqueados", "tom": "mau"})
+		out.append({"t": Lingua.t("Atacados pela retaguarda") if u.zona_golpe == Contacto.RETAGUARDA else Lingua.t("Flanqueados"), "tom": "mau"})
 	if u.em_combate:
-		out.append({"t": "Em combate", "tom": "aviso"})
+		out.append({"t": Lingua.t("Em combate"), "tom": "aviso"})
 	if u.impeto > 0.0:
-		out.append({"t": "Ímpeto da carga", "tom": "bom"})
+		out.append({"t": Lingua.t("Ímpeto da carga"), "tom": "bom"})
 	if u.parede:
-		out.append({"t": "Parede de escudos", "tom": "bom"})
+		out.append({"t": Lingua.t("Parede de escudos"), "tom": "bom"})
 	if u.quadrado:
-		out.append({"t": "Em quadrado", "tom": "bom"})
+		out.append({"t": Lingua.t("Em quadrado"), "tom": "bom"})
 	if u.cunha:
-		out.append({"t": "Em cunha", "tom": "bom"})
+		out.append({"t": Lingua.t("Em cunha"), "tom": "bom"})
 	if u.t_altura > 0.3:
-		out.append({"t": "Terreno alto", "tom": "bom"})
+		out.append({"t": Lingua.t("Terreno alto"), "tom": "bom"})
 	if u.t_floresta:
-		out.append({"t": "Na floresta", "tom": "mau" if u.tipo.cavalaria else ""})
+		out.append({"t": Lingua.t("Na floresta"), "tom": "mau" if u.tipo.cavalaria else ""})
 	if u.t_agua == 2:
-		out.append({"t": "Em água funda", "tom": "mau"})
+		out.append({"t": Lingua.t("Em água funda"), "tom": "mau"})
 	elif u.t_agua == 1:
-		out.append({"t": "No vau", "tom": "aviso"})
+		out.append({"t": Lingua.t("No vau"), "tom": "aviso"})
 	if not u.t_eco.is_empty():
-		out.append({"t": String(u.t_eco["nome"]), "tom": "bom" if u.t_eco["tipo"] == "bom" else "mau"})
+		out.append({"t": Lingua.t(String(u.t_eco["nome"])), "tom": "bom" if u.t_eco["tipo"] == "bom" else "mau"})
 	if not u.e_general and em_aura(u):
-		out.append({"t": "General por perto", "tom": "bom"})
+		out.append({"t": Lingua.t("General por perto"), "tom": "bom"})
 	if u.desordem > 0.0 or u.aperto > 0.0:
-		out.append({"t": "Desorganizados", "tom": "aviso"})
+		out.append({"t": Lingua.t("Desorganizados"), "tom": "aviso"})
 	if u.folego < 25.0:
-		out.append({"t": "Exaustos", "tom": "mau"})
+		out.append({"t": Lingua.t("Exaustos"), "tom": "mau"})
 	if u.atira and u.flechas <= 0:
-		out.append({"t": "Sem flechas", "tom": "mau"})
+		out.append({"t": Lingua.t("Sem flechas"), "tom": "mau"})
 	if u.suster_fogo and u.atira:
-		out.append({"t": "A suster o fogo", "tom": ""})
+		out.append({"t": Lingua.t("A suster o fogo"), "tom": ""})
 	if u.e_general and not u.general_vivo:
-		out.append({"t": "General caído", "tom": "mau"})
+		out.append({"t": Lingua.t("General caído"), "tom": "mau"})
 	return out
