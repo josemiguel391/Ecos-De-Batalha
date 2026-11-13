@@ -1,0 +1,448 @@
+class_name PainelMapa
+extends Node
+## Os painéis do mapa do mundo: a barra de cima (dia, hora, velocidade), a tua hoste, o que vai acontecendo,
+## a etiqueta do que está debaixo do rato e a janela de quando duas hostes se encontram.
+##
+## Usa os pincéis da Interface (botões, papel, letras) para ficar igual ao resto do jogo.
+
+const TECLAS := [
+	["Clique direito no chão", "marchar para lá (pelas estradas anda-se mais depressa)."],
+	["Clique direito numa hoste inimiga", "ir atrás dela e atacá-la."],
+	["Clique direito numa povoação", "ir para lá. Nas tuas povoações a hoste descansa e recruta."],
+	["Clique esquerdo", "escolher a tua hoste. Duplo clique: ir até ela."],
+	["Espaço  ·  1  2  3", "pausa · o tempo a andar devagar, depressa, muito depressa."],
+	["C", "pôr a câmara em cima da tua hoste."],
+	["W A S D, setas ou bordas do ecrã", "mover a câmara. Roda do rato: aproximar e afastar."],
+	["Esc", "menu."],
+]
+
+var ui: Interface
+var jogo: Jogo
+var tudo: Control
+var _data: Label
+var _bt_vel: Array[Button] = []
+var _bt_pausa: Button
+var _h_nome: Label
+var _h_homens: Label
+var _h_estado: Label
+var _lista: VBoxContainer
+var _linhas := {}                    ## índice da tropa -> {"homens": Label, "barra": Quadro}
+var _n_linhas := -1
+var _registo: VBoxContainer
+var _placar: Label
+var _dica: PanelContainer
+var _dica_txt: Label
+var _enc: Control
+var _enc_corpo: VBoxContainer
+var _menu: Control
+var _ajuda: Control
+var _prox := 0.0
+
+
+func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
+	ui = a_ui
+	jogo = o_jogo
+	var m := MarginContainer.new()
+	tudo = m
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for lado in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		m.add_theme_constant_override(lado, 12)
+	ui.raiz.add_child(m)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(col)
+
+	# barra de cima
+	var barra := PanelContainer.new()
+	barra.add_theme_stylebox_override("panel", Tema.papel(6.0, 0.0, true))
+	col.add_child(barra)
+	var hb := HBoxContainer.new()
+	barra.add_child(hb)
+	hb.add_child(ui._rotulo(Lingua.t("Terras de Aldermar e Korvath"), 25, Tema.OSSO, Tema.pixel))
+	hb.add_child(ui._espaco())
+	_placar = ui._rotulo("", 15, Tema.CLARO, Tema.texto_forte)
+	hb.add_child(_placar)
+	hb.add_child(ui._espaco(false, 18))
+	_data = ui._rotulo("", 17, Tema.CLARO, Tema.texto_forte)
+	_data.custom_minimum_size = Vector2(150, 0)
+	_data.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hb.add_child(_data)
+	var grupo := ButtonGroup.new()
+	var vels := [["1×", 1.0], ["2×", 3.0], ["3×", 8.0]]
+	for i in vels.size():
+		var v: Array = vels[i]
+		var bv := ui._botao(String(v[0]), Lingua.t("Velocidade (tecla %d)") % (i + 1), true)
+		bv.add_theme_font_size_override("font_size", 18)
+		bv.button_group = grupo
+		bv.custom_minimum_size = Vector2(38, 30)
+		var vel: float = v[1]
+		bv.pressed.connect(func() -> void:
+			jogo.mapa.velocidade = vel
+			jogo.mapa.pausa = false)
+		hb.add_child(bv)
+		_bt_vel.append(bv)
+	_bt_pausa = ui._botao(Lingua.t("Pausa"), Lingua.t("Espaço"), true)
+	_bt_pausa.custom_minimum_size = Vector2(80, 30)
+	_bt_pausa.add_theme_font_size_override("font_size", 18)
+	_bt_pausa.pressed.connect(func() -> void: jogo.mapa.pausa = not jogo.mapa.pausa)
+	hb.add_child(_bt_pausa)
+	var bt_ajuda := ui._botao("?", Lingua.t("Ajuda (H)"))
+	bt_ajuda.custom_minimum_size = Vector2(32, 30)
+	bt_ajuda.pressed.connect(func() -> void: _ajuda.visible = not _ajuda.visible)
+	hb.add_child(bt_ajuda)
+	var bt_menu := ui._botao(Lingua.t("Menu"), "Esc")
+	bt_menu.add_theme_font_size_override("font_size", 18)
+	bt_menu.custom_minimum_size = Vector2(0, 30)
+	bt_menu.pressed.connect(func() -> void: _abrir_menu(true))
+	hb.add_child(bt_menu)
+
+	# meio: o que vai acontecendo
+	var meio := HBoxContainer.new()
+	meio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meio.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(meio)
+	_registo = VBoxContainer.new()
+	_registo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_registo.add_theme_constant_override("separation", 1)
+	meio.add_child(_registo)
+
+	# em baixo, à esquerda: a tua hoste
+	var baixo := HBoxContainer.new()
+	baixo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(baixo)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Tema.papel(4.0, 2.0))
+	p.custom_minimum_size = Vector2(380, 0)
+	baixo.add_child(p)
+	var pc := VBoxContainer.new()
+	pc.add_theme_constant_override("separation", 2)
+	p.add_child(pc)
+	_h_nome = ui._rotulo("", 25, Tema.OSSO, Tema.pixel)
+	pc.add_child(_h_nome)
+	_h_homens = ui._rotulo("", 14, Tema.CINZA)
+	pc.add_child(_h_homens)
+	_lista = VBoxContainer.new()
+	_lista.add_theme_constant_override("separation", 1)
+	pc.add_child(_lista)
+	_h_estado = ui._paragrafo("", 13, Tema.CLARO)
+	_h_estado.custom_minimum_size = Vector2(340, 0)
+	pc.add_child(_h_estado)
+	baixo.add_child(ui._espaco())
+
+	# etiqueta que segue o rato
+	_dica = PanelContainer.new()
+	_dica.add_theme_stylebox_override("panel", Tema.papel(4.0, 3.0, true))
+	_dica.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dica_txt = ui._rotulo("", 14, Tema.CLARO, Tema.texto_medio)
+	_dica.add_child(_dica_txt)
+	ui.raiz.add_child(_dica)
+	_dica.visible = false
+
+	_fazer_encontro()
+	_fazer_menu()
+	_fazer_ajuda()
+	esconder()
+
+
+func esconder() -> void:
+	tudo.visible = false
+	_dica.visible = false
+	_enc.visible = false
+	_menu.visible = false
+	_ajuda.visible = false
+
+
+func mostrar() -> void:
+	tudo.visible = true
+	_n_linhas = -1
+	for l in _registo.get_children():
+		l.queue_free()
+
+
+# ---------- janelas ----------
+
+func _fazer_encontro() -> void:
+	var j := ui._janela(760.0, 0.5)
+	_enc = j[0]
+	_enc_corpo = j[1]
+
+
+func _fazer_menu() -> void:
+	var j := ui._janela(340.0, 0.5)
+	_menu = j[0]
+	var col: VBoxContainer = j[1]
+	col.add_child(ui._rotulo(Lingua.t("Pausa"), 41, Tema.OSSO, Tema.pixel))
+	col.add_child(ui._ornamento())
+	var cont := ui._botao_ouro(Lingua.t("Continuar"))
+	cont.pressed.connect(func() -> void: _abrir_menu(false))
+	col.add_child(cont)
+	var aj := ui._botao(Lingua.t("Como se joga"))
+	aj.custom_minimum_size = Vector2(0, 40)
+	aj.pressed.connect(func() -> void:
+		_menu.visible = false
+		_ajuda.visible = true)
+	col.add_child(aj)
+	var op := ui._botao(Lingua.t("Opções"))
+	op.custom_minimum_size = Vector2(0, 40)
+	op.pressed.connect(func() -> void:
+		_menu.visible = false
+		ui.abrir_opcoes())
+	col.add_child(op)
+	var sai := ui._botao(Lingua.t("Voltar ao menu"))
+	sai.custom_minimum_size = Vector2(0, 40)
+	sai.pressed.connect(func() -> void: jogo.voltar_ao_menu())
+	col.add_child(sai)
+
+
+func _fazer_ajuda() -> void:
+	var j := ui._janela(820.0, 0.55)
+	_ajuda = j[0]
+	var col: VBoxContainer = j[1]
+	col.add_child(ui._rotulo(Lingua.t("O mapa"), 41, Tema.OSSO, Tema.pixel))
+	col.add_child(ui._ornamento())
+	col.add_child(ui._grelha_teclas(TECLAS))
+	for t: String in ["Korvath manda bandos saquear as tuas aldeias. Uma aldeia saqueada não recruta durante uns dias.",
+			"Ao fim de uns dias, a hoste grande de Korvath sai da cidade e vem atrás da tua capital.",
+			"Quando duas hostes se encontram, escolhes: lutar a batalha tu mesmo, deixar os capitães decidir ou recuar.",
+			"Os homens que perdes numa batalha ficam perdidos. Volta a uma povoação tua para recrutar."]:
+		var pp := ui._paragrafo("·  " + Lingua.t(t), 14, Tema.CLARO)
+		pp.custom_minimum_size = Vector2(740, 0)
+		col.add_child(pp)
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_END
+	var fechar := ui._botao_ouro(Lingua.t("Fechar"))
+	fechar.custom_minimum_size = Vector2(150, 42)
+	fechar.pressed.connect(func() -> void: _ajuda.visible = false)
+	linha.add_child(fechar)
+	col.add_child(linha)
+
+
+func _abrir_menu(abrir: bool) -> void:
+	_menu.visible = abrir
+	jogo.mapa.pausa = abrir or jogo.mapa.pausa
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if not tudo.visible or not (ev is InputEventKey) or not ev.pressed or ev.echo:
+		return
+	match (ev as InputEventKey).keycode:
+		KEY_ESCAPE:
+			if ui._opcoes.visible:
+				ui._opcoes.visible = false
+			elif _ajuda.visible:
+				_ajuda.visible = false
+			elif not _enc.visible:
+				_abrir_menu(not _menu.visible)
+		KEY_H:
+			_ajuda.visible = not _ajuda.visible
+
+
+# ---------- encontro ----------
+
+func _mostrar_encontro() -> void:
+	var m := jogo.mundo
+	var eu := m.hoste(int(m.encontro["a"]))
+	var eles := m.hoste(int(m.encontro["b"]))
+	for c in _enc_corpo.get_children():
+		c.queue_free()
+	_enc_corpo.add_child(ui._rotulo(Lingua.t("Encontro"), 14, Tema.OURO_TINTA, Tema.texto_forte))
+	_enc_corpo.add_child(ui._rotulo(Lingua.t("%s à vista!") % Lingua.t(eles.nome), 37, Tema.MAU, Tema.pixel))
+	_enc_corpo.add_child(ui._ornamento())
+	var txt := Lingua.t("Alcançaste-os. Podes dar batalha ou deixá-los ir.") if int(m.encontro["quem"]) == 0 else Lingua.t("Apanharam-te no caminho. Se recuares, perdes alguns homens na retirada.")
+	_enc_corpo.add_child(ui._paragrafo(txt, 15, Tema.OSSO))
+	var g := HBoxContainer.new()
+	g.add_theme_constant_override("separation", 40)
+	_enc_corpo.add_child(g)
+	g.add_child(_coluna_hoste(eu, false))
+	g.add_child(_coluna_hoste(eles, true))
+	var razao := eu.forca() / maxf(1.0, eles.forca())
+	var palpite := Lingua.t("Parecem-te mais fortes do que tu.")
+	if razao > 1.35:
+		palpite = Lingua.t("És claramente mais forte.")
+	elif razao > 0.9:
+		palpite = Lingua.t("Forças parecidas: a batalha decide-se no campo.")
+	_enc_corpo.add_child(ui._paragrafo(palpite, 15, Tema.AZUL_TINTA if razao > 0.9 else Tema.CARMIM_TINTA))
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_END
+	linha.add_theme_constant_override("separation", 10)
+	var rec := ui._botao(Lingua.t("Recuar"))
+	rec.custom_minimum_size = Vector2(0, 46)
+	rec.pressed.connect(func() -> void:
+		_enc.visible = false
+		m.recuar())
+	linha.add_child(rec)
+	var auto := ui._botao(Lingua.t("Os capitães decidem"), Lingua.t("Resolve a batalha sem a jogar."))
+	auto.custom_minimum_size = Vector2(0, 46)
+	auto.pressed.connect(func() -> void:
+		_enc.visible = false
+		var antes_eu := eu.homens()
+		var antes_eles := eles.homens()
+		var ganhou := m.resolver_sem_batalha()
+		ui._avisar((Lingua.t("Vitória! Perdeste %d homens, eles %d.") if ganhou else Lingua.t("Derrota. Perdeste %d homens, eles %d.")) % [antes_eu - eu.homens(), antes_eles - eles.homens()]))
+	linha.add_child(auto)
+	var lutar := ui._botao_ouro(Lingua.t("Dar batalha"))
+	lutar.pressed.connect(func() -> void:
+		_enc.visible = false
+		jogo.batalha_do_mapa())
+	linha.add_child(lutar)
+	_enc_corpo.add_child(linha)
+	_enc.visible = true
+
+
+func _coluna_hoste(h: Hoste, inimiga: bool) -> Control:
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 1)
+	c.custom_minimum_size = Vector2(320, 0)
+	c.add_child(ui._rotulo(Lingua.t(h.nome), 20, Tema.CARMIM_TINTA if inimiga else Tema.AZUL_TINTA, Tema.pixel))
+	var n := h.homens()
+	c.add_child(ui._rotulo(Lingua.t("cerca de %d homens") % (roundi(n / 10.0) * 10) if inimiga else Lingua.t("%d homens ao todo") % n, 14, Tema.CLARO, Tema.texto_forte))
+	var conta := {}
+	for u in h.unidades:
+		if int(u["homens"]) > 0:
+			conta[u["tipo"]] = int(conta.get(u["tipo"], 0)) + 1
+	for tipo: String in conta:
+		var l := HBoxContainer.new()
+		var ic := Quadro.new()
+		ic.custom_minimum_size = Vector2(22, 20)
+		var tp := tipo
+		var cor: Color = Tema.CARMIM_TINTA if inimiga else Tema.AZUL_TINTA
+		ic.pintor = func(ci: Control) -> void: Icones.desenhar(ci, tp, Vector2(0, 0), 0.8, cor)
+		l.add_child(ic)
+		l.add_child(ui._rotulo("%d × %s" % [int(conta[tipo]), Lingua.t(Tipos.de(tipo).nome)], 14, Tema.CLARO))
+		c.add_child(l)
+	return c
+
+
+# ---------- todos os dias ----------
+
+func _process(delta: float) -> void:
+	if not tudo.visible or jogo.mundo == null:
+		return
+	var m := jogo.mundo
+	var mapa := jogo.mapa
+	# o que aconteceu no mundo vai para o registo
+	for e in m.eventos:
+		_registar(String(e["texto"]), int(e.get("lado", 0)))
+		if e["tipo"] == "saque" or e["tipo"] == "ataque" or e["tipo"] == "nova":
+			jogo.som.tocar("trompa_longe", 0.5)
+	m.eventos.clear()
+	if not m.encontro.is_empty() and not _enc.visible:
+		jogo.som.tocar("trompa_inicio", 0.6)
+		_mostrar_encontro()
+	# etiqueta do rato
+	var mostra := false
+	var pb := mapa.por_baixo
+	if not _enc.visible and not _menu.visible and not _ajuda.visible and not ui._opcoes.visible:
+		if pb.has("hoste"):
+			var h := m.hoste(int(pb["hoste"]))
+			if h != null:
+				mostra = true
+				if h.lado == 0:
+					_dica_txt.text = Lingua.t("%s · %d homens") % [Lingua.t(h.nome), h.homens()]
+				else:
+					_dica_txt.text = Lingua.t("%s · cerca de %d homens · clique direito para a atacar") % [Lingua.t(h.nome), roundi(h.homens() / 10.0) * 10]
+		elif pb.has("pov"):
+			var p: Dictionary = m.pov[int(pb["pov"])]
+			mostra = true
+			var tipo := {"cidade": Lingua.t("cidade"), "castelo": Lingua.t("castelo"), "aldeia": Lingua.t("aldeia")}[p["tipo"]] as String
+			var dono := Lingua.t(String(Mundo.NOMES_LADO[int(p["lado"])]))
+			_dica_txt.text = "%s · %s · %s" % [Lingua.t(String(p["nome"])), tipo, dono]
+			if float(p["saque"]) > 0.0:
+				_dica_txt.text += " · " + Lingua.t("saqueada")
+			elif int(p["lado"]) == 0:
+				_dica_txt.text += " · " + Lingua.t("aqui a tua hoste descansa e recruta")
+	_dica.visible = mostra
+	if mostra:
+		var jan := ui.raiz.size
+		var rato := ui.raiz.get_local_mouse_position()
+		_dica.reset_size()
+		_dica.position = Vector2(clampf(rato.x + 18.0, 6.0, jan.x - _dica.size.x - 6.0), clampf(rato.y + 20.0, 6.0, jan.y - _dica.size.y - 6.0))
+	_prox -= delta
+	if _prox > 0.0:
+		return
+	_prox = 0.2
+	var hh := int(m.hora_do_dia())
+	_data.text = Lingua.t("Dia %d · %02d:00") % [m.dia(), hh]
+	_placar.text = Lingua.t("Hostes de Korvath vencidas: %d") % m.vencidas
+	var vels := [1.0, 3.0, 8.0]
+	for i in _bt_vel.size():
+		_bt_vel[i].set_pressed_no_signal(is_equal_approx(mapa.velocidade, vels[i]) and not mapa.pausa)
+	_bt_pausa.set_pressed_no_signal(mapa.pausa)
+	var eu := m.jogador()
+	if eu == null:
+		return
+	_h_nome.text = Lingua.t(eu.nome)
+	_h_homens.text = Lingua.t("%d de %d homens") % [eu.homens(), eu.homens_max()]
+	if _n_linhas != eu.unidades.size():
+		_refazer_lista(eu)
+	for i: int in _linhas:
+		var u: Dictionary = eu.unidades[i]
+		var l: Dictionary = _linhas[i]
+		(l["homens"] as Label).text = "%d/%d" % [int(u["homens"]), int(u["max"])]
+		(l["barra"] as Quadro).queue_redraw()
+	var estado := ""
+	if eu.descanso > 0.0:
+		estado = Lingua.t("A refazer-se da batalha: não pode dar batalha por umas horas.")
+	elif eu.alvo_hoste >= 0:
+		var alvo := m.hoste(eu.alvo_hoste)
+		estado = Lingua.t("Vai atrás de %s.") % Lingua.t(alvo.nome) if alvo != null else ""
+	elif eu.a_andar:
+		estado = Lingua.t("A marchar.") if eu.destino_pov < 0 else Lingua.t("A caminho de %s.") % Lingua.t(String(m.pov[eu.destino_pov]["nome"]))
+	elif eu.em_pov >= 0:
+		var p2: Dictionary = m.pov[eu.em_pov]
+		if int(p2["lado"]) == 0 and float(p2["saque"]) <= 0.0:
+			estado = Lingua.t("Em %s, a descansar e a recrutar.") % Lingua.t(String(p2["nome"]))
+		else:
+			estado = Lingua.t("Parada em %s.") % Lingua.t(String(p2["nome"]))
+	else:
+		estado = Lingua.t("Parada. Clique direito no mapa para marchar.")
+	_h_estado.text = estado
+	# o registo apaga-se sozinho
+	for l2 in _registo.get_children():
+		var idade := Time.get_ticks_msec() / 1000.0 - float(l2.get_meta("t", 0.0))
+		if idade > 14.0:
+			l2.queue_free()
+		elif idade > 10.0:
+			(l2 as Control).modulate.a = 1.0 - (idade - 10.0) / 4.0
+
+
+func _refazer_lista(eu: Hoste) -> void:
+	for c in _lista.get_children():
+		c.queue_free()
+	_linhas.clear()
+	_n_linhas = eu.unidades.size()
+	for i in eu.unidades.size():
+		var u: Dictionary = eu.unidades[i]
+		var l := HBoxContainer.new()
+		l.add_theme_constant_override("separation", 6)
+		var ic := Quadro.new()
+		ic.custom_minimum_size = Vector2(20, 18)
+		var tp := String(u["tipo"])
+		ic.pintor = func(ci: Control) -> void: Icones.desenhar(ci, tp, Vector2(0, 0), 0.72, Tema.AZUL_TINTA)
+		l.add_child(ic)
+		var nome := ui._rotulo(Lingua.t(String(u["nome"])), 14, Tema.CLARO)
+		nome.custom_minimum_size = Vector2(190, 0)
+		l.add_child(nome)
+		var barra := Quadro.new()
+		barra.custom_minimum_size = Vector2(80, 18)
+		var uu := u
+		barra.pintor = func(ci: Control) -> void:
+			var f := float(uu["homens"]) / maxf(1.0, float(uu["max"]))
+			ci.draw_rect(Rect2(0, 6, 80, 7), Color(0.02, 0.03, 0.04, 0.85))
+			ci.draw_rect(Rect2(1, 7, 78 * f, 5), Tema.tom(f * 100.0, 65.0, 35.0))
+		l.add_child(barra)
+		var hm := ui._rotulo("", 13, Tema.CLARO, Tema.texto_forte)
+		l.add_child(hm)
+		_lista.add_child(l)
+		_linhas[i] = {"homens": hm, "barra": barra}
+
+
+func _registar(texto: String, lado: int) -> void:
+	var l := ui._rotulo(texto, 15, Tema.LUZ if lado == 0 else Tema.MAU_VIVO, Tema.texto_forte)
+	l.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.06, 0.9))
+	l.add_theme_constant_override("outline_size", 5)
+	l.set_meta("t", Time.get_ticks_msec() / 1000.0)
+	_registo.add_child(l)
+	while _registo.get_child_count() > 7:
+		_registo.get_child(0).free()

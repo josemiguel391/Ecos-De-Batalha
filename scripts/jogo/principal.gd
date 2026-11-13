@@ -11,11 +11,14 @@ const FICHEIRO := "user://cronica.json"
 @onready var interface: Interface = $Interface
 
 var som: Som                      ## os sons (scripts/jogo/som.gd)
+var mapa: Mapa                    ## o mapa do mundo (scripts/jogo/mapa.gd)
+var mundo: Mundo                  ## a campanha em curso, ou null
+var em_campanha := false          ## a batalha que está a decorrer nasceu no mapa
 
 var cronica: Array = []           ## as últimas batalhas (ver _guardar_resultado)
 var cen_i := 0                    ## campo escolhido no menu
 var dif_i := 1                    ## dificuldade escolhida (0 Escudeiro, 1 Capitão, 2 Marechal)
-var estado := "menu"              ## "menu", "instrucoes", "batalha" ou "fim"
+var estado := "menu"              ## "menu", "instrucoes", "batalha", "fim" ou "mapa"
 var _rng := RandomNumberGenerator.new()
 var _fotos: Fotos                 ## só para quem desenvolve (ver scripts/testes/fotos.gd)
 
@@ -40,6 +43,11 @@ func _ready() -> void:
 	som = Som.new()
 	som.campo = campo
 	add_child(som)
+	mapa = Mapa.new()
+	add_child(mapa)
+	move_child(mapa, campo.get_index() + 1)
+	_mostrar_mapa(false)
+	mapa.aviso.connect(func(t: String, _l: int) -> void: interface._avisar(t))
 	campo.som.connect(som.tocar_em)
 	interface.ligar(self, campo)
 	campo.batalha_acabou.connect(_ao_acabar)
@@ -75,6 +83,8 @@ func cenario() -> Dictionary:
 
 func voltar_ao_menu() -> void:
 	estado = "menu"
+	em_campanha = false
+	_mostrar_mapa(false)
 	_montra()
 	interface.mostrar_menu()
 
@@ -114,6 +124,8 @@ func fechar_instrucoes() -> void:
 
 ## Recomeçar, ou lutar outra vez no mesmo campo, sem passar pelas instruções.
 func comecar_batalha() -> void:
+	if em_campanha:
+		return
 	estado = "batalha"
 	_nova_batalha()
 	interface.mostrar_batalha(true)
@@ -127,6 +139,15 @@ func _nova_batalha() -> void:
 
 
 func _ao_acabar(vencedor: int) -> void:
+	if em_campanha and estado == "batalha":
+		estado = "fim"
+		som.tocar("vitoria" if vencedor == 0 else "derrota", 0.9)
+		var d := _guardar_resultado(vencedor)
+		d["campanha"] = true
+		d["eco"] = ""
+		_resultado_no_mundo(vencedor)
+		interface.mostrar_fim(d)
+		return
 	if campo.montra:
 		# a batalha do menu recomeça sozinha
 		await get_tree().create_timer(5.0).timeout
@@ -138,6 +159,78 @@ func _ao_acabar(vencedor: int) -> void:
 	estado = "fim"
 	som.tocar("vitoria" if vencedor == 0 else "derrota", 0.9)
 	interface.mostrar_fim(_guardar_resultado(vencedor))
+
+
+# ---------- campanha: o mapa do mundo ----------
+
+func comecar_campanha() -> void:
+	mundo = Mundo.criar(_rng.randi() % 1000000)
+	ir_para_mapa()
+
+
+func continuar_campanha() -> void:
+	if mundo == null:
+		comecar_campanha()
+	else:
+		ir_para_mapa()
+
+
+func ir_para_mapa() -> void:
+	estado = "mapa"
+	em_campanha = false
+	_mostrar_mapa(true)
+	mapa.preparar(mundo)
+	interface.mostrar_mapa()
+
+
+## Mostra o mapa e esconde (e para) o campo de batalha, ou o contrário.
+func _mostrar_mapa(sim: bool) -> void:
+	mapa.visible = sim
+	mapa.ativo = sim
+	mapa.process_mode = Node.PROCESS_MODE_INHERIT if sim else Node.PROCESS_MODE_DISABLED
+	campo.visible = not sim
+	campo.process_mode = Node.PROCESS_MODE_DISABLED if sim else Node.PROCESS_MODE_INHERIT
+
+
+## O encontro no mapa vira batalha: monta o campo a partir do sítio e das duas hostes.
+func batalha_do_mapa() -> void:
+	var eu := mundo.hoste(int(mundo.encontro["a"]))
+	var eles := mundo.hoste(int(mundo.encontro["b"]))
+	var semente := _rng.randi() % 1000000
+	var c := Cenarios.de_encontro(mundo, eu, eles, int(mundo.encontro["quem"]), semente)
+	_mostrar_mapa(false)
+	em_campanha = true
+	estado = "batalha"
+	campo.preparar(c, {"dificuldade": dif_i, "semente": semente}, false)
+	interface.mostrar_batalha(true)
+	if not bool(campo.b.dif["ordens_em_pausa"]):
+		campo.comecar()
+
+
+## Passa para as hostes do mapa os homens que sobraram da batalha.
+func _resultado_no_mundo(vencedor: int) -> void:
+	var b := campo.b
+	var hostes := [mundo.hoste(int(mundo.encontro["a"])), mundo.hoste(int(mundo.encontro["b"]))]
+	var exs: Array = campo.cen["exercitos"]
+	var k := 0
+	for lado in 2:
+		var h: Hoste = hostes[lado]
+		for spec: Dictionary in exs[lado]:
+			var u := b.unidades[k]
+			k += 1
+			if h == null:
+				continue
+			var resta := u.homens
+			if u.estado == Unidade.FUGA:
+				resta = roundi(u.homens * 0.75)          # quem foge ainda volta, quase todos
+			elif u.estado == Unidade.FORA:
+				resta = 0 if u.destruida else roundi(u.homens * 0.6)
+			h.unidades[int(spec["ref"])]["homens"] = maxi(0, resta)
+	mundo.depois_da_batalha(vencedor)
+
+
+func voltar_ao_mapa() -> void:
+	ir_para_mapa()
 
 
 # ---------- resultado e crónica ----------

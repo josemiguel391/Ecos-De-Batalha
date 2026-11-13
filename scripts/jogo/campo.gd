@@ -507,6 +507,8 @@ func _mover_camara(delta: float) -> void:
 			d.y -= 1.0
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 			d.y += 1.0
+		if d == Vector2.ZERO:
+			d = Opcoes.empurrao_das_bordas(get_viewport())
 		if d != Vector2.ZERO and not Input.is_key_pressed(KEY_CTRL):
 			_centro_alvo += d.normalized() * 620.0 * delta / zoom
 	centro = centro.lerp(_centro_alvo, 1.0 - exp(-12.0 * delta))

@@ -12,7 +12,7 @@ const SOLTOS := ["clangor_1", "clangor_2", "clangor_3", "clangor_4", "pancada_1"
 const GOLPES := ["clangor_1", "clangor_2", "clangor_3", "clangor_4", "pancada_1", "pancada_2"]
 
 var campo: Campo
-var volume := 0.8                 ## volume geral, de 0 a 1
+## Os volumes vêm das Opções (geral, ambiente, efeitos).
 var mudo := false
 
 var _sons := {}                   ## nome -> AudioStream
@@ -27,6 +27,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	Opcoes.ler()
 	_rng.randomize()
 	for nome: String in CICLOS + SOLTOS:
 		var caminho := "res://sons/%s.wav" % nome
@@ -65,7 +66,7 @@ func tocar(nome: String, vol: float = 1.0, tom: float = 1.0) -> void:
 			break
 	_vez = (_vez + 1) % _vozes.size()
 	p.stream = _sons[nome]
-	p.volume_db = linear_to_db(clampf(vol * volume, 0.0001, 1.0))
+	p.volume_db = linear_to_db(clampf(vol * Opcoes.vol_geral * Opcoes.vol_efeitos, 0.0001, 1.0))
 	p.pitch_scale = tom
 	p.play()
 
@@ -98,13 +99,14 @@ func _process(delta: float) -> void:
 		var a := lerpf(float(_agora[nome]), 0.0 if mudo else float(_alvo[nome]), 1.0 - exp(-4.0 * delta))
 		_agora[nome] = a
 		var c: AudioStreamPlayer = _ciclos[nome]
-		c.volume_db = linear_to_db(clampf(a * volume, 0.0001, 1.0))
+		var canal := Opcoes.vol_ambiente if nome == "ambiente" else Opcoes.vol_efeitos
+		c.volume_db = linear_to_db(clampf(a * Opcoes.vol_geral * canal, 0.0001, 1.0))
 
 
 ## Dez vezes por segundo: quanta luta, marcha e galope há à vista, e que golpes soltos se ouvem.
 func _escutar() -> void:
-	_alvo["ambiente"] = 0.55
-	if campo == null or campo.b == null:
+	_alvo["ambiente"] = 0.7
+	if campo == null or campo.b == null or not campo.visible:
 		_alvo["refrega"] = 0.0
 		_alvo["marcha"] = 0.0
 		_alvo["cascos"] = 0.0

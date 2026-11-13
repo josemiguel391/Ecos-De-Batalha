@@ -48,6 +48,7 @@ jobs:
       - name: Verificar as regras
         run: |
           ~/godot/godot --headless --path . -s res://scripts/testes/simular.gd -- 0 | tee regras.txt
+          ~/godot/godot --headless --path . -s res://scripts/testes/mapa_teste.gd | tee -a regras.txt
           if grep -E "SCRIPT ERROR|Parse Error" regras.txt; then exit 1; fi
 
       - name: Fazer a versão de Windows

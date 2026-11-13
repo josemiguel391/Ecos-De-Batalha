@@ -6,11 +6,11 @@ extends RefCounted
 ## Ordem de leitura sugerida: passo() no fim do ficheiro mostra o que acontece em cada instante.
 
 # ---------- números de equilíbrio ----------
-const K_CORPO := 0.085         ## baixas por combatente por segundo, antes de modificadores
+const K_CORPO := 0.07         ## baixas por combatente por segundo, antes de modificadores
 const ARM_CORPO := 0.6         ## quanto a armadura protege corpo a corpo
 const K_FLECHAS := 0.07        ## baixas por arqueiro por salva
 const ARM_FLECHAS := 0.8       ## quanto a armadura protege das flechas
-const MORAL_POR_PCT := 1.3     ## moral perdida por cada 1% de baixas
+const MORAL_POR_PCT := 1.1     ## moral perdida por cada 1% de baixas
 const CONTACTO := 3.0          ## distância a que duas unidades estão em combate
 const DT_IA := 0.4             ## de quanto em quanto tempo o inimigo repensa
 const PREF_FLECHAS := {"cavalaria": 1.25, "general": 1.1, "arqueiros": 1.15, "levas": 1.1, "lanceiros": 1.0, "pesada": 0.75}
@@ -95,6 +95,10 @@ func _criar_unidade(spec: Dictionary, lado: int) -> Unidade:
 	u.nome = Lingua.t(String(spec.get("nome", t.nome)))
 	u.homens = maxi(6, roundi(t.homens * mult))
 	u.homens_max = u.homens
+	if spec.has("homens"):
+		# vinda do mapa: a unidade traz os homens que lhe sobram (e conta-se a partir do tamanho cheio)
+		u.homens = maxi(4, int(spec["homens"]))
+		u.homens_max = maxi(u.homens, int(spec.get("max", u.homens)))
 	u.dir = float(spec.get("dir", frente_do_lado(lado)))
 	u.dir_espera = u.dir
 	u.x = float(spec["x"])
@@ -1189,7 +1193,7 @@ func _impacto(a: Unidade, b: Unidade, z_a_em_b: int, z_b_em_a: int, mx: float, m
 
 
 func _golpe_flanco(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
-	_abalo(y, 22.0 if zona == Contacto.RETAGUARDA else 16.0, Lingua.t("Apanhados pela retaguarda") if zona == Contacto.RETAGUARDA else Lingua.t("Apanhados pelo flanco"))
+	_abalo(y, 14.0 if zona == Contacto.RETAGUARDA else 9.0, Lingua.t("Apanhados pela retaguarda") if zona == Contacto.RETAGUARDA else Lingua.t("Apanhados pelo flanco"))
 	y.t_flanco = tempo
 	y.zona_golpe = zona
 	_ev({"tipo": "flanco", "u": x.id, "v": y.id, "zona": zona, "x": mx, "y": my, "lado": x.lado})
@@ -1201,7 +1205,7 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 	if zona == Contacto.FLANCO:
 		mul = 1.6
 	elif zona == Contacto.RETAGUARDA:
-		mul = 2.2
+		mul = 1.9
 	var base := t.carga * minf(x.homens, x.colunas * t.por_figura * 1.5) * 0.0125
 	if x.t_agua > 0:
 		base *= 0.4
@@ -1225,7 +1229,7 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 			base *= 0.6
 	var mortos := base * mul * (1.0 - y.tipo.armadura * 0.5) * (1.3 if y.estado == Unidade.FUGA else 1.0)
 	_baixas(y, mortos, Contacto.FRENTE, x, "carga")
-	var tab := [9.0, 22.0, 34.0] if t.cavalaria else [4.0, 12.0, 20.0]
+	var tab := [8.0, 15.0, 22.0] if t.cavalaria else [4.0, 7.0, 10.0]
 	var sh: float = tab[zona] * clampf(float(x.homens) / maxi(1, y.homens) * (1.6 if t.cavalaria else 1.0), 0.4, 1.3)
 	if x.cunha:
 		sh *= 1.15
@@ -1302,9 +1306,9 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 		res *= 0.3
 	else:
 		if c.zona_nele == Contacto.FLANCO:
-			res *= 0.5
+			res *= 0.68
 		elif c.zona_nele == Contacto.RETAGUARDA:
-			res *= 0.36
+			res *= 0.58
 		if e.parede and c.zona_nele == Contacto.FRENTE:
 			res *= 1.3
 		if cerca:
@@ -1351,11 +1355,11 @@ func _corpo_a_corpo(dt: float) -> void:
 			elif c2.zona_em_mim == Contacto.RETAGUARDA:
 				re = true
 		if re:
-			u2.moral -= 5.5 * dt * _resistencia(u2)
+			u2.moral -= 1.9 * dt * _resistencia(u2)
 			u2.t_flanco = tempo
 			u2.zona_golpe = Contacto.RETAGUARDA
 		elif fl:
-			u2.moral -= 4.0 * dt * _resistencia(u2)
+			u2.moral -= 1.7 * dt * _resistencia(u2)
 			u2.t_flanco = tempo
 			u2.zona_golpe = Contacto.FLANCO
 
@@ -1368,13 +1372,15 @@ func _baixas(u: Unidade, quantas: float, zona: int, autor: Unidade, causa: Strin
 	if u.estado == Unidade.OK:
 		var zm := 1.0
 		if causa == "corpo":
+			# apanhados de lado ou por trás sentem mais as baixas; a disciplina segura-os
+			var seg := 1.25 - 0.5 * u.tipo.disciplina
 			if zona == Contacto.FLANCO:
-				zm = 2.6
+				zm = 1.4 * seg
 			elif zona == Contacto.RETAGUARDA:
-				zm = 3.6
+				zm = 1.45 * seg
 			# quem está a ganhar a troca aguenta melhor as suas baixas; quem está a perder, pior
 			var troca := (u.sofrido + 2.0) / (u.dado + 2.0)
-			zm *= clampf(pow(troca, 0.6), 0.55, 1.6)
+			zm *= clampf(pow(troca, 0.6), 0.55, 1.35)
 		elif causa == "flechas":
 			zm = 0.95
 		var em := 1.0

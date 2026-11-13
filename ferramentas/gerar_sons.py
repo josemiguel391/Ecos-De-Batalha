@@ -173,6 +173,43 @@ def vozes(dur, graves=1.0):
 
 # ---------- sons ----------
 
+
+def fazer_ambiente():
+    """Campo ao fim da tarde: vento brando e grave a ir e vir, folhas ao de leve, pássaros ao longe.
+    Sem chiado agudo nem tons puros (o primeiro ambiente cansava o ouvido)."""
+    r = np.random.default_rng(2611)
+    dur = 48.0
+    n = int(SR * dur)
+    x = np.arange(n) / SR
+    # rajadas: uma curva lenta e suave entre 0.25 e 1
+    raj = filtro(r.standard_normal(n), "lowpass", 0.12, 1)
+    raj = (raj - raj.min()) / (raj.max() - raj.min() + 1e-9)
+    raj = 0.25 + 0.75 * raj ** 1.5
+    # vento: ruído castanho, só graves
+    castanho = np.cumsum(r.standard_normal(n))
+    castanho = filtro(castanho, "highpass", 25.0, 1)
+    vento = filtro(castanho, "lowpass", 320.0, 2)
+    vento = vento / (np.max(np.abs(vento)) + 1e-9) * raj
+    # folhas: um sussurro médio que só aparece nas rajadas
+    folhas = filtro(r.standard_normal(n), "bandpass", [500, 1600], 2)
+    folhas = folhas / (np.max(np.abs(folhas)) + 1e-9) * np.clip(raj - 0.45, 0, 1) * 0.35
+    base = vento * 0.8 + folhas
+    # pássaros ao longe: trinados curtos com vibrato, poucos e espaçados
+    quando = 2.0
+    while quando < dur - 3.0:
+        notas = int(r.integers(3, 7))
+        f0 = r.uniform(1900, 2900)
+        for k in range(notas):
+            d = r.uniform(0.06, 0.11)
+            xx = np.arange(int(SR * d)) / SR
+            f = f0 * (1.0 + 0.12 * np.sin(2 * np.pi * r.uniform(25, 40) * xx)) * (1.0 + r.uniform(-0.15, 0.2) * xx / d)
+            fase = 2 * np.pi * np.cumsum(f) / SR
+            pio = (np.sin(fase) + 0.25 * np.sin(2 * fase)) * np.sin(np.pi * xx / d) ** 2
+            pio = filtro(pio, "lowpass", 3800.0, 2)
+            por(base, pio, quando + k * r.uniform(0.11, 0.17), r.uniform(0.025, 0.05))
+        quando += r.uniform(4.0, 9.0)
+    guardar("ambiente", em_ciclo(base, 2.5), 0.45)
+
 def fazer():
     os.makedirs(PASTA, exist_ok=True)
 
@@ -260,29 +297,7 @@ def fazer():
     x = t(dur)
     guardar("brado", pontas(vozes(dur, 1.0) * np.sin(np.pi * np.clip(x / dur, 0, 1)) ** 1.2, 20), 0.6)
 
-    # ambiente: vento nas árvores, grilos e um ou outro pássaro ao fim da tarde, em ciclo
-    dur = 24.0
-    x = t(dur)
-    sopro = filtro(ruido(dur), "lowpass", 5.0 / 10) / 0.05
-    vento = filtro(ruido(dur), "bandpass", [180, 900]) * (0.55 + 0.45 * np.clip(sopro, -1, 1))
-    folhas = filtro(ruido(dur), "bandpass", [2500, 6000]) * 0.12 * (0.5 + 0.5 * np.clip(filtro(ruido(dur), "lowpass", 0.3) / 0.03, -1, 1))
-    base = vento * 0.5 + folhas
-    for grilo in range(3):
-        f = rng.uniform(3900, 4700)
-        ritmo = rng.uniform(13, 17)
-        liga = (np.sin(2 * np.pi * rng.uniform(0.25, 0.5) * x + rng.uniform(0, 6)) > 0.1).astype(float)
-        liga = filtro(liga, "lowpass", 4.0)
-        base += np.sin(2 * np.pi * f * x) * (np.sin(2 * np.pi * ritmo * x) > 0.4) * liga * 0.035
-    for passaro in range(5):
-        quando = rng.uniform(1.0, dur - 2.0)
-        notas = rng.integers(2, 5)
-        for k in range(notas):
-            d = rng.uniform(0.07, 0.14)
-            xx = t(d)
-            f0 = rng.uniform(2200, 3400)
-            pio = np.sin(2 * np.pi * (f0 + rng.uniform(-600, 900) * xx / d) * xx) * np.sin(np.pi * xx / d) ** 2
-            por(base, pio, quando + k * rng.uniform(0.12, 0.2), rng.uniform(0.03, 0.07))
-    guardar("ambiente", em_ciclo(base, 1.5), 0.5)
+    fazer_ambiente()
 
     # fim da batalha
     do, mi, sol3, do2 = 261.63, 329.63, 392.0, 523.25
@@ -314,4 +329,8 @@ def fazer():
 
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "ambiente":
+        fazer_ambiente()
+        raise SystemExit
     fazer()

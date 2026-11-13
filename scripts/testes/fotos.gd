@@ -28,6 +28,14 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _corpo()
 		"acampamento":
 			await _acampamento()
+		"mapa":
+			await _mapa()
+		"opcoes":
+			jogo.voltar_ao_menu()
+			await _espera(1.5)
+			jogo.interface.abrir_opcoes()
+			await _espera(0.5)
+			await _foto("opcoes")
 		_:
 			await _tudo()
 	jogo.get_tree().quit()
@@ -399,6 +407,46 @@ func _corpo() -> void:
 	c._ajustar_ecra()
 	await _espera(0.3)
 	await _foto("corpo_largo")
+
+
+func _mapa() -> void:
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	await _espera(1.5)
+	await _foto("mapa_1_capital")
+	mp.zoom = 1
+	mp._ajustar_ecra()
+	mp.centro = mp._p(2200, 1500)
+	mp._centro_alvo = mp.centro
+	await _espera(0.5)
+	await _foto("mapa_2_tudo")
+	mp.zoom = 2
+	mp._ajustar_ecra()
+	mp.centro = mp._p(2300, 700)
+	mp._centro_alvo = mp.centro
+	await _espera(0.5)
+	await _foto("mapa_3_korvath")
+	mp.centro = mp._p(1180, 1600)
+	mp._centro_alvo = mp.centro
+	await _espera(0.5)
+	await _foto("mapa_4_ponte")
+	# deixa correr até os bandos saquearem e virem ter connosco
+	mp.velocidade = 8.0
+	var eu := jogo.mundo.jogador()
+	var bando: Hoste = jogo.mundo.hostes[2]
+	jogo.mundo.mandar_perseguir(eu, bando)
+	var n := 0
+	while jogo.mundo.encontro.is_empty() and n < 400:
+		await _espera(0.1)
+		mp.centro = mp._p(eu.x, eu.y)
+		mp._centro_alvo = mp.centro
+		n += 1
+	await _espera(0.6)
+	await _foto("mapa_5_encontro")
+	jogo.interface.painel_mapa._enc.visible = false
+	jogo.batalha_do_mapa()
+	await _espera(1.5)
+	await _foto("mapa_6_batalha")
 
 
 func _acampamento() -> void:

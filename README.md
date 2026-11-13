@@ -40,7 +40,11 @@ Não é preciso instalar mais nada: os bonecos, as árvores e o chão são desen
 | F11 · M · F3 | ecrã inteiro · som ligado/desligado · mostrar imagens por segundo |
 | K | ligar/desligar a cor da hoste aos pés de cada soldado |
 
-No menu, ao canto, escolhe-se a língua: português, português antigo (de cronista) ou inglês.
+Nas **Opções** (menu principal ou pausa) escolhe-se a língua (português ou inglês), o volume do som e se o rato nas bordas do ecrã move a câmara; também lá estão os controlos.
+
+## Campanha (mapa do mundo)
+
+No menu, **Nova campanha** abre o mapa das terras de Aldermar e Korvath. Clique direito no chão para marchar, numa hoste inimiga para a atacar, numa povoação tua para descansar e recrutar. Espaço pausa, 1/2/3 mudam a velocidade do tempo, C centra a câmara na tua hoste. Quando duas hostes se encontram escolhes: dar batalha, deixar os capitães decidir ou recuar. As perdas da batalha ficam na hoste.
 
 O essencial: **prende de frente, bate de lado**. Uma unidade apanhada pelo flanco ou pela retaguarda quebra em segundos.
 Lanças paradas travam cavalaria de frente. Quem está no alto bate mais forte (a linha castanha das colinas marca onde o terreno já conta como alto).

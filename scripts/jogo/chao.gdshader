@@ -9,34 +9,37 @@ render_mode unshaded;
 uniform vec2 origem;                       // canto da imagem, em pixels de arte
 uniform vec2 tamanho = vec2(2400.0, 1200.0);
 uniform vec2 campo = vec2(1800.0, 950.0);  // tamanho do campo, em passos
-uniform float ky = 0.56;
+uniform float ky = 0.5;
 uniform float alt_px = 26.0;
 uniform float semente = 0.0;
 
 uniform int n_colinas = 0;
-uniform vec2 colina_pos[6];
-uniform vec2 colina_raio[6];
-uniform vec2 colina_rot[6];                // (cos, sen)
-uniform float colina_h[6];
+uniform vec2 colina_pos[24];
+uniform vec2 colina_raio[24];
+uniform vec2 colina_rot[24];               // (cos, sen)
+uniform float colina_h[24];
 
 uniform int n_florestas = 0;
-uniform vec2 floresta_pos[6];
-uniform vec2 floresta_raio[6];
-uniform vec2 floresta_rot[6];
+uniform vec2 floresta_pos[24];
+uniform vec2 floresta_raio[24];
+uniform vec2 floresta_rot[24];
 
 uniform int n_rio = 0;
 uniform vec2 rio[64];
 uniform float rio_larg = 0.0;
 uniform vec2 rio_lim = vec2(0.0, 0.0);     // y mínimo e máximo do leito
 uniform int n_vaus = 0;
-uniform vec2 vau_pos[4];
-uniform float vau_raio[4];
+uniform vec2 vau_pos[8];
+uniform float vau_raio[8];
 
 uniform int n_clareiras = 0;
 uniform vec4 clareira[2];                  // x, y, largura, altura (no campo): acampamentos, sem mata
 
+uniform int n_lavouras = 0;
+uniform vec4 lavoura[24];                  // x, y, raio x, raio y: campos lavrados à volta das aldeias
+
 uniform int n_estrada = 0;
-uniform vec2 estrada[40];
+uniform vec2 estrada[160];                // várias estradas: um ponto com x < -9000 separa uma da outra
 uniform float estrada_larg = 12.0;
 
 uniform int n_ecos = 0;
@@ -123,6 +126,9 @@ float estrada_em(vec2 w) {
 	float melhor = 1e9;
 	for (int i = 0; i < n_estrada - 1; i++) {
 		vec2 p0 = estrada[i];
+		if (p0.x < -9000.0 || estrada[i + 1].x < -9000.0) {
+			continue;
+		}
 		vec2 ab = estrada[i + 1] - p0;
 		float t = clamp(dot(w - p0, ab) / dot(ab, ab), 0.0, 1.0);
 		vec2 q = w - (p0 + ab * t);
@@ -217,6 +223,30 @@ void fragment() {
 	}
 	vec3 cor = mata ? tom_mata(nivel) : (palha ? tom_palha(nivel) : tom_erva(nivel));
 
+	// campos lavrados: leiras em riscas, umas de trigo maduro, outras de terra ou de erva tenra
+	bool lavrado = false;
+	if (!mata) {
+		for (int i = 0; i < n_lavouras; i++) {
+			vec2 q = (w - lavoura[i].xy) / lavoura[i].zw;
+			float bordo = dot(q, q) + (n2 - 0.5) * 0.25;
+			if (bordo < 1.0 && aqui == 0.0) {
+				vec2 parcela = floor((w - lavoura[i].xy) / vec2(46.0, 30.0));
+				float qual = h21(parcela + vec2(float(i) * 7.0, 3.0));
+				float ang = qual > 0.5 ? w.x * 0.9 + w.y * 0.25 : w.y * 1.6 - w.x * 0.2;
+				bool risca = fract(ang / 5.0) < 0.5;
+				vec3 c1 = qual < 0.33 ? vec3(0.780, 0.651, 0.333) : (qual < 0.66 ? vec3(0.494, 0.380, 0.243) : vec3(0.420, 0.580, 0.271));
+				vec3 c2 = qual < 0.33 ? vec3(0.682, 0.553, 0.271) : (qual < 0.66 ? vec3(0.420, 0.318, 0.204) : vec3(0.349, 0.502, 0.247));
+				cor = risca ? c1 : c2;
+				// sebes entre parcelas
+				vec2 dentro = fract((w - lavoura[i].xy) / vec2(46.0, 30.0));
+				if (dentro.x < 0.035 || dentro.y < 0.05) {
+					cor = tom_erva(1);
+				}
+				lavrado = true;
+			}
+		}
+	}
+
 	if (aqui > sul) {
 		// barranco: terra e pedra à vista
 		cor = (n3 + (d - 0.5) * 0.5 > 0.5) ? vec3(0.333, 0.286, 0.224) : vec3(0.247, 0.224, 0.204);
@@ -227,7 +257,7 @@ void fragment() {
 		cor = mata ? tom_mata(max(nivel - 2, 0)) : tom_erva(max(nivel - 2, 0));
 	} else
 	// tufos de erva, pedrinhas e flores
-	if (!mata) {
+	if (!mata && !lavrado) {
 		// tufos de erva: em cada quadradinho de 7 pixels pode nascer um, com três folhas
 		vec2 cel = floor(pa / 7.0);
 		float sorte = h21(cel + vec2(7.0, 113.0) + semente);

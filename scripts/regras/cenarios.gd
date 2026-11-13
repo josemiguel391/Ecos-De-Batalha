@@ -178,3 +178,136 @@ static func homens_de(cen: Dictionary, lado: int) -> int:
 	for u: Dictionary in cen["exercitos"][lado]:
 		n += Tipos.de(u["tipo"]).homens
 	return n
+
+
+# ---------- batalhas que nascem no mapa ----------
+
+## Monta um campo de batalha para o encontro de duas hostes no mapa.
+## O chão vem do sítio do mapa onde se encontraram (rio, colinas, matas, estrada perto);
+## as tropas vêm das hostes, com os homens que lhes restam. "atacante": 0 se foste tu a atacar.
+static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente: int) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = semente
+	var cx := (eu.x + eles.x) / 2.0
+	var cy := (eu.y + eles.y) / 2.0
+	var t := m.terreno
+	var terreno := {"colinas": [], "florestas": [], "ecos": []}
+	var tipo := "Batalha campal"
+	# rio: se se encontraram junto ao rio, o rio atravessa o campo, com dois vaus
+	var junto_rio := t.tem_rio and t._dist_ao_rio(cx, cy) < 230.0
+	if junto_rio:
+		tipo = "Travessia"
+		var y0 := 475.0 + r.randf_range(-30, 30)
+		var pts: Array = []
+		var x := -80.0
+		while x <= 1880.0:
+			pts.append(Vector2(x, y0 + sin(x / 300.0 + r.randf() * 0.4) * 28.0))
+			x += 280.0
+		var v1 := r.randf_range(380.0, 700.0)
+		var v2 := r.randf_range(1100.0, 1420.0)
+		terreno["rio"] = {"largura": 100.0, "nome": "Rio Corvo", "pontos": pts,
+			"vaus": [{"x": v1, "y": y0, "r": 105.0}, {"x": v2, "y": y0, "r": 105.0}]}
+	# colinas e matas: tantas quantas houver à volta no mapa (pelo menos uma de cada, para o campo não ser liso)
+	var n_col := 0
+	for k in t.colinas:
+		if Vector2(cx, cy).distance_to(Vector2(float(k["x"]), float(k["y"]))) < float(k["rx"]) + 450.0:
+			n_col += 1
+	var n_mat := 0
+	for f in t.florestas:
+		if Vector2(cx, cy).distance_to(Vector2(float(f["x"]), float(f["y"]))) < float(f["rx"]) + 450.0:
+			n_mat += 1
+	n_col = clampi(n_col + (1 if r.randf() < 0.6 else 0), 1, 3)
+	n_mat = clampi(n_mat + (1 if r.randf() < 0.5 else 0), 1, 3)
+	var no_alto := t.altura(cx, cy) > 0.3
+	if no_alto and not junto_rio:
+		tipo = "Defesa" if atacante == 1 else "Assalto"
+		# encontraram-se numa colina: quem defende fica no alto
+		var y_alto := 690.0 if atacante == 1 else 260.0
+		terreno["colinas"].append({"x": 900.0 + r.randf_range(-120, 120), "y": y_alto, "rx": r.randf_range(480, 600), "ry": 190.0, "rot": r.randf_range(-0.08, 0.08), "h": 1.0})
+		n_col -= 1
+	for _i in n_col:
+		var lx := r.randf_range(250.0, 1550.0)
+		var ly := r.randf_range(150.0, 800.0)
+		if junto_rio:
+			ly = r.randf_range(130.0, 290.0) if r.randf() < 0.5 else r.randf_range(660.0, 820.0)
+		terreno["colinas"].append({"x": lx, "y": ly, "rx": r.randf_range(180, 300), "ry": r.randf_range(100, 160), "rot": r.randf_range(-0.3, 0.3), "h": r.randf_range(0.55, 1.0)})
+	for _j in n_mat:
+		# as matas ficam para os lados, para não taparem o meio do campo
+		var esq := r.randf() < 0.5
+		var mx := r.randf_range(120.0, 470.0) if esq else r.randf_range(1330.0, 1680.0)
+		var my := r.randf_range(160.0, 800.0)
+		if junto_rio and absf(my - 475.0) < 140.0:
+			my += 220.0 if my > 475.0 else -220.0
+		terreno["florestas"].append({"x": mx, "y": my, "rx": r.randf_range(130, 210), "ry": r.randf_range(95, 145), "rot": r.randf_range(-0.3, 0.3)})
+	if m.na_estrada(cx, cy, 300.0):
+		var ex := r.randf_range(600.0, 1200.0)
+		terreno["estrada"] = {"largura": 12.0, "pontos": [Vector2(ex - 80, -420), Vector2(ex, 160), Vector2(ex + 60, 480), Vector2(ex - 30, 780), Vector2(ex + 40, 1420)]}
+	var perto := m.povoacao_mais_perto(cx, cy)
+	var nome := Lingua.t("Batalha junto a %s") % Lingua.t(String(m.pov[perto]["nome"])) if perto >= 0 else Lingua.t("Batalha no campo")
+	var cen := {
+		"id": "mapa_%d" % semente, "nome": nome, "lugar": String(m.pov[perto]["nome"]) if perto >= 0 else "",
+		"tipo": tipo, "resumo": "", "intro": "", "dica": "",
+		"tamanho": Vector2(1800, 950), "lados": LADOS,
+		"ia": {"postura": "atacar" if atacante == 1 or eles.forca() > eu.forca() * 1.1 else "defender"}, "ia_montra": "atacar",
+		"terreno": terreno,
+		"exercitos": [_dispor(eu, 0, r), _dispor(eles, 1, r)],
+	}
+	return cen
+
+
+## Põe as tropas de uma hoste em ordem de batalha: infantaria à frente, arqueiros atrás,
+## cavalaria nas alas e o general no fim. O lado 0 fica em baixo (sul), o lado 1 em cima.
+static func _dispor(h: Hoste, lado: int, r: RandomNumberGenerator) -> Array:
+	var linha: Array[int] = []
+	var tiro: Array[int] = []
+	var cav: Array[int] = []
+	var gen: Array[int] = []
+	for i in h.unidades.size():
+		var u: Dictionary = h.unidades[i]
+		if int(u["homens"]) <= 0:
+			continue
+		match String(u["tipo"]):
+			"arqueiros":
+				tiro.append(i)
+			"cavalaria":
+				cav.append(i)
+			"general":
+				gen.append(i)
+			_:
+				linha.append(i)
+	# a infantaria mais pesada ao meio, as levas nas pontas
+	var peso := {"pesada": 0, "lanceiros": 1, "levas": 2}
+	linha.sort_custom(func(a: int, b: int) -> bool: return int(peso.get(h.unidades[a]["tipo"], 1)) < int(peso.get(h.unidades[b]["tipo"], 1)))
+	var ordem_meio: Array[int] = []
+	for k in linha.size():
+		if k % 2 == 0:
+			ordem_meio.append(linha[k])
+		else:
+			ordem_meio.push_front(linha[k])
+	var out := []
+	var y_linha := 770.0
+	var y_tiro := 830.0
+	var y_gen := 890.0
+	var passo := 156.0
+	var largura := maxf(0.0, (ordem_meio.size() - 1) * passo)
+	var x0 := 900.0 - largura / 2.0
+	for k in ordem_meio.size():
+		out.append(_spec(h, ordem_meio[k], x0 + k * passo, y_linha, lado))
+	var lt := maxf(0.0, (tiro.size() - 1) * 300.0)
+	for k in tiro.size():
+		out.append(_spec(h, tiro[k], 900.0 - lt / 2.0 + k * 300.0, y_tiro, lado))
+	for k in cav.size():
+		var ala := -1.0 if k % 2 == 0 else 1.0
+		@warning_ignore("integer_division")
+		var fila := k / 2
+		var xc := 900.0 + ala * (largura / 2.0 + 260.0 + fila * 30.0)
+		out.append(_spec(h, cav[k], clampf(xc, 140.0, 1660.0), y_linha + 30.0 + fila * 60.0, lado))
+	for k in gen.size():
+		out.append(_spec(h, gen[k], 900.0 + k * 120.0 + r.randf_range(-20, 20), y_gen, lado))
+	return out
+
+
+static func _spec(h: Hoste, i: int, x: float, y: float, lado: int) -> Dictionary:
+	var u: Dictionary = h.unidades[i]
+	var yy := y if lado == 0 else 950.0 - y
+	return {"tipo": u["tipo"], "x": roundf(x), "y": roundf(yy), "nome": u["nome"], "homens": int(u["homens"]), "max": int(u["max"]), "ref": i}

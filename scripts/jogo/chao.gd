@@ -6,8 +6,8 @@ extends RefCounted
 const PINTOR := preload("res://scripts/jogo/chao.gdshader")
 
 ## Como o campo é visto: de cima e inclinado. KY achata a profundidade, ALT_PX é quanto sobe uma colina.
-const KY := 0.56
-const ALT_PX := 30.0
+const KY := 0.5
+const ALT_PX := 32.0
 
 
 ## Onde cai no ecrã (em pixels de arte) um ponto do campo à altura h.
@@ -33,7 +33,7 @@ static func estrada_de(cen: Dictionary) -> PackedVector2Array:
 	return pts
 
 
-static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0, clareiras: Array[Rect2] = []) -> ShaderMaterial:
+static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0, clareiras: Array[Rect2] = [], lavouras: Array[Vector4] = []) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	var cl := [Vector4.ZERO, Vector4.ZERO]
 	for i in mini(2, clareiras.size()):
@@ -47,8 +47,13 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 	m.set_shader_parameter("ky", KY)
 	m.set_shader_parameter("alt_px", ALT_PX)
 	m.set_shader_parameter("semente", semente)
-	m.set_shader_parameter("n_estrada", mini(40, estrada.size()))
-	m.set_shader_parameter("estrada", _encher2(estrada, 40))
+	m.set_shader_parameter("n_estrada", mini(160, estrada.size()))
+	m.set_shader_parameter("estrada", _encher2(estrada, 160))
+	var lv: Array[Vector4] = []
+	for i in 24:
+		lv.append(lavouras[i] if i < lavouras.size() else Vector4(0, 0, 1, 1))
+	m.set_shader_parameter("n_lavouras", mini(24, lavouras.size()))
+	m.set_shader_parameter("lavoura", lv)
 	m.set_shader_parameter("estrada_larg", estrada_larg)
 
 	var pos := PackedVector2Array()
@@ -60,11 +65,11 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 		raio.append(Vector2(k["rx"], k["ry"]))
 		rot.append(Vector2(k["c"], k["s"]))
 		alt.append(float(k["h"]))
-	m.set_shader_parameter("n_colinas", mini(6, pos.size()))
-	m.set_shader_parameter("colina_pos", _encher2(pos, 6))
-	m.set_shader_parameter("colina_raio", _encher2(raio, 6, Vector2.ONE))
-	m.set_shader_parameter("colina_rot", _encher2(rot, 6, Vector2(1, 0)))
-	m.set_shader_parameter("colina_h", _encher1(alt, 6))
+	m.set_shader_parameter("n_colinas", mini(24, pos.size()))
+	m.set_shader_parameter("colina_pos", _encher2(pos, 24))
+	m.set_shader_parameter("colina_raio", _encher2(raio, 24, Vector2.ONE))
+	m.set_shader_parameter("colina_rot", _encher2(rot, 24, Vector2(1, 0)))
+	m.set_shader_parameter("colina_h", _encher1(alt, 24))
 
 	pos = PackedVector2Array()
 	raio = PackedVector2Array()
@@ -73,10 +78,10 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 		pos.append(Vector2(f["x"], f["y"]))
 		raio.append(Vector2(f["rx"], f["ry"]))
 		rot.append(Vector2(f["c"], f["s"]))
-	m.set_shader_parameter("n_florestas", mini(6, pos.size()))
-	m.set_shader_parameter("floresta_pos", _encher2(pos, 6))
-	m.set_shader_parameter("floresta_raio", _encher2(raio, 6, Vector2.ONE))
-	m.set_shader_parameter("floresta_rot", _encher2(rot, 6, Vector2(1, 0)))
+	m.set_shader_parameter("n_florestas", mini(24, pos.size()))
+	m.set_shader_parameter("floresta_pos", _encher2(pos, 24))
+	m.set_shader_parameter("floresta_raio", _encher2(raio, 24, Vector2.ONE))
+	m.set_shader_parameter("floresta_rot", _encher2(rot, 24, Vector2(1, 0)))
 
 	if t.tem_rio:
 		var leito := leito_longo(t)
@@ -89,9 +94,9 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 		for v in t.vaus:
 			pos.append(Vector2(v["x"], v["y"]))
 			alt.append(float(v["r"]))
-		m.set_shader_parameter("n_vaus", mini(4, pos.size()))
-		m.set_shader_parameter("vau_pos", _encher2(pos, 4))
-		m.set_shader_parameter("vau_raio", _encher1(alt, 4, 1.0))
+		m.set_shader_parameter("n_vaus", mini(8, pos.size()))
+		m.set_shader_parameter("vau_pos", _encher2(pos, 8))
+		m.set_shader_parameter("vau_raio", _encher1(alt, 8, 1.0))
 	else:
 		m.set_shader_parameter("n_rio", 0)
 		m.set_shader_parameter("n_vaus", 0)
