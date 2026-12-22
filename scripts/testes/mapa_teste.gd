@@ -16,11 +16,35 @@ func _init() -> void:
 			cruza = true
 	print("  passa por um vau: %s" % cruza)
 	assert(not c.is_empty())
+	# todas as povoações se alcançam a partir da capital
+	for p2 in m.pov:
+		if m.caminho(Vector2(eu.x, eu.y), Vector2(float(p2["x"]), float(p2["y"]) + 30.0)).is_empty():
+			push_error("SCRIPT ERROR: sem caminho para %s" % p2["nome"])
+	assert(m.mandar_batedor(Vector2(2300, 900)))
 	# deixa correr três dias sem fazer nada: os bandos devem saquear alguma coisa
 	var t0 := Time.get_ticks_msec()
 	var saques := 0
 	var encontros := 0
-	while m.hora < 24.0 * 4.0:
+	var guardou := false
+	while m.hora < 24.0 * 5.0:
+		if not guardou and m.hora > 20.0:
+			# guardar e carregar a meio: o mundo continua igual
+			guardou = true
+			var d := m.para_dic()
+			var f := FileAccess.open("user://teste.save", FileAccess.WRITE)
+			f.store_var(d)
+			f.close()
+			f = FileAccess.open("user://teste.save", FileAccess.READ)
+			var m2 := Mundo.de_dic(f.get_var())
+			var igual := m2 != null
+			for _k in 200:
+				if igual and m.encontro.is_empty():
+					m.passo(0.05)
+					m2.passo(0.05)
+			if not igual or var_to_str(m.para_dic()) != var_to_str(m2.para_dic()):
+				push_error("SCRIPT ERROR: a campanha carregada não ficou igual")
+			else:
+				print("  guardar e carregar: igual depois de 10 horas")
 		m.passo(0.1)
 		for e in m.eventos:
 			if e["tipo"] == "saque":
@@ -46,6 +70,10 @@ func _init() -> void:
 			else:
 				print("  os capitães decidem: %s" % ("vitória" if m.resolver_sem_batalha() else "derrota"))
 	print("saques: %d · encontros: %d · tempo: %d ms" % [saques, encontros, Time.get_ticks_msec() - t0])
+	var vis := 0
+	for v in m.explorado:
+		vis += v
+	print("explorado: %d%% · batedores livres %d" % [roundi(100.0 * vis / m.explorado.size()), m.batedores_livres()])
 	for h in m.hostes:
 		print("  %s · lado %d · %d/%d homens · (%.0f, %.0f) · %s" % [h.nome, h.lado, h.homens(), h.homens_max(), h.x, h.y, h.ia_estado])
 	quit()

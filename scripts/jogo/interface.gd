@@ -328,7 +328,7 @@ func _fazer_menu() -> void:
 	var titulo := _rotulo("Ecos de Batalha", 61, Tema.CARMIM_TINTA, Tema.pixel)
 	col.add_child(titulo)
 	col.add_child(_ornamento())
-	col.add_child(_rotulo(Lingua.t("Protótipo · só a batalha, para ver se dá gosto comandar"), 16, Tema.OURO_TINTA, Tema.texto_medio))
+	col.add_child(_rotulo(Lingua.t("Batalhas soltas, para treinar"), 16, Tema.OURO_TINTA, Tema.texto_medio))
 	col.add_child(_espaco(false, 6))
 
 	col.add_child(_cabecalho(Lingua.t("Campo")))
@@ -435,7 +435,16 @@ func _fazer_menu() -> void:
 	cc.add_child(lc)
 	var nova := _botao_ouro(Lingua.t("Nova campanha"))
 	nova.custom_minimum_size = Vector2(0, 46)
-	nova.pressed.connect(func() -> void: jogo.comecar_campanha())
+	nova.pressed.connect(func() -> void:
+		# havendo uma campanha guardada, pede-se um segundo clique
+		if jogo.mundo != null and not nova.has_meta("certeza"):
+			nova.set_meta("certeza", true)
+			nova.text = Lingua.t("Apagar a guardada?")
+			return
+		jogo.comecar_campanha())
+	_menu.visibility_changed.connect(func() -> void:
+		nova.remove_meta("certeza")
+		nova.text = Lingua.t("Nova campanha"))
 	lc.add_child(nova)
 	_bt_continuar = _botao(Lingua.t("Continuar"))
 	_bt_continuar.custom_minimum_size = Vector2(0, 46)
@@ -447,6 +456,8 @@ func mostrar_menu() -> void:
 	_esconder_tudo()
 	_menu.visible = true
 	_bt_continuar.visible = jogo.mundo != null
+	if jogo.mundo != null:
+		_bt_continuar.text = Lingua.t("Continuar · dia %d") % jogo.mundo.dia()
 	for i in _cartoes_campo.size():
 		_cartoes_campo[i].set_pressed_no_signal(i == jogo.cen_i)
 	for i in _botoes_dif.size():

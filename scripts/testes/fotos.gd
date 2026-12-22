@@ -28,6 +28,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _corpo()
 		"acampamento":
 			await _acampamento()
+		"capital":
+			await _capital()
 		"mapa":
 			await _mapa()
 		"opcoes":
@@ -407,6 +409,39 @@ func _corpo() -> void:
 	c._ajustar_ecra()
 	await _espera(0.3)
 	await _foto("corpo_largo")
+
+
+func _capital() -> void:
+	Input.warp_mouse(Vector2(1390, 300))
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	var ui := jogo.interface.painel_mapa
+	mp.pausa = true
+	await _espera(1.5)
+	for c: Array in [["capital_dia", 14.0, 2, -212.0], ["capital_tarde", 18.9, 2, -212.0], ["capital_noite", 22.5, 2, -212.0], ["capital_perto", 10.0, 3, -90.0], ["mapa_todo", 11.0, 1, -260.0]]:
+		mp.m.hora = c[1]
+		mp.zoom = c[2]
+		mp._ajustar_ecra()
+		mp.centro = mp._p(2150, 2560) + Vector2(0, c[3])
+		mp._centro_alvo = mp.centro
+		ui.tudo.visible = c[2] == 1
+		await _espera(0.5)
+		await _foto(c[0])
+	ui.tudo.visible = true
+	mp.zoom = 2
+	mp._ajustar_ecra()
+	mp.centro = mp._p(2600, 1500)
+	mp._centro_alvo = mp.centro
+	mp.pausa = false
+	mp.velocidade = 3.0
+	jogo.mundo.mandar_batedor(Vector2(2750, 1050))
+	jogo.mundo.mandar_batedor(Vector2(1500, 1250))
+	await _espera(3.2)
+	await _foto("batedores")
+	mp.centro = mp._p(1500, 1150)
+	mp._centro_alvo = mp.centro
+	await _espera(0.5)
+	await _foto("serras")
 
 
 func _mapa() -> void:

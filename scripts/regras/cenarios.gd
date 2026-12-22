@@ -15,7 +15,7 @@ const DIFICULDADES := [
 		"descricao": "Para aprender: inimigo com menos homens e cavalaria pouco esperta, e a tua gente aguenta mais. Podes pausar e dar ordens."},
 	{"id": 1, "nome": "Capitão", "homens": 0.94, "moral": -2.0, "moral_tua": 3.0, "ordens_em_pausa": true,
 		"descricao": "Um inimigo a sério, que flanqueia e protege os arqueiros. Podes pausar e dar ordens."},
-	{"id": 2, "nome": "Marechal", "homens": 1.08, "moral": 5.0, "ordens_em_pausa": false,
+	{"id": 2, "nome": "Marechal", "homens": 1.14, "moral": 7.0, "ordens_em_pausa": false,
 		"descricao": "Inimigo reforçado e mais firme. Em pausa não podes dar ordens."},
 ]
 
@@ -216,6 +216,8 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 	for f in t.florestas:
 		if Vector2(cx, cy).distance_to(Vector2(float(f["x"]), float(f["y"]))) < float(f["rx"]) + 450.0:
 			n_mat += 1
+	if Mundo.na_serra(cx, cy, 350.0):
+		n_col += 1
 	n_col = clampi(n_col + (1 if r.randf() < 0.6 else 0), 1, 3)
 	n_mat = clampi(n_mat + (1 if r.randf() < 0.5 else 0), 1, 3)
 	var no_alto := t.altura(cx, cy) > 0.3

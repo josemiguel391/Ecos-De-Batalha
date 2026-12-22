@@ -6,6 +6,7 @@ extends Node
 ## Aqui só se decide em que ecrã estamos e guarda-se a crónica no disco.
 
 const FICHEIRO := "user://cronica.json"
+const CAMPANHA := "user://campanha.save"
 
 @onready var campo: Campo = $Campo
 @onready var interface: Interface = $Interface
@@ -32,6 +33,8 @@ func _ready() -> void:
 	Tema.preparar()
 	Figuras.preparar()
 	_ler_cronica()
+	if not OS.get_cmdline_user_args().has("--fotos"):
+		mundo = _ler_campanha()
 	if cronica.is_empty():
 		dif_i = 0                 # primeira vez: começa-se pela dificuldade de aprender
 	else:
@@ -82,6 +85,9 @@ func cenario() -> Dictionary:
 # ---------- ecrãs ----------
 
 func voltar_ao_menu() -> void:
+	if mundo != null:
+		_castigo_de_sair()
+		guardar_campanha()
 	estado = "menu"
 	em_campanha = false
 	_mostrar_mapa(false)
@@ -164,8 +170,58 @@ func _ao_acabar(vencedor: int) -> void:
 # ---------- campanha: o mapa do mundo ----------
 
 func comecar_campanha() -> void:
-	mundo = Mundo.criar(_rng.randi() % 1000000)
+	mundo = Mundo.criar(_rng.randi() % 1000000, dif_i)
 	ir_para_mapa()
+
+
+## Escreve a campanha no disco. É chamado sozinho: de vez em quando, antes e depois das batalhas e ao sair.
+func guardar_campanha() -> bool:
+	if mundo == null or _fotos != null:
+		return false
+	# primeiro para um ficheiro ao lado: se a luz for abaixo a meio, a campanha antiga continua inteira
+	var f := FileAccess.open(CAMPANHA + ".novo", FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_var(mundo.para_dic())
+	var bem := f.get_error() == OK
+	f.close()
+	if bem:
+		bem = DirAccess.rename_absolute(CAMPANHA + ".novo", CAMPANHA) == OK
+	_desde_guardar = 0.0
+	return bem
+
+
+func _ler_campanha() -> Mundo:
+	if not FileAccess.file_exists(CAMPANHA):
+		return null
+	var f := FileAccess.open(CAMPANHA, FileAccess.READ)
+	if f == null:
+		return null
+	var d: Variant = f.get_var()
+	return Mundo.de_dic(d) if d is Dictionary else null
+
+
+## Em Marechal não vale sair a meio de uma batalha para a repetir: conta como uma retirada à pressa.
+func _castigo_de_sair() -> void:
+	if mundo.em_batalha:
+		mundo.em_batalha = false
+		if not mundo.encontro.is_empty():
+			mundo.recuar(true)
+
+
+var _desde_guardar := 0.0
+
+
+func _process(delta: float) -> void:
+	if estado == "mapa":
+		_desde_guardar += delta
+		if _desde_guardar > 25.0:
+			guardar_campanha()
+
+
+func _notification(o_que: int) -> void:
+	if o_que == NOTIFICATION_WM_CLOSE_REQUEST and estado == "mapa":
+		guardar_campanha()
 
 
 func continuar_campanha() -> void:
@@ -178,6 +234,8 @@ func continuar_campanha() -> void:
 func ir_para_mapa() -> void:
 	estado = "mapa"
 	em_campanha = false
+	_castigo_de_sair()
+	guardar_campanha()
 	_mostrar_mapa(true)
 	mapa.preparar(mundo)
 	interface.mostrar_mapa()
@@ -200,8 +258,10 @@ func batalha_do_mapa() -> void:
 	var c := Cenarios.de_encontro(mundo, eu, eles, int(mundo.encontro["quem"]), semente)
 	_mostrar_mapa(false)
 	em_campanha = true
+	mundo.em_batalha = mundo.dif == 2
+	guardar_campanha()
 	estado = "batalha"
-	campo.preparar(c, {"dificuldade": dif_i, "semente": semente}, false)
+	campo.preparar(c, {"dificuldade": mundo.dif, "semente": semente}, false)
 	interface.mostrar_batalha(true)
 	if not bool(campo.b.dif["ordens_em_pausa"]):
 		campo.comecar()
@@ -226,7 +286,9 @@ func _resultado_no_mundo(vencedor: int) -> void:
 			elif u.estado == Unidade.FORA:
 				resta = 0 if u.destruida else roundi(u.homens * 0.6)
 			h.unidades[int(spec["ref"])]["homens"] = maxi(0, resta)
+	mundo.em_batalha = false
 	mundo.depois_da_batalha(vencedor)
+	guardar_campanha()
 
 
 func voltar_ao_mapa() -> void:

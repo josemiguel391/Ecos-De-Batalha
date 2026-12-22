@@ -1,3 +1,4 @@
 # Pasta que o Godot cria para si próprio (importações e cache). Não vai para o repo.
 .godot/
 *.translation
+__pycache__/

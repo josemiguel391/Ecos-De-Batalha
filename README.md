@@ -46,6 +46,10 @@ Nas **Opções** (menu principal ou pausa) escolhe-se a língua (português ou i
 
 No menu, **Nova campanha** abre o mapa das terras de Aldermar e Korvath. Clique direito no chão para marchar, numa hoste inimiga para a atacar, numa povoação tua para descansar e recrutar. Espaço pausa, 1/2/3 mudam a velocidade do tempo, C centra a câmara na tua hoste. Quando duas hostes se encontram escolhes: dar batalha, deixar os capitães decidir ou recuar. As perdas da batalha ficam na hoste.
 
+Só se vê o que está perto da tua hoste, das tuas povoações e dos batedores (B e depois clique no mapa, ou o botão em baixo à direita). O mapa pequeno mostra tudo e leva-te lá com um clique. A campanha guarda-se sozinha; no menu, **Continuar** retoma-a. Em Marechal, sair a meio de uma batalha conta como retirada.
+
+A capital e as serras são construídas em cubinhos por programas em C (`ferramentas/capital.c`, `serras.c`) e fotografadas em pixel art com `python3 ferramentas/gerar_imagens.py`.
+
 O essencial: **prende de frente, bate de lado**. Uma unidade apanhada pelo flanco ou pela retaguarda quebra em segundos.
 Lanças paradas travam cavalaria de frente. Quem está no alto bate mais forte (a linha castanha das colinas marca onde o terreno já conta como alto).
 

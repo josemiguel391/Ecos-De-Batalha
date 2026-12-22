@@ -14,7 +14,7 @@ const VISTA_IA := 520.0                  ## até onde uma hoste do computador re
 const NOMES_LADO := ["Aldermar", "Korvath"]
 
 const POVOACOES := [
-	{"nome": "Torre de Aldermar", "tipo": "cidade", "lado": 0, "x": 2150.0, "y": 2560.0},
+	{"nome": "Torre de Aldermar", "tipo": "cidade", "lado": 0, "x": 2150.0, "y": 2560.0, "capital": true},
 	{"nome": "Guarda do Vale", "tipo": "castelo", "lado": 0, "x": 850.0, "y": 2060.0},
 	{"nome": "Atalaia de Ribamar", "tipo": "castelo", "lado": 0, "x": 3420.0, "y": 1930.0},
 	{"nome": "Vale Fundo", "tipo": "aldeia", "lado": 0, "x": 1500.0, "y": 2360.0},
@@ -32,14 +32,10 @@ const POVOACOES := [
 ## O terreno do mapa, no mesmo formato dos campos de batalha (ver cenarios.gd).
 const TERRENO := {
 	"colinas": [
-		{"x": 620.0, "y": 600.0, "rx": 260.0, "ry": 160.0, "rot": 0.2, "h": 0.9},
-		{"x": 1700.0, "y": 950.0, "rx": 300.0, "ry": 170.0, "rot": -0.1, "h": 1.0, "nome": "Montes de Cinza"},
-		{"x": 3100.0, "y": 470.0, "rx": 280.0, "ry": 150.0, "rot": 0.15, "h": 0.8},
 		{"x": 3900.0, "y": 1050.0, "rx": 240.0, "ry": 150.0, "rot": 0.0, "h": 0.9},
 		{"x": 2300.0, "y": 500.0, "rx": 250.0, "ry": 140.0, "rot": 0.0, "h": 0.7},
 		{"x": 500.0, "y": 2420.0, "rx": 220.0, "ry": 140.0, "rot": 0.1, "h": 0.7},
-		{"x": 1880.0, "y": 2050.0, "rx": 260.0, "ry": 150.0, "rot": -0.2, "h": 0.8, "nome": "Outeiro da Gralha"},
-		{"x": 2950.0, "y": 2520.0, "rx": 300.0, "ry": 170.0, "rot": 0.1, "h": 0.9},
+		{"x": 1710.0, "y": 2040.0, "rx": 230.0, "ry": 140.0, "rot": -0.2, "h": 0.8, "nome": "Outeiro da Gralha"},
 		{"x": 3820.0, "y": 2120.0, "rx": 220.0, "ry": 130.0, "rot": 0.0, "h": 0.7},
 		{"x": 1250.0, "y": 1950.0, "rx": 200.0, "ry": 110.0, "rot": 0.3, "h": 0.6},
 		{"x": 4150.0, "y": 2750.0, "rx": 200.0, "ry": 120.0, "rot": 0.0, "h": 0.6},
@@ -79,14 +75,45 @@ const TERRENO := {
 
 ## Estradas: cada uma é uma linha de pontos. Só servem para andar mais depressa (e para a vista).
 const ESTRADAS := [
-	[Vector2(2150, 2560), Vector2(1820, 2460), Vector2(1500, 2360), Vector2(1200, 2210), Vector2(850, 2060)],
+	[Vector2(2150, 2575), Vector2(2070, 2640), Vector2(1840, 2560), Vector2(1500, 2360), Vector2(1200, 2210), Vector2(850, 2060)],
 	[Vector2(1500, 2360), Vector2(1330, 2030), Vector2(1180, 1720), Vector2(1180, 1525), Vector2(1170, 1200), Vector2(1150, 760), Vector2(1700, 560), Vector2(2300, 430)],
-	[Vector2(2150, 2560), Vector2(2300, 2200), Vector2(2430, 1840), Vector2(2650, 1545), Vector2(2800, 1300), Vector2(2900, 1160), Vector2(2620, 800), Vector2(2300, 430)],
+	[Vector2(2150, 2575), Vector2(2250, 2645), Vector2(2425, 2540), Vector2(2450, 2200), Vector2(2430, 1840), Vector2(2650, 1545), Vector2(2800, 1300), Vector2(2900, 1160), Vector2(2620, 800), Vector2(2300, 430)],
 	[Vector2(2430, 1840), Vector2(2980, 1960), Vector2(3420, 1930), Vector2(3700, 2220), Vector2(3950, 2460)],
 	[Vector2(2900, 1160), Vector2(3250, 920), Vector2(3560, 760), Vector2(3800, 1000), Vector2(4020, 1260)],
 	[Vector2(4020, 1260), Vector2(3820, 1400), Vector2(3760, 1565), Vector2(3600, 1760), Vector2(3420, 1930)],
 	[Vector2(1150, 760), Vector2(850, 1000), Vector2(640, 1230)],
 ]
+
+## As serras não se atravessam. "n" diz qual das imagens (imagens/serra_n.png); rx, ry são meia largura e meio fundo.
+const SERRAS := [
+	{"n": 2, "x": 1690.0, "y": 960.0, "nome": "Montes de Cinza"},
+	{"n": 0, "x": 1930.0, "y": 850.0},
+	{"n": 3, "x": 1490.0, "y": 1080.0},
+	{"n": 2, "x": 520.0, "y": 560.0, "nome": "Dentes do Norte"},
+	{"n": 1, "x": 760.0, "y": 430.0},
+	{"n": 0, "x": 270.0, "y": 690.0},
+	{"n": 0, "x": 3130.0, "y": 480.0, "nome": "Serra do Corvo"},
+	{"n": 1, "x": 2960.0, "y": 620.0},
+	{"n": 3, "x": 3330.0, "y": 580.0},
+	{"n": 1, "x": 4230.0, "y": 1010.0},
+	{"n": 1, "x": 2930.0, "y": 2560.0, "nome": "Serra da Atalaia"},
+	{"n": 3, "x": 3080.0, "y": 2650.0},
+	{"n": 3, "x": 470.0, "y": 2420.0},
+]
+const SERRA_RAIO := [Vector2(125, 85), Vector2(95, 65), Vector2(150, 95), Vector2(65, 50)]
+## A capital é tão grande que se anda à volta dela: meio e raios da elipse que ocupa, contados a partir da porta.
+const CAPITAL_MEIO := Vector2(0, -222)
+const CAPITAL_RAIO := Vector2(228, 200)
+
+## O que se vê: até onde cada coisa tua enxerga, em passos.
+const VISAO := {"hoste": 430.0, "batedor": 560.0, "cidade": 620.0, "castelo": 500.0, "aldeia": 330.0}
+const BATEDORES := 2                     ## quantos grupos de batedores tens
+const BAT_VEL := 170.0                   ## passos por hora
+const NX := 110                          ## o mapa do que já se viu: um quadradinho por cada CEL
+const NY := 75
+
+## O que muda com a dificuldade: tamanho das hostes de Korvath, quando sai a grande, de quanto em quanto há reforços.
+const DIF_MAPA := [{"homens": 0.78, "grande": 76.0, "reforco": 96.0}, {"homens": 1.0, "grande": 52.0, "reforco": 72.0}, {"homens": 1.14, "grande": 44.0, "reforco": 56.0}]
 
 ## Nomes para as tropas novas que o mundo vai criando.
 const NOMES_TROPAS := {
@@ -109,14 +136,23 @@ var encontro := {}                       ## {"a": id da tua hoste, "b": id da in
 var rng := RandomNumberGenerator.new()
 var vencidas := 0                        ## hostes de Korvath desfeitas por ti
 var derrotas := 0
+var dif := 1                             ## dificuldade da campanha
+var batedores: Array[Dictionary] = []    ## {"id", "x", "y", "caminho", "fase": "vai" | "fica" | "volta", "espera", "dir"}
+var bat_perdidos: Array[float] = []      ## horas que faltam para cada grupo perdido ser substituído
+var explorado := PackedByteArray()       ## 1 onde a tua gente já esteve ou já viu
+var visivel := PackedByteArray()         ## 1 onde a tua gente está a ver agora
+var em_batalha := false                  ## está a meio de uma batalha (só conta em Marechal: sair a meio é recuar)
+var _fixa := PackedByteArray()           ## o que as povoações veem sozinhas
+var _prox_visao := 0.0
+var _prox_bat := 0
 var _grelha := AStarGrid2D.new()
 var _prox_hoste := 0
 var _prox_reforco := 60.0                ## daqui a quantas horas Korvath junta uma hoste nova
 
 
-static func criar(semente: int) -> Mundo:
+## O chão, as povoações e as estradas: iguais em todas as campanhas.
+static func _base() -> Mundo:
 	var m := Mundo.new()
-	m.rng.seed = semente
 	m.terreno = Terreno.criar({"terreno": TERRENO})
 	for p: Dictionary in POVOACOES:
 		var c := p.duplicate()
@@ -125,21 +161,242 @@ static func criar(semente: int) -> Mundo:
 	for e: Array in ESTRADAS:
 		m.estradas.append(PackedVector2Array(e))
 	m._fazer_grelha()
+	m.explorado.resize(NX * NY)
+	m._fixa.resize(NX * NY)
+	for p2 in m.pov:
+		if int(p2["lado"]) == 0:
+			m._pintar_vista(m._fixa, float(p2["x"]), float(p2["y"]), float(VISAO[p2["tipo"]]))
+	return m
+
+
+static func criar(semente: int, dificuldade: int = 1) -> Mundo:
+	var m := _base()
+	m.rng.seed = semente
+	m.dif = dificuldade
+	m._prox_reforco = float(DIF_MAPA[dificuldade]["reforco"])
 	# a tua hoste, na Torre de Aldermar
-	m.nova_hoste(0, "Hoste de Aldermar", 2150.0, 2500.0,
+	m.nova_hoste(0, "Hoste de Aldermar", 2150.0, 2615.0,
 		[["lanceiros", 0], ["pesada", 0], ["lanceiros", 1], ["lanceiros", 2], ["arqueiros", 0], ["arqueiros", 1], ["cavalaria", 0], ["cavalaria", 1], ["general", 0]])
 	# a hoste grande de Korvath, à espera na cidade
 	var grande := m.nova_hoste(1, "Hoste de Korvath", 2300.0, 520.0,
 		[["levas", 0], ["lanceiros", 0], ["pesada", 0], ["lanceiros", 1], ["levas", 1], ["arqueiros", 0], ["arqueiros", 1], ["cavalaria", 0], ["cavalaria", 1], ["general", 0]])
 	grande.ia_estado = "guarda"
-	grande.ia_espera = 52.0
+	grande.ia_espera = float(DIF_MAPA[dificuldade]["grande"])
 	# dois bandos a saquear as tuas terras
 	var bando := m.nova_hoste(1, "Saqueadores da Gralha", 2820.0, 1260.0, [["levas", 2], ["levas", 0], ["arqueiros", 1], ["cavalaria", 1], ["general", 1]])
 	bando.ia_estado = "saque"
 	var lobos := m.nova_hoste(1, "Lobos do Norte", 3640.0, 900.0, [["cavalaria", 0], ["levas", 1], ["arqueiros", 0], ["general", 1]])
 	lobos.ia_estado = "saque"
 	lobos.ia_espera = 10.0
+	# as tuas terras já as conheces
+	for gx in NX:
+		for gy in NY:
+			var wy := (gy + 0.5) * CEL
+			if wy > m.terreno.rio_y((gx + 0.5) * CEL) + 90.0:
+				m.explorado[gy * NX + gx] = 1
+	m._ver(0.0)
 	return m
+
+
+# ---------- guardar e carregar ----------
+
+const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "bat_perdidos", "explorado", "em_batalha", "_prox_hoste", "_prox_reforco", "_prox_bat"]
+
+
+func para_dic() -> Dictionary:
+	var d := {"versao": 1, "rng_seed": rng.seed, "rng_state": rng.state, "hostes": [], "pov": [], "batedores": batedores.duplicate(true)}
+	for k: String in _GUARDAR:
+		d[k] = get(k)
+	for h in hostes:
+		d["hostes"].append(h.para_dic())
+	for p in pov:
+		d["pov"].append([float(p["saque"]), float(p.get("cerco", 0.0))])
+	return d
+
+
+## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
+static func de_dic(d: Dictionary) -> Mundo:
+	if int(d.get("versao", 0)) != 1 or not d.has_all(["hostes", "pov", "batedores", "rng_seed", "rng_state"]) or (d["pov"] as Array).size() != POVOACOES.size():
+		return null
+	var m := _base()
+	for k: String in _GUARDAR:
+		if not d.has(k):
+			return null
+	m.hora = d["hora"]
+	m.encontro = d["encontro"]
+	m.vencidas = d["vencidas"]
+	m.derrotas = d["derrotas"]
+	m.dif = d["dif"]
+	m.explorado = d["explorado"]
+	m.em_batalha = d["em_batalha"]
+	m._prox_hoste = d["_prox_hoste"]
+	m._prox_reforco = d["_prox_reforco"]
+	m._prox_bat = d["_prox_bat"]
+	for x: float in d["bat_perdidos"]:
+		m.bat_perdidos.append(x)
+	for b: Dictionary in d["batedores"]:
+		m.batedores.append(b)
+	for h: Dictionary in d["hostes"]:
+		m.hostes.append(Hoste.de_dic(h))
+	for i in m.pov.size():
+		m.pov[i]["saque"] = d["pov"][i][0]
+		m.pov[i]["cerco"] = d["pov"][i][1]
+	m.rng.seed = d["rng_seed"]
+	m.rng.state = d["rng_state"]
+	m._ver(0.0)
+	return m
+
+
+# ---------- o que se vê ----------
+
+func _pintar_vista(onde: PackedByteArray, x: float, y: float, raio: float) -> void:
+	var r2 := raio * raio
+	for gy in range(maxi(0, int((y - raio) / CEL)), mini(NY, int((y + raio) / CEL) + 1)):
+		for gx in range(maxi(0, int((x - raio) / CEL)), mini(NX, int((x + raio) / CEL) + 1)):
+			var dx := (gx + 0.5) * CEL - x
+			var dy := (gy + 0.5) * CEL - y
+			if dx * dx + dy * dy < r2:
+				onde[gy * NX + gx] = 1
+
+
+## Até onde uma hoste tua enxerga: mais de cima de um monte, menos dentro da mata.
+func visao_da_hoste(h: Hoste) -> float:
+	var r: float = VISAO["hoste"]
+	if terreno.altura(h.x, h.y) > 0.3:
+		r *= 1.35
+	elif terreno.na_floresta(h.x, h.y):
+		r *= 0.6
+	return r
+
+
+## Alguém teu vê este ponto? "escondido" encurta a vista para metade (gente metida na mata).
+func ve(x: float, y: float, escondido: bool = false) -> bool:
+	var k := 0.5 if escondido else 1.0
+	var p := Vector2(x, y)
+	for h in hostes:
+		if h.lado == 0 and p.distance_to(Vector2(h.x, h.y)) < visao_da_hoste(h) * k:
+			return true
+	for b in batedores:
+		if p.distance_to(Vector2(b["x"], b["y"])) < float(VISAO["batedor"]) * k:
+			return true
+	for q in pov:
+		if int(q["lado"]) == 0 and p.distance_to(Vector2(q["x"], q["y"])) < float(VISAO[q["tipo"]]) * k:
+			return true
+	return false
+
+
+func conhecido(x: float, y: float) -> bool:
+	var gx := int(x / CEL)
+	var gy := int(y / CEL)
+	return gx >= 0 and gy >= 0 and gx < NX and gy < NY and explorado[gy * NX + gx] == 1
+
+
+func _ver(dt: float) -> void:
+	for h in hostes:
+		if h.lado == 0:
+			continue
+		var agora := ve(h.x, h.y, terreno.na_floresta(h.x, h.y))
+		if agora:
+			if not h.a_vista and hora - h.visto_h > 8.0:
+				_ev({"tipo": "avistada", "lado": 1, "texto": Lingua.t("À vista: %s, cerca de %d homens.") % [Lingua.t(h.nome), roundi(h.homens() / 10.0) * 10], "x": h.x, "y": h.y})
+			h.visto = Vector2(h.x, h.y)
+			h.visto_h = hora
+			h.visto_n = roundi(h.homens() / 10.0) * 10
+		h.a_vista = agora
+	_prox_visao -= dt
+	if _prox_visao > 0.0 and dt > 0.0:
+		return
+	_prox_visao = 0.25
+	var v := _fixa.duplicate()
+	for h2 in hostes:
+		if h2.lado == 0:
+			_pintar_vista(v, h2.x, h2.y, visao_da_hoste(h2))
+	for b in batedores:
+		_pintar_vista(v, b["x"], b["y"], VISAO["batedor"])
+	visivel = v
+	for i in v.size():
+		if v[i] == 1:
+			explorado[i] = 1
+
+
+# ---------- batedores ----------
+
+func batedores_livres() -> int:
+	return BATEDORES - batedores.size() - bat_perdidos.size()
+
+
+## Manda um grupo de batedores espreitar um sítio. Devolve false se não houver grupo livre ou caminho.
+func mandar_batedor(para: Vector2) -> bool:
+	var eu := jogador()
+	if eu == null or batedores_livres() <= 0:
+		return false
+	var c := caminho(Vector2(eu.x, eu.y), para)
+	if c.is_empty():
+		return false
+	batedores.append({"id": _prox_bat, "x": eu.x, "y": eu.y, "caminho": c, "fase": "vai", "espera": 0.0, "dir": 0.0})
+	_prox_bat += 1
+	return true
+
+
+func _andar_batedores(dt: float) -> void:
+	var i := bat_perdidos.size() - 1
+	while i >= 0:
+		bat_perdidos[i] -= dt
+		if bat_perdidos[i] <= 0.0:
+			bat_perdidos.remove_at(i)
+			_ev({"tipo": "batedor", "texto": Lingua.t("Tens outra vez um grupo de batedores pronto.")})
+		i -= 1
+	var eu := jogador()
+	i = batedores.size() - 1
+	while i >= 0:
+		var b := batedores[i]
+		var pos := Vector2(b["x"], b["y"])
+		var c: PackedVector2Array = b["caminho"]
+		var resta := BAT_VEL * ritmo(pos.x, pos.y) * dt
+		while resta > 0.0 and not c.is_empty():
+			var d := pos.distance_to(c[0])
+			if d > 0.01:
+				b["dir"] = (c[0] - pos).angle()
+			if d <= resta:
+				pos = c[0]
+				resta -= d
+				c.remove_at(0)
+			else:
+				pos += (c[0] - pos) / d * resta
+				resta = 0.0
+		b["x"] = pos.x
+		b["y"] = pos.y
+		if c.is_empty():
+			if b["fase"] == "vai":
+				b["fase"] = "fica"
+				b["espera"] = 7.0
+				_ev({"tipo": "batedor", "texto": Lingua.t("Os batedores chegaram e ficam à espreita.")})
+			elif b["fase"] == "fica":
+				b["espera"] = float(b["espera"]) - dt
+				if float(b["espera"]) <= 0.0:
+					b["fase"] = "volta"
+			if b["fase"] == "volta" and eu != null:
+				if pos.distance_to(Vector2(eu.x, eu.y)) < 60.0:
+					batedores.remove_at(i)
+					_ev({"tipo": "batedor", "texto": Lingua.t("Os batedores voltaram à hoste.")})
+					i -= 1
+					continue
+				c = caminho(pos, Vector2(eu.x, eu.y))
+		b["caminho"] = c
+		# quem passa rente a uma hoste inimiga arrisca-se a não voltar
+		for h in hostes:
+			if h.lado == 1 and Vector2(h.x, h.y).distance_to(pos) < 90.0 and rng.randf() < 0.3 * dt:
+				batedores.remove_at(i)
+				bat_perdidos.append(40.0)
+				_ev({"tipo": "batedor", "lado": 1, "texto": Lingua.t("Um grupo de batedores foi apanhado por %s.") % Lingua.t(h.nome)})
+				break
+		i -= 1
+
+
+func chamar_batedores() -> void:
+	for b in batedores:
+		b["fase"] = "volta"
+		b["caminho"] = PackedVector2Array()
 
 
 ## Cria uma hoste. "tropas" é uma lista de [tipo, índice do nome].
@@ -158,6 +415,8 @@ func nova_hoste(lado: int, nome: String, x: float, y: float, tropas: Array) -> H
 		var n := Tipos.de(tipo).homens
 		if tipo == "general" and lado == 1 and int(t[1]) > 0:
 			n = 14              # um capitão com poucos homens, não o próprio senhor
+		if lado == 1:
+			n = roundi(n * float(DIF_MAPA[dif]["homens"]))
 		h.unidades.append({"tipo": tipo, "nome": String(nomes[int(t[1]) % nomes.size()]), "homens": n, "max": n})
 	hostes.append(h)
 	return h
@@ -204,12 +463,27 @@ func na_estrada(x: float, y: float, folga: float = 16.0) -> bool:
 	return false
 
 
+static func na_serra(x: float, y: float, folga: float = 0.0) -> bool:
+	for s: Dictionary in SERRAS:
+		var r: Vector2 = SERRA_RAIO[s["n"]] + Vector2(folga, folga)
+		if ((Vector2(x, y) - Vector2(s["x"], s["y"])) / r).length_squared() < 1.0:
+			return true
+	return false
+
+
+static func na_capital(x: float, y: float, folga: float = 0.0) -> bool:
+	for p: Dictionary in POVOACOES:
+		if p.has("capital"):
+			return ((Vector2(x, y) - Vector2(p["x"], p["y"]) - CAPITAL_MEIO) / (CAPITAL_RAIO + Vector2(folga, folga))).length_squared() < 1.0
+	return false
+
+
 ## Quanto custa andar por aqui (1 = estrada; mais é mais lento). -1 = não se passa.
 func custo(x: float, y: float) -> float:
 	if x < 30.0 or y < 30.0 or x > LARG - 30.0 or y > ALT - 30.0:
 		return -1.0
 	var ag := terreno.agua(x, y)
-	if ag == 2:
+	if ag == 2 or na_serra(x, y) or na_capital(x, y):
 		return -1.0
 	if na_estrada(x, y, 24.0):
 		return 1.0
@@ -344,6 +618,8 @@ func mandar_para_povoacao(h: Hoste, i: int) -> void:
 
 func povoacao_em(x: float, y: float, raio: float = 70.0) -> int:
 	for i in pov.size():
+		if pov[i].has("capital") and na_capital(x, y):
+			return i
 		if Vector2(x, y).distance_to(Vector2(float(pov[i]["x"]), float(pov[i]["y"]))) < raio:
 			return i
 	return -1
@@ -379,6 +655,8 @@ func passo(dt: float) -> void:
 		_descansar(h, dt)
 	_saques(dt)
 	_reforcos(dt)
+	_andar_batedores(dt)
+	_ver(dt)
 	_procurar_encontros()
 
 
@@ -389,6 +667,11 @@ func _andar(h: Hoste, dt: float) -> void:
 		if alvo == null or not alvo.viva():
 			h.alvo_hoste = -1
 			h.caminho = PackedVector2Array()
+		elif h.lado == 0 and not alvo.a_vista:
+			# fugiu-te da vista: segue-se até onde foi vista e depois desiste-se
+			if h.caminho.is_empty():
+				h.alvo_hoste = -1
+				_ev({"tipo": "rasto", "texto": Lingua.t("Perdeste o rasto de %s.") % Lingua.t(alvo.nome)})
 		elif h.caminho.is_empty() or h.caminho[h.caminho.size() - 1].distance_to(Vector2(alvo.x, alvo.y)) > 80.0:
 			h.caminho = caminho(Vector2(h.x, h.y), Vector2(alvo.x, alvo.y))
 	if h.caminho.is_empty():
@@ -462,7 +745,7 @@ func _reforcos(dt: float) -> void:
 	_prox_reforco -= dt
 	if _prox_reforco > 0.0:
 		return
-	_prox_reforco = 72.0
+	_prox_reforco = float(DIF_MAPA[dif]["reforco"])
 	var n := 0
 	for h in hostes:
 		if h.lado == 1:
@@ -473,7 +756,7 @@ func _reforcos(dt: float) -> void:
 	var h2 := nova_hoste(1, Lingua.t("Bando de %s") % Lingua.t(String(casa["nome"])), float(casa["x"]) + rng.randf_range(-40, 40), float(casa["y"]) + 70.0,
 		[["levas", rng.randi()], ["lanceiros", rng.randi()], ["arqueiros", rng.randi()], ["cavalaria", rng.randi()], ["general", 1]])
 	h2.ia_estado = "saque"
-	_ev({"tipo": "nova", "texto": Lingua.t("Korvath juntou uma hoste nova em %s.") % Lingua.t(String(casa["nome"])), "nome": String(casa["nome"])})
+	_ev({"tipo": "nova", "lado": 1, "texto": Lingua.t("Dizem os mercadores que Korvath anda a juntar gente nova.")})
 
 
 ## Duas hostes inimigas encostadas: param tudo e perguntam ao jogador.
@@ -538,7 +821,7 @@ func _pensar(h: Hoste, dt: float) -> void:
 		# a hoste grande sai ao fim de uns dias, direita à tua capital
 		h.ia_estado = "ataque"
 		mandar_para_povoacao(h, 0)
-		_ev({"tipo": "ataque", "texto": Lingua.t("A hoste grande de Korvath saiu da cidade e vem a caminho da Torre de Aldermar!")})
+		_ev({"tipo": "ataque", "texto": Lingua.t("Dizem os mercadores que a hoste grande de Korvath saiu da cidade, a caminho da Torre de Aldermar!")})
 		return
 	if h.ia_estado == "ataque":
 		if h.caminho.is_empty():
@@ -569,7 +852,7 @@ func _pensar(h: Hoste, dt: float) -> void:
 # ---------- depois de um encontro ----------
 
 ## Recuar: a tua hoste foge para a povoação amiga mais perto e perde alguns homens na retirada.
-func recuar() -> void:
+func recuar(pesado: bool = false) -> void:
 	var eu := hoste(int(encontro["a"]))
 	var eles := hoste(int(encontro["b"]))
 	encontro = {}
@@ -577,7 +860,7 @@ func recuar() -> void:
 		return
 	var perdas := 0
 	for u in eu.unidades:
-		var tira := int(float(u["homens"]) * rng.randf_range(0.04, 0.12))
+		var tira := int(float(u["homens"]) * (rng.randf_range(0.2, 0.32) if pesado else rng.randf_range(0.04, 0.12)))
 		u["homens"] = int(u["homens"]) - tira
 		perdas += tira
 	eu.descanso = 6.0

@@ -21,6 +21,31 @@ var ia_estado := ""                     ## só para as hostes do computador: "gu
 var ia_alvo := -1                       ## povoação ou hoste em que a IA está a pensar
 var ia_espera := 0.0                    ## horas que fica parada antes de repensar
 var vitorias := 0
+var a_vista := true                     ## a tua gente está a vê-la agora (as tuas estão sempre)
+var visto := Vector2(-1, -1)            ## onde foi vista pela última vez
+var visto_h := -999.0                   ## a que horas
+var visto_n := 0                        ## quantos homens parecia ter
+
+const GUARDAR := ["id", "lado", "nome", "x", "y", "unidades", "caminho", "alvo_hoste", "destino_pov", "em_pov", "dir",
+	"a_andar", "descanso", "ia_estado", "ia_alvo", "ia_espera", "vitorias", "a_vista", "visto", "visto_h", "visto_n"]
+
+
+func para_dic() -> Dictionary:
+	var d := {}
+	for k: String in GUARDAR:
+		d[k] = get(k)
+	return d
+
+
+static func de_dic(d: Dictionary) -> Hoste:
+	var h := Hoste.new()
+	for k: String in GUARDAR:
+		if k == "unidades":
+			for u: Dictionary in d["unidades"]:
+				h.unidades.append(u)
+		elif d.has(k):
+			h.set(k, d[k])
+	return h
 
 
 func homens() -> int:

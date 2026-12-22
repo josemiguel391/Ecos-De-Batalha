@@ -11,6 +11,7 @@ const TECLAS := [
 	["Clique direito numa povoação", "ir para lá. Nas tuas povoações a hoste descansa e recruta."],
 	["Clique esquerdo", "escolher a tua hoste. Duplo clique: ir até ela."],
 	["Espaço  ·  1  2  3", "pausa · o tempo a andar devagar, depressa, muito depressa."],
+	["B", "mandar batedores espreitar um sítio (depois clica no mapa)."],
 	["C", "pôr a câmara em cima da tua hoste."],
 	["W A S D, setas ou bordas do ecrã", "mover a câmara. Roda do rato: aproximar e afastar."],
 	["Esc", "menu."],
@@ -30,6 +31,9 @@ var _linhas := {}                    ## índice da tropa -> {"homens": Label, "b
 var _n_linhas := -1
 var _registo: VBoxContainer
 var _placar: Label
+var _bt_bat: Button
+var _bt_chamar: Button
+var _mini: Quadro
 var _dica: PanelContainer
 var _dica_txt: Label
 var _enc: Control
@@ -128,7 +132,40 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	_h_estado = ui._paragrafo("", 13, Tema.CLARO)
 	_h_estado.custom_minimum_size = Vector2(340, 0)
 	pc.add_child(_h_estado)
+	pc.add_child(ui._espaco(false, 6))
 	baixo.add_child(ui._espaco())
+
+	# em baixo, à direita: os batedores e o mapa em pequeno
+	var dir := VBoxContainer.new()
+	dir.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dir.alignment = BoxContainer.ALIGNMENT_END
+	baixo.add_child(dir)
+	var lb := HBoxContainer.new()
+	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lb.alignment = BoxContainer.ALIGNMENT_END
+	dir.add_child(lb)
+	_bt_chamar = ui._botao(Lingua.t("Chamar"), Lingua.t("Os batedores que andam por fora voltam já à hoste."))
+	_bt_chamar.add_theme_font_size_override("font_size", 18)
+	_bt_chamar.custom_minimum_size = Vector2(0, 34)
+	_bt_chamar.pressed.connect(func() -> void: jogo.mundo.chamar_batedores())
+	lb.add_child(_bt_chamar)
+	_bt_bat = ui._botao("", Lingua.t("Manda cavaleiros espreitar um sítio (tecla B, depois clica no mapa). Veem longe, mas podem ser apanhados."))
+	_bt_bat.add_theme_font_size_override("font_size", 18)
+	_bt_bat.custom_minimum_size = Vector2(0, 34)
+	_bt_bat.pressed.connect(func() -> void: jogo.mapa.pedir_batedor())
+	lb.add_child(_bt_bat)
+	var pm := PanelContainer.new()
+	pm.add_theme_stylebox_override("panel", Tema.papel(1.0, 0.0, true))
+	pm.size_flags_horizontal = Control.SIZE_SHRINK_END
+	dir.add_child(pm)
+	_mini = Quadro.new()
+	_mini.custom_minimum_size = Vector2(Mapa.MINI)
+	_mini.mouse_filter = Control.MOUSE_FILTER_STOP
+	_mini.pintor = _pintar_mini
+	_mini.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventMouseMotion and (ev.button_mask & MOUSE_BUTTON_MASK_LEFT)):
+			jogo.mapa.ir_para_mini((ev.position / _mini.size).clamp(Vector2.ZERO, Vector2.ONE)))
+	pm.add_child(_mini)
 
 	# etiqueta que segue o rato
 	_dica = PanelContainer.new()
@@ -143,6 +180,38 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	_fazer_menu()
 	_fazer_ajuda()
 	esconder()
+
+
+## O mapa em pequeno: chão, nevoeiro, povoações, hostes à vista e o retângulo do que está no ecrã.
+func _pintar_mini(ci: Control) -> void:
+	var mp := jogo.mapa
+	var m := jogo.mundo
+	if m == null or mp.m != m:
+		return
+	var t := ci.size
+	var r := Rect2(Vector2.ZERO, t)
+	ci.draw_rect(r, Color("3e7a42"))
+	if mp.mini_tex != null:
+		ci.draw_texture_rect(mp.mini_tex, r, false, Mapa.cor_da_hora(m.hora_do_dia()))
+	if mp.mini_nevoa != null:
+		ci.draw_texture_rect(mp.mini_nevoa, r, false)
+	var esc := t / Vector2(Mundo.LARG, Mundo.ALT)
+	for p in m.pov:
+		if m.conhecido(p["x"], p["y"]):
+			var q := (Vector2(p["x"], p["y"]) * esc).round()
+			var lado := 7.0 if p.has("capital") else (5.0 if p["tipo"] != "aldeia" else 3.0)
+			ci.draw_rect(Rect2(q - Vector2(lado, lado) / 2.0 - Vector2.ONE, Vector2(lado + 2, lado + 2)), Color("1a1418"))
+			ci.draw_rect(Rect2(q - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), Tema.EQUIPAS[int(p["lado"])]["clara"])
+	for b in m.batedores:
+		ci.draw_circle(Vector2(b["x"], b["y"]) * esc, 2.0, Color(0.7, 0.9, 1.0))
+	for h in m.hostes:
+		if h.a_vista:
+			ci.draw_circle(Vector2(h.x, h.y) * esc, 4.5, Color("1a1418"))
+			ci.draw_circle(Vector2(h.x, h.y) * esc, 3.2, Color("ffd766") if h.lado == 0 else Color("ff5a48"))
+	var jan := get_viewport().get_visible_rect().size
+	var a := mp.ecra_para_arte(Vector2.ZERO) * Vector2(1.0, 1.0 / Mapa.KY) * esc
+	var z := mp.ecra_para_arte(jan) * Vector2(1.0, 1.0 / Mapa.KY) * esc
+	ci.draw_rect(Rect2(a, z - a).intersection(r), Color(1, 0.96, 0.82, 0.9), false, 1.0)
 
 
 func esconder() -> void:
@@ -204,6 +273,8 @@ func _fazer_ajuda() -> void:
 	col.add_child(ui._grelha_teclas(TECLAS))
 	for t: String in ["Korvath manda bandos saquear as tuas aldeias. Uma aldeia saqueada não recruta durante uns dias.",
 			"Ao fim de uns dias, a hoste grande de Korvath sai da cidade e vem atrás da tua capital.",
+			"Só vês o que está perto da tua hoste, das tuas povoações e dos teus batedores. Gente metida na mata vê-se a metade da distância.",
+			"A campanha guarda-se sozinha: ao sair, antes e depois de cada batalha e de vez em quando pelo caminho.",
 			"Quando duas hostes se encontram, escolhes: lutar a batalha tu mesmo, deixar os capitães decidir ou recuar.",
 			"Os homens que perdes numa batalha ficam perdidos. Volta a uma povoação tua para recrutar."]:
 		var pp := ui._paragrafo("·  " + Lingua.t(t), 14, Tema.CLARO)
@@ -228,7 +299,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	match (ev as InputEventKey).keycode:
 		KEY_ESCAPE:
-			if ui._opcoes.visible:
+			if jogo.mapa.a_mandar_batedor:
+				jogo.mapa.a_mandar_batedor = false
+			elif ui._opcoes.visible:
 				ui._opcoes.visible = false
 			elif _ajuda.visible:
 				_ajuda.visible = false
@@ -362,6 +435,11 @@ func _process(delta: float) -> void:
 	if _prox > 0.0:
 		return
 	_prox = 0.2
+	_mini.queue_redraw()
+	var livres := m.batedores_livres()
+	_bt_bat.text = Lingua.t("Escolhe o sítio...") if mapa.a_mandar_batedor else Lingua.t("Batedores (%d)") % livres
+	_bt_bat.disabled = livres <= 0
+	_bt_chamar.visible = not m.batedores.is_empty()
 	var hh := int(m.hora_do_dia())
 	_data.text = Lingua.t("Dia %d · %02d:00") % [m.dia(), hh]
 	_placar.text = Lingua.t("Hostes de Korvath vencidas: %d") % m.vencidas
