@@ -113,11 +113,13 @@ func preparar(bn: BatalhaNaval, lados: Array, acabar: Callable) -> void:
 # ---------- painéis ----------
 
 func _fazer_interface() -> void:
+	Tema.usar("salao")
 	_raiz = MarginContainer.new()
 	_raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for l in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
 		_raiz.add_theme_constant_override(l, 12)
+	_raiz.theme = Tema.tema_de("salao")
 	ui.raiz.add_child(_raiz)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -140,7 +142,7 @@ func _fazer_interface() -> void:
 	hb.add_child(_barra)
 	for v: Array in [["½", 0.5], ["1×", 1.0], ["2×", 2.0], ["4×", 4.0]]:
 		var bv := ui._botao(String(v[0]), "", true)
-		bv.add_theme_font_size_override("font_size", 18)
+		bv.add_theme_font_size_override("font_size", Tema.corpo(16, Tema.pixel))
 		bv.custom_minimum_size = Vector2(38, 30)
 		bv.set_meta("v", v[1])
 		bv.pressed.connect(func() -> void:
@@ -149,11 +151,11 @@ func _fazer_interface() -> void:
 		hb.add_child(bv)
 		_bt_vel.append(bv)
 	var bp := ui._botao(Lingua.t("Pausa"), Lingua.t("Espaço"))
-	bp.add_theme_font_size_override("font_size", 18)
+	bp.add_theme_font_size_override("font_size", Tema.corpo(16, Tema.pixel))
 	bp.pressed.connect(func() -> void: pausa = not pausa)
 	hb.add_child(bp)
 	var br := ui._botao(Lingua.t("Fugir"), Lingua.t("Dá a batalha por perdida e foge com os navios que restam."))
-	br.add_theme_font_size_override("font_size", 18)
+	br.add_theme_font_size_override("font_size", Tema.corpo(16, Tema.pixel))
 	br.pressed.connect(func() -> void:
 		if not b.acabou:
 			b.acabou = true
@@ -189,7 +191,9 @@ func _fazer_interface() -> void:
 	var j := ui._janela(620.0, 0.45)
 	_fim = j[0]
 	_fim_corpo = j[1]
+	ui._guardar_estatuas(_fim, 310.0)
 	_fim.visible = false
+	Tema.usar("cronica")
 
 
 func _escolher_modo(id: String) -> void:
@@ -569,6 +573,7 @@ func _pintar_navio(ci: CanvasItem, n: BatalhaNaval.Navio) -> void:
 func _pintar_sobre(ci: CanvasItem) -> void:
 	if b == null:
 		return
+	Tema.usar("salao")
 	var ft := Tema.texto_forte
 	var jan := get_viewport_rect().size
 	for n in b.navios:
@@ -615,12 +620,13 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 
 
 func _acabar() -> void:
+	Tema.usar("salao")
 	var ganhou := b.vencedor == 0
 	jogo.som.tocar("vitoria" if ganhou else "derrota", 0.9)
 	for c in _fim_corpo.get_children():
 		c.queue_free()
-	_fim_corpo.add_child(ui._rotulo(Lingua.t("Vitória no mar!") if ganhou else Lingua.t("Derrota no mar"), 31, Color("2f6b3d") if ganhou else Tema.MAU, Tema.pixel))
-	_fim_corpo.add_child(ui._ornamento())
+	_fim_corpo.add_child(ui._estandarte(Lingua.t("Vitória no mar!") if ganhou else Lingua.t("Derrota no mar"), ganhou))
+	ui._estatuas(_fim, "cavaleiro" if ganhou else "morte", "cavaleiro" if ganhou else "morte", Color(1.12, 1.04, 0.9) if ganhou else Color(0.78, 0.74, 0.84))
 	var tomados := 0
 	var perdidos := 0
 	for n in b.navios:

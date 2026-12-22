@@ -107,19 +107,38 @@ var _cx_estado := {}
 var _cx_cartao: Array[StyleBox] = []
 
 
+## A interface foi desenhada para 1440 x 810. Num ecrã muito maior cresce tudo de meio em meio
+## (cada ponto do desenho tem 2 pixéis, e assim fica com 3, 4 ou 5 certos). Num mais pequeno
+## encolhe só a interface, para nenhuma janela ficar com um bocado de fora.
+func _caber_no_ecra() -> void:
+	var w := get_window()
+	var cabe := minf(w.size.x / 1384.0, w.size.y / 784.0)
+	var f := maxf(1.0, floorf(cabe * 2.0) / 2.0)
+	if not is_equal_approx(w.content_scale_factor, f):
+		w.content_scale_factor = f
+	var e := clampf(cabe, 0.5, 1.0)
+	raiz.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	raiz.scale = Vector2(e, e)
+	raiz.size = Vector2(w.size) / f / e
+	raiz.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if e >= 1.0 else CanvasItem.TEXTURE_FILTER_LINEAR
+	w.oversampling_override = 0.0 if e >= 1.0 else e
+
+
 func ligar(o_jogo: Jogo, o_campo: Campo) -> void:
 	jogo = o_jogo
 	campo = o_campo
-	var tema := Tema.criar_tema()
-	tema.set_color("font_color", "TooltipLabel", Tema.OSSO)
-	tema.set_font("font", "TooltipLabel", Tema.texto_medio)
-	tema.set_font_size("font_size", "TooltipLabel", 14)
+	Tema.usar("cronica")
 	raiz = Control.new()
-	raiz.theme = tema
+	raiz.theme = Tema.tema_de("cronica")
 	raiz.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(raiz)
+	get_window().size_changed.connect(_caber_no_ecra)
+	_caber_no_ecra()
+	_fazer_menu()
+	_fazer_opcoes()
+	Tema.usar("salao")
 	_cx_estado = {
 		"bom": Tema.caixa(Color(Tema.BOM, 0.16), Color(Tema.BOM, 0.5), 9, 8.0, 1.0),
 		"aviso": Tema.caixa(Color(Tema.AVISO, 0.16), Color(Tema.AVISO, 0.5), 9, 8.0, 1.0),
@@ -127,18 +146,19 @@ func ligar(o_jogo: Jogo, o_campo: Campo) -> void:
 		"": Tema.caixa(Color(Tema.OSSO, 0.08), Color(Tema.OSSO, 0.3), 9, 8.0, 1.0),
 	}
 	_cx_cartao = [
-		Tema.placa(Lingua.t("normal"), 0.0, 0.0),
+		Tema.placa("normal", 0.0, 0.0),
 		Tema.placa("escolhido", 0.0, 0.0),
 		Tema.placa("principal", 0.0, 0.0),
 	]
-	_fazer_menu()
 	_fazer_instrucoes()
 	_fazer_hud()
 	_fazer_ajuda()
 	_fazer_menu_pausa()
 	_fazer_codice()
-	_fazer_opcoes()
 	_fazer_fim()
+	for c: Control in [_hud, _pilula, _aviso, _dica, _bt_resultado]:
+		c.theme = Tema.tema_de("salao")
+	Tema.usar("cronica")
 	painel_mapa = PainelMapa.new()
 	add_child(painel_mapa)
 	painel_mapa.fazer(self, jogo)
@@ -153,13 +173,7 @@ func ligar(o_jogo: Jogo, o_campo: Campo) -> void:
 # ---------- pequenas ajudas para montar painéis ----------
 
 func _rotulo(txt: String, tam: int = 15, cor: Color = Tema.OSSO, fonte: Font = null) -> Label:
-	var l := Label.new()
-	l.text = txt
-	l.add_theme_font_size_override("font_size", tam)
-	l.add_theme_color_override("font_color", cor)
-	if fonte != null:
-		l.add_theme_font_override("font", fonte)
-	return l
+	return Ui.texto(txt, tam, cor, fonte)
 
 
 func _paragrafo(txt: String, tam: int = 15, cor: Color = Tema.CLARO) -> Label:
@@ -169,7 +183,7 @@ func _paragrafo(txt: String, tam: int = 15, cor: Color = Tema.CLARO) -> Label:
 
 
 func _cabecalho(txt: String) -> Label:
-	return _rotulo(txt, 17, Tema.OURO_TINTA, Tema.pixel)
+	return _rotulo(txt, 20, Tema.OURO_TINTA, Tema.pixel)
 
 
 ## Um risco dourado com um losango ao meio, para pôr debaixo dos títulos.
@@ -180,10 +194,10 @@ func _ornamento(largura: float = 0.0) -> Control:
 	q.pintor = func(ci: Control) -> void:
 		var w := ci.size.x
 		var y := 6.0
-		var ouro := Color("a07a3a")
+		var ouro := Tema.RISCO
 		ci.draw_rect(Rect2(0, y - 1.0, w / 2.0 - 10.0, 2.0), ouro)
 		ci.draw_rect(Rect2(w / 2.0 + 10.0, y - 1.0, w / 2.0 - 10.0, 2.0), ouro)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(w / 2.0, y - 6.0), Vector2(w / 2.0 + 6.0, y), Vector2(w / 2.0, y + 6.0), Vector2(w / 2.0 - 6.0, y)]), Color("e6c27a"))
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(w / 2.0, y - 6.0), Vector2(w / 2.0 + 6.0, y), Vector2(w / 2.0, y + 6.0), Vector2(w / 2.0 - 6.0, y)]), Tema.CARMIM)
 		ci.draw_polyline(PackedVector2Array([Vector2(w / 2.0, y - 6.0), Vector2(w / 2.0 + 6.0, y), Vector2(w / 2.0, y + 6.0), Vector2(w / 2.0 - 6.0, y), Vector2(w / 2.0, y - 6.0)]), ouro, 2.0)
 	return q
 
@@ -202,10 +216,9 @@ func _botao(txt: String, dica: String = "", alternar: bool = false) -> Button:
 func _botao_tecla(txt: String, tecla: String, dica: String, alternar: bool) -> Button:
 	var b := _botao(txt, dica, alternar)
 	b.custom_minimum_size = Vector2(0, 32)
-	b.add_theme_font_size_override("font_size", 18)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if tecla != "":
-		var k := _rotulo(tecla, 10, Color("b9a07a"), Tema.texto_forte)
+		var k := _rotulo(tecla, 11, Tema.CINZA, Tema.texto)
 		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		k.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		k.position = Vector2(-13, 1)
@@ -219,10 +232,11 @@ func _botao_ouro(txt: String) -> Button:
 	b.add_theme_stylebox_override("normal", Tema.placa("principal", 24.0, 8.0))
 	b.add_theme_stylebox_override("hover", Tema.placa("principal", 24.0, 8.0))
 	b.add_theme_stylebox_override("pressed", Tema.placa("escolhido", 24.0, 8.0))
-	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_font_override("font", Tema.pixel)
+	b.add_theme_font_size_override("font_size", Tema.corpo(21, Tema.pixel))
 	for c in ["font_color", "font_focus_color"]:
-		b.add_theme_color_override(c, Color("ffd77a"))
-	b.add_theme_color_override("font_hover_color", Color("fff0c8"))
+		b.add_theme_color_override(c, Tema.BT[4])
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	return b
 
 
@@ -243,7 +257,7 @@ func _espaco(expande: bool = true, tamanho: float = 0.0) -> Control:
 
 func _cortina(alfa: float) -> ColorRect:
 	var c := ColorRect.new()
-	c.color = Color(0.03, 0.045, 0.06, alfa)
+	c.color = Color(0.05, 0.03, 0.03, alfa)
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return c
 
@@ -252,6 +266,7 @@ func _cortina(alfa: float) -> ColorRect:
 func _janela(largura: float, alfa: float) -> Array:
 	var tudo := Control.new()
 	tudo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tudo.theme = Tema.tema_de(Tema.estilo)
 	tudo.add_child(_cortina(alfa))
 	var centro := CenterContainer.new()
 	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -297,7 +312,7 @@ func _fazer_menu() -> void:
 	# mais escuro do lado esquerdo, para o texto se ler; à direita vê-se a batalha a decorrer
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.42, 0.8])
-	g.colors = PackedColorArray([Color(0.03, 0.045, 0.06, 0.94), Color(0.03, 0.045, 0.06, 0.8), Color(0.03, 0.045, 0.06, 0.0)])
+	g.colors = PackedColorArray([Color(0.05, 0.03, 0.03, 0.85), Color(0.05, 0.03, 0.03, 0.6), Color(0.05, 0.03, 0.03, 0.0)])
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.width = 256
@@ -325,8 +340,14 @@ func _fazer_menu() -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	folha.add_child(col)
 
-	var titulo := _rotulo(Lingua.t("Ecos de Batalha"), 48, Tema.CARMIM_TINTA, Tema.pixel)
-	col.add_child(titulo)
+	var nome := Lingua.t("Ecos de Batalha")
+	var lt := Ui.linha(4)
+	lt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lt.add_child(Ui.inicial(nome.left(1), 1))
+	var titulo := _rotulo(nome.substr(1), 56, Tema.OSSO, Tema.pixel)
+	titulo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lt.add_child(titulo)
+	col.add_child(lt)
 	col.add_child(_ornamento())
 	col.add_child(_rotulo(Lingua.t("Batalhas soltas, para treinar"), 16, Tema.OURO_TINTA, Tema.texto_medio))
 	col.add_child(_espaco(false, 6))
@@ -337,10 +358,10 @@ func _fazer_menu() -> void:
 		var cen: Dictionary = Cenarios.LISTA[i]
 		var b := _botao("", "", true)
 		b.button_group = grupo
-		b.custom_minimum_size = Vector2(560, 84)
-		b.add_theme_stylebox_override("normal", Tema.botao(Color("e3cc98"), Color("9a7a52"), 0.0, 0.0))
-		b.add_theme_stylebox_override("hover", Tema.botao(Color("efdcae"), Color("6b4a2e"), 0.0, 0.0))
-		var escolhido := Tema.botao(Color("f4e6bf"), Color("8f2a1f"), 0.0, 0.0)
+		b.custom_minimum_size = Vector2(560, 72)
+		b.add_theme_stylebox_override("normal", Tema.cartao("", 0.0, 0.0))
+		b.add_theme_stylebox_override("hover", Tema.cartao("sim", 0.0, 0.0))
+		var escolhido := Tema.placa("hover", 0.0, 0.0)
 		b.add_theme_stylebox_override("pressed", escolhido)
 		b.add_theme_stylebox_override("hover_pressed", escolhido)
 		var m := MarginContainer.new()
@@ -358,10 +379,10 @@ func _fazer_menu() -> void:
 		var linha := HBoxContainer.new()
 		linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(linha)
-		linha.add_child(_rotulo(Lingua.t(String(cen["nome"])), 20, Color("ead7a4"), Tema.pixel))
+		linha.add_child(_rotulo(Lingua.t(String(cen["nome"])), 20, Tema.OSSO, Tema.pixel))
 		linha.add_child(_espaco())
-		linha.add_child(_rotulo(Lingua.t("%s · %d contra %d") % [Lingua.t(String(cen["tipo"])), Cenarios.homens_de(cen, 0), Cenarios.homens_de(cen, 1)], 13, Color("d9a441"), Tema.texto_forte))
-		var r := _paragrafo(Lingua.t(String(cen["resumo"])), 14, Color("d8c6a0"))
+		linha.add_child(_rotulo(Lingua.t("%s · %d contra %d") % [Lingua.t(String(cen["tipo"])), Cenarios.homens_de(cen, 0), Cenarios.homens_de(cen, 1)], 14, Tema.CARMIM_TINTA, Tema.texto_forte))
+		var r := _paragrafo(Lingua.t(String(cen["resumo"])), 14, Tema.CLARO)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(r)
 		b.pressed.connect(func() -> void: jogo.escolher_campo(i))
@@ -454,6 +475,7 @@ func _fazer_menu() -> void:
 
 
 func mostrar_menu() -> void:
+	Tema.usar("cronica")
 	_esconder_tudo()
 	_menu.visible = true
 	_bt_continuar.visible = jogo.mundo != null
@@ -490,6 +512,7 @@ func _fazer_instrucoes() -> void:
 
 
 func mostrar_instrucoes() -> void:
+	Tema.usar("salao")
 	_esconder_tudo()
 	_hud.visible = true
 	_instr.visible = true
@@ -503,9 +526,7 @@ func mostrar_instrucoes() -> void:
 	_instr_corpo.add_child(_ornamento())
 	_instr_corpo.add_child(_paragrafo(Lingua.t(String(cen["intro"])), 16, Tema.OSSO))
 	var dica := PanelContainer.new()
-	var cx := Tema.caixa(Color(Tema.OURO, 0.1), Color(Tema.OURO, 0.0), 4, 14.0, 9.0)
-	cx.border_width_left = 3
-	cx.border_color = Tema.OURO
+	var cx := Tema.cartao("sim", 16.0, 10.0)
 	dica.add_theme_stylebox_override("panel", cx)
 	dica.add_child(_paragrafo(Lingua.t(String(cen["dica"])), 15, Tema.OSSO))
 	_instr_corpo.add_child(dica)
@@ -533,11 +554,13 @@ func mostrar_instrucoes() -> void:
 
 ## "nova" = acabou de ser montada outra batalha (é preciso refazer os cartões das unidades).
 func mostrar_mapa() -> void:
+	Tema.usar("cronica")
 	_esconder_tudo()
 	painel_mapa.mostrar()
 
 
 func mostrar_batalha(nova: bool) -> void:
+	Tema.usar("salao")
 	_esconder_tudo()
 	_hud.visible = true
 	if nova:
@@ -584,7 +607,7 @@ func _fazer_hud() -> void:
 	for i in vels.size():
 		var v: Array = vels[i]
 		var bv := _botao(String(v[0]), Lingua.t("Velocidade (tecla %d)") % (i + 1), true)
-		bv.add_theme_font_size_override("font_size", 18)
+		bv.add_theme_font_size_override("font_size", Tema.corpo(16, Tema.pixel))
 		bv.button_group = grupo
 		bv.custom_minimum_size = Vector2(38, 30)
 		var vel: float = v[1]
@@ -593,12 +616,12 @@ func _fazer_hud() -> void:
 		_botoes_vel.append(bv)
 	_bt_pausa = _botao(Lingua.t("Pausa"), Lingua.t("Espaço"), true)
 	_bt_pausa.custom_minimum_size = Vector2(80, 30)
-	_bt_pausa.add_theme_font_size_override("font_size", 18)
+	_bt_pausa.add_theme_font_size_override("font_size", Tema.corpo(16, Tema.pixel))
 	_bt_pausa.pressed.connect(func() -> void: campo.alternar_pausa())
 	hb.add_child(_bt_pausa)
 	var bt_livro := _botao(Lingua.t("Livro"), Lingua.t("O que é a moral, o fôlego, a disciplina, as formações e as posturas (L)"))
 	bt_livro.custom_minimum_size = Vector2(0, 30)
-	bt_livro.add_theme_font_size_override("font_size", 18)
+	bt_livro.add_theme_font_size_override("font_size", Tema.corpo(16, Tema.pixel))
 	bt_livro.pressed.connect(func() -> void: _pedido("codice"))
 	hb.add_child(bt_livro)
 	var bt_ajuda := _botao("?", Lingua.t("Ajuda (H)"))
@@ -606,7 +629,7 @@ func _fazer_hud() -> void:
 	bt_ajuda.pressed.connect(func() -> void: _pedido("ajuda"))
 	hb.add_child(bt_ajuda)
 	var bt_menu := _botao(Lingua.t("Menu"), "Esc")
-	bt_menu.add_theme_font_size_override("font_size", 18)
+	bt_menu.add_theme_font_size_override("font_size", Tema.corpo(16, Tema.pixel))
 	bt_menu.custom_minimum_size = Vector2(0, 30)
 	bt_menu.pressed.connect(func() -> void: _abrir_menu_pausa(true))
 	hb.add_child(bt_menu)
@@ -782,7 +805,7 @@ func _preparar_hud() -> void:
 		if u.lado != 0:
 			continue
 		var q := Quadro.new()
-		q.custom_minimum_size = Vector2(54, 50)
+		q.custom_minimum_size = Vector2(56, 54)
 		q.pintor = _pintar_cartao.bind(u.id)
 		q.tooltip_text = "%s (%s)" % [u.nome, Lingua.t(u.tipo.nome)]
 		q.gui_input.connect(_clique_cartao.bind(u.id))
@@ -812,6 +835,7 @@ func _process(delta: float) -> void:
 			_medidor.position = Vector2(raiz.size.x - _medidor.size.x - 16.0, raiz.size.y - 22.0 if not _hud.visible else 62.0)
 	if not _hud.visible:
 		return
+	Tema.usar("salao")
 	var b := campo.b
 	var jan := raiz.size
 	# etiqueta que segue o rato
@@ -902,10 +926,10 @@ func _pintar_balanca(ci: Control) -> void:
 	ci.draw_string(f, Vector2(bx - 12.0 - la, h / 2.0 + 6.0), ta, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Tema.AZUL_TINTA)
 	ci.draw_string(f, Vector2(bx + bw + 12.0, h / 2.0 + 6.0), "%d  %s" % [c, nome_b], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Tema.CARMIM_TINTA)
 	var tot := maxf(1.0, float(a + c))
-	ci.draw_rect(Rect2(bx - 1.0, by - 1.0, bw + 2.0, 12.0), Color(0.02, 0.03, 0.04, 0.9))
+	ci.draw_rect(Rect2(bx - 1.0, by - 1.0, bw + 2.0, 12.0), Tema.POCO)
 	var meio := bw * a / tot
-	ci.draw_rect(Rect2(bx, by, meio, 10.0), Tema.AZUL)
-	ci.draw_rect(Rect2(bx + meio, by, bw - meio, 10.0), Tema.CARMIM)
+	Ui.pintar_barra(ci, Rect2(bx, by, bw, 10.0), 1.0, Tema.CARMIM)
+	Ui.pintar_barra(ci, Rect2(bx, by, meio, 10.0), 1.0, Tema.AZUL)
 	ci.draw_rect(Rect2(bx + bw / 2.0 - 0.5, by - 3.0, 1.0, 16.0), Color(Tema.OSSO, 0.7))
 
 
@@ -1049,8 +1073,7 @@ func _barra(ci: Control, y: float, nome: String, frac: float, cor: Color, direit
 	ci.draw_string(f, Vector2(0, y + 10.0), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CLARO)
 	var bx := 72.0
 	var bw := 170.0
-	ci.draw_rect(Rect2(bx, y + 1.0, bw, 10.0), Color(0.02, 0.03, 0.04, 0.85))
-	ci.draw_rect(Rect2(bx + 1.0, y + 2.0, (bw - 2.0) * clampf(frac, 0.0, 1.0), 8.0), cor)
+	Ui.pintar_barra(ci, Rect2(bx, y + 1.0, bw, 9.0), frac, cor)
 	ci.draw_string(Tema.texto_forte, Vector2(bx + bw + 10.0, y + 10.0), direita, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, cor)
 
 
@@ -1080,7 +1103,7 @@ func _pintar_barras(ci: Control) -> void:
 	var d := u.tipo.disciplina
 	ci.draw_string(Tema.texto_medio, Vector2(0, 56.0), Lingua.t("Disciplina"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CLARO)
 	var caixa := Rect2(72.0, 44.0, 40.0, 16.0)
-	ci.draw_rect(caixa, Color(0.02, 0.03, 0.04, 0.85))
+	ci.draw_rect(caixa, Tema.POCO)
 	ci.draw_rect(caixa.grow(-1.0), Color(Tema.AZUL_TINTA, 0.25))
 	ci.draw_string(Tema.texto_forte, Vector2(caixa.position.x, 57.0), str(roundi(d * 100.0)), HORIZONTAL_ALIGNMENT_CENTER, caixa.size.x, 15, Tema.AZUL_TINTA)
 	var pal := Lingua.t("Obedientes") if d >= 0.7 else (Lingua.t("Treinados") if d >= 0.5 else Lingua.t("Indisciplinados"))
@@ -1112,10 +1135,8 @@ func _pintar_cartao(ci: Control, id: int) -> void:
 		return
 	var bx := 6.0
 	var bw := ci.size.x - 12.0
-	ci.draw_rect(Rect2(bx, 34.0, bw, 5.0), Color(0.02, 0.03, 0.04, 0.9))
-	ci.draw_rect(Rect2(bx, 34.0, bw * clampf(float(u.homens) / u.homens_max, 0.0, 1.0), 5.0), Tema.AZUL)
-	ci.draw_rect(Rect2(bx, 41.0, bw, 4.0), Color(0.02, 0.03, 0.04, 0.9))
-	ci.draw_rect(Rect2(bx, 41.0, bw * clampf(u.moral / 100.0, 0.0, 1.0), 4.0), Tema.tom(u.moral, 55.0, 30.0))
+	Ui.pintar_barra(ci, Rect2(bx, 34.0, bw, 5.0), float(u.homens) / u.homens_max, Tema.AZUL)
+	Ui.pintar_barra(ci, Rect2(bx, 42.0, bw, 4.0), u.moral / 100.0, Tema.tom(u.moral, 55.0, 30.0))
 	if u.em_combate:
 		ci.draw_circle(Vector2(ci.size.x - 8.0, 8.0), 3.0, Tema.AVISO)
 
@@ -1158,7 +1179,7 @@ func _avisar(texto: String) -> void:
 func _registar_ordem(texto: String) -> void:
 	if campo.montra:
 		return
-	var vazio := _ordens_lista.get_child_count() == 1 and (_ordens_lista.get_child(0) as Label).text == Lingua.t("Ainda não deste ordens.")
+	var vazio := _ordens_lista.get_child_count() == 1 and _ordens_lista.get_child(0) is Label      # o aviso de que ainda não há ordens
 	if vazio:
 		var c0 := _ordens_lista.get_child(0)
 		_ordens_lista.remove_child(c0)
@@ -1408,15 +1429,34 @@ func _deslizador(nome: String, valor: float, muda: Callable) -> Control:
 	d.step = 0.05
 	d.value = valor
 	d.custom_minimum_size = Vector2(360, 20)
-	d.add_theme_stylebox_override("slider", Tema.caixa(Color(0.16, 0.12, 0.08, 0.9), Color(0.35, 0.27, 0.16), 2, 0.0, 3.0))
-	d.add_theme_stylebox_override("grabber_area", Tema.caixa(Color(Tema.OURO_TINTA, 0.9), Color(0.35, 0.27, 0.16), 2, 0.0, 3.0))
-	d.add_theme_stylebox_override("grabber_area_highlight", Tema.caixa(Color(Tema.OURO_TINTA, 1.0), Color(0.35, 0.27, 0.16), 2, 0.0, 3.0))
+	d.add_theme_stylebox_override("slider", Tema.caixa(Tema.POCO, Tema.RISCO, 2, 0.0, 3.0))
+	d.add_theme_stylebox_override("grabber_area", Tema.caixa(Tema.CARMIM, Tema.RISCO, 2, 0.0, 3.0))
+	d.add_theme_stylebox_override("grabber_area_highlight", Tema.caixa(Tema.CARMIM.lightened(0.15), Tema.RISCO, 2, 0.0, 3.0))
+	for g: String in ["grabber", "grabber_highlight"]:
+		d.add_theme_icon_override(g, _pega())
 	d.value_changed.connect(func(v: float) -> void:
 		muda.call(v)
 		pct.text = "%d%%" % roundi(v * 100.0))
 	d.drag_ended.connect(func(_m: bool) -> void: Opcoes.gravar())
 	caixa.add_child(d)
 	return caixa
+
+
+static var _tex_pega: ImageTexture
+
+
+## A pega dos deslizadores: um botãozinho de ouro.
+static func _pega() -> ImageTexture:
+	if _tex_pega == null:
+		var im := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+		for y in 18:
+			for x in 18:
+				var d := Vector2(x - 8.5, y - 8.5).length()
+				if d < 8.6:
+					var l := clampf(0.5 - (x + y - 17) * 0.045, 0.0, 1.0)
+					im.set_pixel(x, y, Color("3a1f0c") if d > 7.4 else (Color("8c1430").lightened(l * 0.4) if d < 3.0 else Color("9c6a1e").lerp(Color("f8df86"), l)))
+		_tex_pega = ImageTexture.create_from_image(im)
+	return _tex_pega
 
 
 func abrir_opcoes() -> void:
@@ -1429,23 +1469,87 @@ func abrir_opcoes() -> void:
 # ---------- fim da batalha ----------
 
 func _fazer_fim() -> void:
-	var j := _janela(700.0, 0.45)
+	var j := _janela(700.0, 0.5)
 	_fim = j[0]
 	_fim_corpo = j[1]
+	_guardar_estatuas(_fim, 350.0)
+
+
+## Duas estátuas de pedra, uma de cada lado de uma janela da guerra. Em "estatuas" escolhe-se quem lá está.
+func _guardar_estatuas(tudo: Control, meia_largura: float) -> void:
+	for lado in 2:
+		var t := TextureRect.new()
+		t.texture = Tema.tx("estatua_cavaleiro")
+		t.flip_h = lado == 1
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		var w := float(t.texture.get_width())
+		var x := -meia_largura - w - 14.0 if lado == 0 else meia_largura + 14.0
+		t.offset_left = x
+		t.offset_right = x + w
+		t.offset_top = -float(t.texture.get_height()) + 8.0
+		t.offset_bottom = 8.0
+		tudo.add_child(t)
+		tudo.move_child(t, 1)
+		tudo.set_meta("estatua_%d" % lado, t)
+
+
+func _estatuas(tudo: Control, esquerda: String, direita: String, luz: Color = Color.WHITE) -> void:
+	for lado in 2:
+		var t: TextureRect = tudo.get_meta("estatua_%d" % lado)
+		t.texture = Tema.tx("estatua_" + (esquerda if lado == 0 else direita))
+		t.modulate = luz
+
+
+## A palavra grande por cima de um pano: vermelho e ouro na vitória, negro na derrota.
+func _estandarte(txt: String, ganhou: bool) -> Control:
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(0, 92)
+	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	q.pintor = func(ci: Control) -> void:
+		var w := ci.size.x
+		var cor := Color("7f141a") if ganhou else Color("1c1a24")
+		var orla := Color("e8bd4e") if ganhou else Color("6d6779")
+		for lado: float in [-1.0, 1.0]:           # as pontas dobradas para trás
+			var x := w / 2.0 + lado * (w * 0.40)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x, 22), Vector2(x + lado * w * 0.10, 22), Vector2(x + lado * w * 0.075, 52), Vector2(x + lado * w * 0.10, 82), Vector2(x, 82)]), cor.darkened(0.4))
+		var r := Rect2(w * 0.07, 8, w * 0.86, 64)
+		for k in 16:                              # o pano faz pregas
+			var f := 0.5 + 0.5 * sin(k * 1.35)
+			ci.draw_rect(Rect2(r.position.x + r.size.x * k / 16.0, r.position.y, r.size.x / 16.0 + 1.0, r.size.y), cor.lightened(0.10 * f).darkened(0.16 * (1.0 - f)))
+		ci.draw_rect(Rect2(r.position + Vector2(0, 4), Vector2(r.size.x, 2)), orla)
+		ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y - 6), Vector2(r.size.x, 2)), orla)
+		for lado2: float in [-1.0, 1.0]:
+			Ui.desenhar_icone(ci, "laurels" if ganhou else "tombstone", Rect2(w / 2.0 + lado2 * w * 0.34 - 22.0, 18, 44, 44), orla)
+		var fo := Tema.pixel
+		var tam := 58
+		while tam > 30 and fo.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > w * 0.54:
+			tam -= 2
+		var tw := fo.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+		var o := Vector2((w - tw) / 2.0, 40.0 + tam * 0.34)
+		ci.draw_string(fo, o + Vector2(2, 3), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.6))
+		ci.draw_string(fo, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("fff0cc") if ganhou else Color("c9c4d4"))
+	return q
 
 
 ## "d" vem do Jogo: título, texto, contas, unidades e o eco que ficou.
 func mostrar_fim(d: Dictionary) -> void:
+	Tema.usar("salao")
 	_pausa_menu.visible = false
 	_ajuda.visible = false
 	_bt_resultado.visible = false
 	for c in _fim_corpo.get_children():
 		c.queue_free()
 	var ganhou: bool = d["vitoria"]
-	_fim_corpo.add_child(_rotulo(String(d["campo"]), 14, Tema.OURO_TINTA, Tema.texto_forte))
-	_fim_corpo.add_child(_rotulo(String(d["titulo"]), 48, Tema.BOM if ganhou else Tema.MAU, Tema.pixel))
-	_fim_corpo.add_child(_ornamento())
-	_fim_corpo.add_child(_paragrafo(String(d["texto"]), 16, Tema.OSSO))
+	_estatuas(_fim, "cavaleiro" if ganhou else "morte", "cavaleiro" if ganhou else "morte", Color(1.12, 1.04, 0.9) if ganhou else Color(0.78, 0.74, 0.84))
+	var campo_t := _rotulo(String(d["campo"]), 17, Tema.OURO_TINTA, Tema.texto_forte)
+	campo_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fim_corpo.add_child(campo_t)
+	_fim_corpo.add_child(_estandarte(String(d["titulo"]), ganhou))
+	var pt := _paragrafo(String(d["texto"]), 17, Tema.OSSO)
+	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fim_corpo.add_child(pt)
 	var g := GridContainer.new()
 	g.columns = 3
 	g.add_theme_constant_override("h_separation", 34)
@@ -1467,9 +1571,7 @@ func mostrar_fim(d: Dictionary) -> void:
 	_fim_corpo.add_child(gu)
 	if String(d["eco"]) != "":
 		var eco := PanelContainer.new()
-		var cx := Tema.caixa(Color(Tema.OURO, 0.1), Color(Tema.OURO, 0.0), 4, 14.0, 9.0)
-		cx.border_width_left = 3
-		cx.border_color = Tema.OURO if ganhou else Tema.MAU
+		var cx := Tema.cartao("sim" if ganhou else "alerta", 16.0, 10.0)
 		eco.add_theme_stylebox_override("panel", cx)
 		var pe := _paragrafo(String(d["eco"]), 15, Tema.OSSO)
 		pe.custom_minimum_size = Vector2(600, 0)

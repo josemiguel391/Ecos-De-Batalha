@@ -8,7 +8,7 @@ uniform sampler2D exp_b : filter_linear, repeat_disable;
 uniform sampler2D vis_a : filter_linear, repeat_disable;
 uniform sampler2D vis_b : filter_linear, repeat_disable;
 uniform float passa = 1.0;
-uniform float simples = 0.0;               // 1 = para o mapa pequeno: sem nuvens
+uniform float simples = 0.0;               // 1 = para o mapa pequeno: sem nuvens; 2 = o mesmo, num mapa de pergaminho
 uniform vec2 origem;
 uniform vec2 tamanho;
 uniform vec2 mundo;
@@ -49,7 +49,11 @@ void fragment() {
 	float alfa = clamp(fechado * 1.25 + d * 0.55 * step(0.01, fechado) * step(fechado, 0.99), 0.0, 1.0);
 	alfa = floor(alfa * 4.0 + 0.5) / 4.0 * 0.96;
 	float esc = 0.34 * step(0.5, sombra + d * 0.7);
-	if (simples > 0.5) {
+	if (simples > 1.5) {
+		vec3 papel = mix(vec3(0.78, 0.64, 0.43), vec3(0.90, 0.78, 0.56), nivel / 4.0);
+		float fora = 1.0 - smoothstep(0.30, 0.62, v.r + (n - 0.5) * 0.3);
+		COLOR = vec4(mix(vec3(0.33, 0.19, 0.09), papel, step(0.02, fora)), max(floor(fora * 5.0 + d * 0.8 + 0.5) / 5.0 * 0.80, v.g > 0.5 ? 0.0 : 0.13));
+	} else if (simples > 0.5) {
 		COLOR = v.r < 0.5 ? vec4(0.20, 0.22, 0.29, 0.62) : vec4(0.05, 0.07, 0.13, v.g > 0.5 ? 0.0 : 0.36);
 	} else
 	COLOR = mix(vec4(0.055, 0.075, 0.140, esc), vec4(bruma, alfa), step(esc, alfa));

@@ -2,7 +2,7 @@
 
 - **Godot Engine**, MIT licence. Copyright (c) 2014-present Godot Engine contributors, copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. https://godotengine.org/license
 - **Interface icons**: Lorc, Delapouite and other authors at https://game-icons.net, Creative Commons BY 3.0 (https://creativecommons.org/licenses/by/3.0/). The icons were recoloured and resized.
-- **Fonts**: Cinzel, Marcellus, Alegreya Sans, Grenze Gotisch and Ecos Gotica (based on Gotfridus by GGBotNet), all under the SIL Open Font License 1.1. The licence texts are in the `fontes` folder of the repository and in the `fonts` folder of the download.
+- **Fonts**: Uncial Antiqua, Almendra, Alegreya, Alegreya Sans, Texturina, Pirata One and Grenze Gotisch, all under the SIL Open Font License 1.1. The licence texts are in the `fontes` folder of the repository and in the `fonts` folder of the download.
 - **Sounds**: synthesised for this game.
 
 ## Godot Engine licence

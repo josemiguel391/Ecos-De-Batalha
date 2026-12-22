@@ -40,6 +40,8 @@ There are four ways to win: conquest, trade, culture, or three terms as doge of 
 |---|---|
 | ![A dragon in battle](docs/img/dragon.jpg) | ![City life in winter](docs/img/city.jpg) |
 | ![A siege in the desert](docs/img/siege.jpg) | ![Companion stories](docs/img/heroes.jpg) |
+| ![Four ways to win, as stained glass](docs/img/glory.jpg) | ![An encounter](docs/img/encounter.jpg) |
+| ![Jobs on the tavern door](docs/img/jobs.jpg) | ![The world map](docs/img/world.jpg) |
 
 ## First steps
 

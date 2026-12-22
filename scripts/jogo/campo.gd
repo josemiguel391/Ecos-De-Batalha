@@ -1905,7 +1905,7 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 			var pronto := Maquinas.pode_verter(b, ko)
 			var ha := Maquinas.debaixo(b, ko) if pronto else 0
 			var ro := Rect2(po - Vector2(24, 26), Vector2(48, 24))
-			ci.draw_style_box(Tema.caixa(Color("8c3326") if ha > 0 else Color(0.09, 0.11, 0.14, 0.92), Color("ffd77a") if ha > 0 else Color(0.6, 0.52, 0.36, 0.8), 5), ro)
+			ci.draw_style_box(Tema.placa("principal" if ha > 0 else "normal"), ro)
 			Ui.desenhar_icone(ci, "cauldron", Rect2(ro.position + Vector2(4, 3), Vector2(18, 18)), Color("ffe2a0") if pronto else Color("6f7680"))
 			ci.draw_string(Tema.texto_forte, ro.position + Vector2(27, 17), str(int(oc["cargas"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Tema.OSSO if pronto else Tema.CINZA)
 			if ha > 0 and fmod(_t, 0.8) < 0.5:

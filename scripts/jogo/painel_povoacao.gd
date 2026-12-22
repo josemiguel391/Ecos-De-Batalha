@@ -58,8 +58,7 @@ func fechar() -> void:
 
 func _bt(txt: String, faz: Callable, pode: bool = true, dica: String = "") -> Button:
 	var b := ui._botao(txt, dica)
-	b.add_theme_font_size_override("font_size", 17)
-	b.custom_minimum_size = Vector2(0, 32)
+	b.custom_minimum_size = Vector2(0, 34)
 	b.disabled = not pode
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -84,6 +83,7 @@ func _celula(txt: String, larg: float, tam: int = 15, cor: Color = Tema.CLARO, f
 func refazer() -> void:
 	if _i < 0 or jogo.mundo == null:
 		return
+	Tema.usar("cronica")
 	var m := jogo.mundo
 	var p := m.pov[_i]
 	var eu := m.jogador()
@@ -162,18 +162,25 @@ func _gente(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 	for tipo: String in Comercio.tropas_de(m, _i):
 		var t := Tipos.de(tipo)
 		var c := Comercio.custo_de(m, _i, tipo)
-		var l := _linha()
-		var ic := Quadro.new()
-		ic.custom_minimum_size = Vector2(26, 26)
-		ic.pintor = func(ci: Control) -> void: Icones.desenhar(ci, tipo, Vector2.ZERO, 1.0, Tema.AZUL_TINTA)
-		l.add_child(ic)
-		var nome := _celula(Lingua.t(t.nome), 170, 17, Tema.OSSO, Tema.texto_forte)
-		l.add_child(nome)
-		l.add_child(_celula(Lingua.t("%d de ouro cada") % c, 130))
+		var cx := Ui.caixa("", 10.0, 4.0)
+		_corpo.add_child(cx)
+		var l := Ui.linha(16)
+		cx.add_child(l)
+		l.add_child(Ui.soldados(tipo, int(p["lado"])))
+		var v := Ui.coluna(1)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.add_child(v)
+		v.add_child(Ui.texto(Lingua.t(t.nome), 21, Tema.OSSO, Tema.pixel))
+		v.add_child(Ui.par(Lingua.t(t.descricao), 15, Tema.CLARO))
+		var tem := 0
+		for u0: Dictionary in eu.unidades:
+			tem += int(u0["homens"]) if u0["tipo"] == tipo else 0
+		v.add_child(Ui.texto(Lingua.t("%d de ouro cada") % c + (" · " + Lingua.t("tens %d") % tem if tem > 0 else ""), 15, Tema.CARMIM_TINTA, Tema.texto_forte))
 		for n: int in [1, 5, 20]:
-			l.add_child(_bt("+%d" % n, func() -> void: Comercio.alistar(m, _i, tipo, n), eu.ouro >= c and int(p["mocos"]) > 0))
-		_corpo.add_child(l)
-		_corpo.add_child(ui._paragrafo(Lingua.t(t.descricao), 13, Tema.CINZA))
+			var bn := _bt("+%d" % n, func() -> void: Comercio.alistar(m, _i, tipo, n), eu.ouro >= c and int(p["mocos"]) > 0)
+			bn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			l.add_child(bn)
 	if eu.unidades.size() >= 9:
 		_corpo.add_child(ui._paragrafo(Lingua.t("Já tens nove unidades: só dá para encher as que tens."), 14, Tema.CARMIM_TINTA))
 	var g := _linha()
@@ -251,7 +258,7 @@ func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 	var minha := Cidades.e_tua(m, _i)
 	var pl := Planta.de(_i)
 	var q := Quadro.new()
-	q.custom_minimum_size = Vector2(990, 360)
+	q.custom_minimum_size = Vector2(1020, 366)
 	q.clip_contents = true
 	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	q.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -262,6 +269,7 @@ func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 				if (s[0] as Rect2).grow(6.0).has_point(ev.position):
 					_escolhido = s[1]
 					refazer.call_deferred())
+	Ui.emoldurar(q)
 	_corpo.add_child(q)
 	var lt: Dictionary = pl["lotes"]
 	if _escolhido == "" or not lt.has(_escolhido):
@@ -275,7 +283,7 @@ func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 			continue
 		var n := Cidades.nivel(m, _i, k)
 		var b := ui._botao("%s %s" % [Lingua.t(String(Cidades.D[k]["nome"])), "●".repeat(n) + "○".repeat(3 - n)], Lingua.t(String(Cidades.D[k]["faz"])), true)
-		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_font_size_override("font_size", 16)
 		b.set_pressed_no_signal(k == _escolhido)
 		b.pressed.connect(func() -> void:
 			_escolhido = k
@@ -307,6 +315,30 @@ func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 	_corpo.add_child(ui._paragrafo(Lingua.t("Dimensão da cidade: %d. Guarnição: %d homens. Renda: %d de ouro por dia.") % [roundi(float(p["tam"])), int(p["guarda"]), Cidades.renda(m, _i)], 14, Tema.CINZA))
 
 
+## O mato à volta da cidade: atrás dela primeiro, à frente depois.
+func _arvoredo(ci: Control, pl: Dictionary, rc: Rect2, f: float, rg: int, frente: bool) -> void:
+	var meio := ci.size / f / 2.0
+	var c := rc.get_center()
+	var copa: int = Mapa.COPAS[rg]
+	var atlas := Figuras.atlas as Texture2D if copa == 0 else Mapa.tex("copas_%d" % copa)
+	for gy in range(int((c.y - meio.y) / 26.0), int((c.y + meio.y) / 26.0) + 3):
+		for gx in range(int((c.x - meio.x) / 40.0) - 1, int((c.x + meio.x) / 40.0) + 2):
+			var a := Vector2(gx * 40.0 + 34.0 * Mapa._acaso(gx, gy, 21), gy * 26.0 + 20.0 * Mapa._acaso(gx, gy, 22))
+			if (a.y > 0.0) != frente:
+				continue
+			# quanto mais longe das casas, mais cerrado
+			var longe := ((a - c) / (rc.size * Vector2(0.5, 0.5))).length()
+			if longe < 1.12 or Mapa._acaso(gx, gy, 23) > (longe - 1.0) * 1.1:
+				continue
+			var n := int(Mapa._acaso(gx, gy, 6) * 2.99)
+			if copa > 0:
+				ci.draw_texture_rect_region(atlas, Rect2((a - Mapa.pe("copas_%d" % copa)).round(), Vector2(42, 62)), Rect2(n * 42, 0, 42, 62))
+			else:
+				var pc: Dictionary = Figuras.pecas["pinheiro_%d" % n if Mapa._acaso(gx, gy, 7) < 0.3 else "arvore_%d" % int(Mapa._acaso(gx, gy, 6) * 5.99)]
+				var rp: Rect2 = pc["r"]
+				ci.draw_texture_rect_region(atlas, Rect2((a - pc["pe"]).round(), rp.size), rp)
+
+
 func _pintar_planta(ci: Control, m: Mundo, p: Dictionary, pl: Dictionary) -> void:
 	var rc := Rect2(Vector2.ZERO, Vector2(60, 60))
 	for v: Vector2 in pl["chao"]:
@@ -324,6 +356,7 @@ func _pintar_planta(ci: Control, m: Mundo, p: Dictionary, pl: Dictionary) -> voi
 		var h := Vector2(Mapa._acaso(k1, 1, 5), Mapa._acaso(k1, 2, 5)) * ci.size
 		ci.draw_circle(h, 10.0 + 34.0 * Mapa._acaso(k1, 3, 5), Color(fundo.lightened(0.10) if k1 % 2 == 0 else fundo.darkened(0.10), 0.16))
 	ci.draw_set_transform(o, 0.0, Vector2(f, f))
+	_arvoredo(ci, pl, rc, f, TerrenoMundo.regiao(p["x"], p["y"]), false)
 	jogo.mapa._pintar_chao_cidade(ci, _i, p, pl, Vector2.ZERO)
 	var pecas := Planta.pecas_de(_i, p)
 	var posto := false
@@ -334,6 +367,7 @@ func _pintar_planta(ci: Control, m: Mundo, p: Dictionary, pl: Dictionary) -> voi
 		Mapa._peca_cidade(ci, int(q[1]), Vector2(float(q[2]), float(q[3] if q.size() > 3 else q[0]) * 0.5))
 	if not posto:
 		ci.draw_texture(Mapa.tex(p["modelo"]), -(mo["pe"] as Vector2))
+	_arvoredo(ci, pl, rc, f, TerrenoMundo.regiao(p["x"], p["y"]), true)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_sitios.clear()
 	for k: String in pl["lotes"]:
@@ -352,11 +386,11 @@ func _pintar_planta(ci: Control, m: Mundo, p: Dictionary, pl: Dictionary) -> voi
 		var sel := k == _escolhido
 		if n == 0:
 			ci.draw_arc(o + Vector2(v2.x, v2.y * 0.5) * f, 26.0 * f, 0, TAU, 28, Color(1, 0.95, 0.8, 0.9), 2.0)
-		ci.draw_rect(cx, Color(0.10, 0.07, 0.06, 0.86))
-		ci.draw_rect(cx, Color("ffd766") if sel else Color(0.86, 0.72, 0.48, 0.55), false, 2.0 if sel else 1.0)
-		ci.draw_string(Tema.texto_forte, cx.position + Vector2(7, 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("f6e9cf") if n > 0 else Color("b8a888"))
+		ci.draw_rect(cx, Color("efd9a8"))
+		ci.draw_rect(cx, Color("a8242a") if sel else Color("7a5230"), false, 2.0 if sel else 1.0)
+		ci.draw_string(Tema.texto_forte, cx.position + Vector2(7, 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Tema.OSSO if n > 0 else Tema.CINZA)
 		for d in 3:
-			ci.draw_circle(cx.position + Vector2(cx.size.x / 2.0 + (d - 1) * 9.0, 20.5), 2.8, Color("ffd766") if d < n else Color(0.45, 0.38, 0.32))
+			ci.draw_circle(cx.position + Vector2(cx.size.x / 2.0 + (d - 1) * 9.0, 20.5), 2.8, Color("a8242a") if d < n else Color("c9ab78"))
 
 
 ## O que decides numa terra tua.
@@ -397,6 +431,7 @@ func _governo(m: Mundo, p: Dictionary, _eu: Hoste) -> void:
 		var qw := Quadro.new()
 		qw.custom_minimum_size = Vector2(230, 200)
 		qw.clip_contents = true
+		Ui.emoldurar(qw)
 		qw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		qw.pintor = func(ci: Control) -> void:
 			ci.draw_rect(Rect2(0, 0, 230, 200), Color("3d5a45"))
@@ -441,9 +476,7 @@ func _cerco(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 		ba.custom_minimum_size = Vector2(420, 18)
 		var fr := clampf(float(b[1]), 0.0, 1.0)
 		ba.pintor = func(ci: Control) -> void:
-			ci.draw_rect(Rect2(0, 3, 420, 12), Color(0.25, 0.17, 0.12, 0.5))
-			ci.draw_rect(Rect2(0, 3, 420 * fr, 12), Color("8f2a1f") if fr < 0.35 else Color("a07a3a"))
-			ci.draw_rect(Rect2(0, 3, 420, 12), Color("4a3220"), false, 1.0)
+			Ui.pintar_barra(ci, Rect2(1, 3, 418, 11), fr, Tema.CARMIM if fr < 0.35 else Tema.OURO)
 		l.add_child(ba)
 		l.add_child(_celula(String(b[2]), 200, 15))
 		_corpo.add_child(l)
@@ -519,13 +552,56 @@ func _trabalhos(m: Mundo, _p: Dictionary, _eu: Hoste) -> void:
 	var ts := Comercio.trabalhos(m, _i)
 	if ts.is_empty():
 		_corpo.add_child(ui._paragrafo(Lingua.t("Hoje não há trabalho para ti. Volta daqui a uns dias."), 16))
+	var g := HFlowContainer.new()
+	g.add_theme_constant_override("h_separation", 20)
+	_corpo.add_child(g)
 	for t in ts:
-		var l := _linha()
-		var tx := ui._paragrafo(descrever(m, t), 16)
-		tx.custom_minimum_size = Vector2(560, 0)
-		l.add_child(tx)
-		l.add_child(_bt(Lingua.t("Aceitar"), func() -> void: m.aceitar(t)))
-		_corpo.add_child(l)
+		_anuncio(g, m, t)
+
+
+## Um trabalho é um papel pregado à porta da taberna: o desenho, o que é, quanto pagam e o lacre para aceitar.
+func _anuncio(onde: Container, m: Mundo, t: Dictionary) -> void:
+	var cx := PanelContainer.new()
+	cx.add_theme_stylebox_override("panel", Tema.papel(8.0, 8.0, true))
+	cx.custom_minimum_size = Vector2(326, 0)
+	onde.add_child(cx)
+	var v := Ui.coluna(6)
+	cx.add_child(v)
+	var tit := Ui.texto(Lingua.t("Procurados") if t["tipo"] == "caca" else Lingua.t("Encomenda"), 24, Tema.CARMIM_TINTA, Tema.pixel)
+	tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tit)
+	if t["tipo"] == "caca":
+		v.add_child(Ui.soldados("levas", 9, Vector2(290, 112), 5))
+	else:
+		var q := Quadro.new()
+		q.custom_minimum_size = Vector2(290, 112)
+		q.clip_contents = true
+		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		var im := Mapa.tex(String(m.pov[int(t["para"])]["modelo"]))
+		q.pintor = func(ci: Control) -> void:
+			for y in range(0, 112, 4):
+				ci.draw_rect(Rect2(0, y, 290, 4), Color("5f86a8").lerp(Color("f0d9a0"), y / 100.0))
+			ci.draw_rect(Rect2(0, 78, 290, 34), Color("7c8a4a"))
+			var tam := im.get_size() * minf(270.0 / im.get_width(), 100.0 / im.get_height())
+			ci.draw_texture_rect(im, Rect2(Vector2(145.0 - tam.x / 2.0, 108.0 - tam.y), tam), false)
+			ci.draw_rect(Rect2(1, 1, 288, 110), Color("2a1509"), false, 3.0)
+			ci.draw_rect(Rect2(4, 4, 282, 104), Color("c99532"), false, 2.0)
+		v.add_child(q)
+	var tx := Ui.par(descrever(m, t), 15)
+	tx.custom_minimum_size = Vector2(290, 92)
+	v.add_child(tx)
+	var l := Ui.linha(8)
+	v.add_child(l)
+	l.add_child(Ui.icone("two-coins", 30.0, Color("b8801e")))
+	var ouro := Ui.texto(str(roundi(int(t["ouro"]) * float(Mundo.DIF_MAPA[m.dif]["paga"]))), 24, Tema.OSSO, Tema.texto_forte)
+	ouro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(ouro)
+	var b := Ui.botao(Lingua.t("Aceitar"), func() -> void:
+		m.aceitar(t)
+		refazer.call_deferred(), true, "", "check-mark")
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.add_child(b)
 
 
 static func descrever(m: Mundo, t: Dictionary) -> String:

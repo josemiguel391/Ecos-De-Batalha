@@ -1,6 +1,9 @@
 class_name PainelReino
 extends Node
-## As janelas do que é teu: a companhia e os heróis, as terras, as três árvores do saber, o livro de leis e os reinos.
+## As janelas do que é teu. A companhia, as terras, os reinos, a família e os espiões são páginas do livro do Gil;
+## o saber, as leis e a glória ficam na parede dos vitrais.
+
+const VITRAIS := ["saber", "leis", "gloria"]
 
 var ui: Interface
 var jogo: Jogo
@@ -68,11 +71,15 @@ static func novidade(m: Mundo, aba: String) -> bool:
 
 func refazer() -> void:
 	var m := jogo.mundo
+	var vit := _aba in VITRAIS
+	janela.vestir("vitral" if vit else "cronica", _aba == "companhia" and not m.herois.is_empty())
 	janela.limpar()
 	var t: Array = {"companhia": ["cavalry", "A companhia"], "terras": ["castle", "As tuas terras"], "saber": ["open-book", "Saber"], "leis": ["scales", "Livro de leis"], "reinos": ["crown", "Os reinos"], "familia": ["family-tree", "A tua casa"], "espias": ["drama-masks", "Espiões"], "gloria": ["laurels", "Glória"]}[_aba]
 	janela.titulo(t[0], Lingua.t(String(t[1])), "")
-	janela.abas([["companhia", Lingua.t("Companhia"), "cavalry", novidade(m, "companhia")], ["terras", Lingua.t("Terras"), "castle", novidade(m, "terras")], ["saber", Lingua.t("Saber"), "open-book", novidade(m, "saber")], ["leis", Lingua.t("Leis"), "scales", novidade(m, "leis")], ["reinos", Lingua.t("Reinos"), "crown"],
-		["familia", Lingua.t("Família"), "family-tree", novidade(m, "familia")], ["espias", Lingua.t("Espiões"), "drama-masks"], ["gloria", Lingua.t("Glória"), "laurels", novidade(m, "gloria")]], _aba)
+	var fitas: Array = []
+	for f: Array in [["companhia", "Companhia", "cavalry", "vermelho"], ["terras", "Terras", "castle", "verde"], ["saber", "Saber", "open-book", "azul"], ["leis", "Leis", "scales", "roxo"], ["reinos", "Reinos", "crown", "ambar"], ["familia", "Família", "family-tree", "vinho"], ["espias", "Espiões", "drama-masks", "negro"], ["gloria", "Glória", "laurels", "turquesa"]]:
+		fitas.append([f[0], Lingua.t(String(f[1])), f[2], novidade(m, f[0]), f[3]])
+	janela.abas(fitas, _aba)
 	call("_" + _aba + "_", janela.corpo, m)
 
 
@@ -87,129 +94,214 @@ func _bt(txt: String, faz: Callable, pode: bool = true, dica: String = "", ic: S
 # ---------- a companhia e os heróis ----------
 
 func _companhia_(c: VBoxContainer, m: Mundo) -> void:
-	c.add_child(Ui.par(Lingua.t("Começaram contigo, sem terra nem soldo. Na companhia ajudam a tropa; se os mandares governar uma cidade, é a cidade que ganha."), 15))
-	var fl := HFlowContainer.new()
-	fl.add_theme_constant_override("h_separation", 8)
-	fl.add_theme_constant_override("v_separation", 8)
-	c.add_child(fl)
-	if not m.herois.has(_heroi) and not m.herois.is_empty():
-		_heroi = m.herois.keys()[0]
-	for id: String in Herois.H:
-		if not m.herois.has(id):
-			continue
-		var h: Dictionary = m.herois[id]
-		var b := Button.new()
-		b.focus_mode = Control.FOCUS_NONE
-		b.toggle_mode = true
-		b.set_pressed_no_signal(id == _heroi)
-		b.custom_minimum_size = Vector2(92, 118)
-		var re := Ui.retrato(id, 1.5, not Herois.apto(m, id))
-		re.position = Vector2(7, 6)
-		b.add_child(re)
-		var n := Ui.texto(Lingua.t(String(Herois.H[id]["nome"])).split(" ")[0 if id != "inacia" and id != "bento" else 1] + " · " + str(int(h["n"])), 13, Tema.OSSO, Tema.texto_forte)
-		n.position = Vector2(8, 97)
-		b.add_child(n)
-		b.pressed.connect(func() -> void:
-			_heroi = id
-			refazer.call_deferred())
-		fl.add_child(b)
 	if m.herois.is_empty():
+		c.add_child(Ui.par(Lingua.t("Já não anda ninguém contigo dos que começaram."), 17))
 		return
-	var id2 := _heroi
-	var d: Dictionary = Herois.H[id2]
-	var e: Dictionary = m.herois[id2]
-	var cx := Ui.caixa()
-	c.add_child(cx)
-	var l := Ui.linha(18)
-	cx.add_child(l)
-	l.add_child(Ui.retrato(id2, 4.0, not Herois.apto(m, id2)))
-	var v := Ui.coluna(5)
+	if not m.herois.has(_heroi):
+		_heroi = m.herois.keys()[0]
+	_pagina_heroi(janela.esquerda_pag, m, _heroi)
+	_historia(janela.direita_pag, m, _heroi)
+
+
+## Página da esquerda: quem é, o que sabe fazer, onde anda e os outros nove.
+func _pagina_heroi(c: VBoxContainer, m: Mundo, id: String) -> void:
+	var d: Dictionary = Herois.H[id]
+	var e: Dictionary = m.herois[id]
+	var nome := Lingua.t(String(d["nome"]))
+	var cab := Ui.linha(6)
+	c.add_child(cab)
+	cab.add_child(Ui.inicial(nome.left(1), 0, 0.92))
+	var vn := Ui.coluna(-6)
+	vn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cab.add_child(vn)
+	vn.add_child(Ui.texto(nome.substr(1), 44 if nome.length() < 16 else 36, Tema.OSSO, Tema.pixel))
+	vn.add_child(Ui.texto(Lingua.t(String(d["titulo"])) + " · " + Lingua.t("nível %d") % int(e["n"]), 19, Tema.CARMIM_TINTA, Tema.texto_forte))
+	var l := Ui.linha(14)
+	c.add_child(l)
+	l.add_child(Ui.quadro(id, not Herois.apto(m, id)))
+	var v := Ui.coluna(7)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.add_child(v)
-	v.add_child(Ui.texto(Lingua.t(String(d["nome"])), 23, Tema.OSSO, Tema.pixel))
-	v.add_child(Ui.texto(Lingua.t(String(d["titulo"])) + " · " + Lingua.t("nível %d") % int(e["n"]), 15, Tema.OURO_TINTA, Tema.texto_forte))
-	v.add_child(Ui.par(Lingua.t(String(d["feitio"])), 16, Tema.CLARO))
-	for b2: Array in [["Experiência", float(e["xp"]) / Herois.precisa(int(e["n"])), Color("6fb0e8")], ["Lealdade", float(e["leal"]) / 100.0, Color("e2b04a")]]:
-		var lb := Ui.linha(8)
-		var nm := Ui.texto(Lingua.t(String(b2[0])), 14)
-		nm.custom_minimum_size = Vector2(96, 0)
-		lb.add_child(nm)
-		lb.add_child(Ui.barra(b2[1], b2[2], 200.0))
-		v.add_child(lb)
+	v.add_child(Ui.par(Lingua.t(String(d["feitio"])), 17, Tema.OSSO))
+	var lx := Ui.linha(8)
+	v.add_child(lx)
+	var nx := Ui.texto(Lingua.t("Experiência"), 15, Tema.CLARO, Tema.texto_forte)
+	nx.custom_minimum_size = Vector2(88, 0)
+	lx.add_child(nx)
+	lx.add_child(Ui.barra(float(e["xp"]) / Herois.precisa(int(e["n"])), Tema.AZUL, 148.0, 10.0))
+	var ll := Ui.linha(3)
+	v.add_child(ll)
+	var nl := Ui.texto(Lingua.t("Lealdade"), 15, Tema.CLARO, Tema.texto_forte)
+	nl.custom_minimum_size = Vector2(88, 0)
+	ll.add_child(nl)
+	ll.tooltip_text = "%d%%" % roundi(float(e["leal"]))
+	ll.mouse_filter = Control.MOUSE_FILTER_STOP
+	for k in 5:
+		ll.add_child(Ui.icone("hearts", 24.0, Tema.CARMIM if float(e["leal"]) > k * 20.0 + 10.0 else Color(Tema.CINZA, 0.4)))
 	if float(e["ferido"]) > 0.0:
 		v.add_child(Ui.texto(Lingua.t("Ferido: faltam %d dias.") % ceili(float(e["ferido"])), 15, Tema.CARMIM_TINTA))
-	v.add_child(Ui.texto(Lingua.t("Onde anda:"), 14, Tema.CINZA))
+	for k2 in 3:
+		v.add_child(_habilidade(d, e, k2))
 	var lo := HFlowContainer.new()
-	v.add_child(lo)
-	var bc := _bt(Lingua.t("Com a companhia"), func() -> void: Herois.mandar(m, id2, -1))
+	c.add_child(lo)
+	var bc := _bt(Lingua.t("Com a companhia"), func() -> void: Herois.mandar(m, id, -1))
 	bc.toggle_mode = true
 	bc.set_pressed_no_signal(int(e["onde"]) < 0)
 	lo.add_child(bc)
-	for i in Cidades.minhas(m):
-		if m.pov[i]["tipo"] == "aldeia" or lo.get_child_count() > 7:
-			continue
-		var bg := _bt(Lingua.t("Governar %s") % Lingua.t(String(m.pov[i]["nome"])), func() -> void: Herois.mandar(m, id2, i))
+	var terras := Cidades.minhas(m).filter(func(i: int) -> bool: return m.pov[i]["tipo"] != "aldeia")
+	if not terras.is_empty():
+		var onde := int(e["onde"])
+		var bg := MenuButton.new()
+		bg.flat = false
 		bg.toggle_mode = true
-		bg.set_pressed_no_signal(int(e["onde"]) == i)
+		bg.text = (Lingua.t("Governar %s") % Lingua.t(String(m.pov[onde]["nome"])) if onde >= 0 else Lingua.t("Governar") + "…")
+		bg.set_pressed_no_signal(onde >= 0)
+		var pm := bg.get_popup()
+		for i: int in terras:
+			var ja := Herois.governador(m, i)
+			pm.add_item(Lingua.t(String(m.pov[i]["nome"])) + (" · " + Lingua.t(String(Herois.H[ja]["nome"])) if ja != "" and ja != id else ""), i)
+		pm.id_pressed.connect(func(i: int) -> void:
+			Herois.mandar(m, id, i)
+			refazer.call_deferred())
 		lo.add_child(bg)
-	var hv := Ui.coluna(8)
-	hv.custom_minimum_size = Vector2(330, 0)
-	l.add_child(hv)
-	for k in 3:
-		var ok: bool = int(e["n"]) >= int(Herois.NIVEIS[k])
-		var ch := Ui.caixa(Color(0.17, 0.21, 0.26, 0.9) if ok else Color(0.09, 0.11, 0.14, 0.8), Color("b08a4c") if ok else Color(0.3, 0.33, 0.37, 0.5))
-		hv.add_child(ch)
-		var lh := Ui.linha(10)
-		ch.add_child(lh)
-		lh.add_child(Ui.icone(d["ic"] if ok else "padlock", 28.0, Tema.OURO_TINTA if ok else Tema.CINZA))
-		var vh := Ui.coluna(0)
-		vh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lh.add_child(vh)
-		vh.add_child(Ui.texto(Lingua.t(String(d["hab"][k][0])) + ("" if ok else "  · " + Lingua.t("nível %d") % Herois.NIVEIS[k]), 16, Tema.OSSO if ok else Tema.CINZA, Tema.texto_forte))
-		vh.add_child(Ui.par(Lingua.t(String(d["hab"][k][1])), 14, Tema.CLARO if ok else Tema.CINZA))
+	c.add_child(ui._ornamento())
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 4)
+	g.add_theme_constant_override("v_separation", 0)
+	c.add_child(g)
+	for h: String in Herois.H:
+		if m.herois.has(h):
+			g.add_child(_medalha(m, h))
 
 
-	_historia(c, m, id2)
+func _habilidade(d: Dictionary, e: Dictionary, k: int) -> Control:
+	var ok: bool = int(e["n"]) >= int(Herois.NIVEIS[k])
+	var l := Ui.linha(8)
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(38, 38)
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := String(d["ic"])
+	q.pintor = func(ci: Control) -> void:
+		if ok:
+			Ui.pintar_lacre(ci, Vector2(19, 19), "ouro", 1, ic, 20.0, 0.0, 0.62)
+		else:
+			ci.draw_arc(Vector2(19, 19), 16.0, 0, TAU, 32, Color(Tema.CINZA, 0.7), 1.5, true)
+			Ui.desenhar_icone(ci, "padlock", Rect2(10, 10, 18, 18), Color(Tema.CINZA, 0.8))
+	l.add_child(q)
+	var v := Ui.coluna(-4)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(v)
+	v.add_child(Ui.texto(Lingua.t(String(d["hab"][k][0])) + ("" if ok else " · " + Lingua.t("nível %d") % Herois.NIVEIS[k]), 15, Tema.OSSO if ok else Tema.CINZA, Tema.texto_forte))
+	v.add_child(Ui.par(Lingua.t(String(d["hab"][k][1])), 14, Tema.CARMIM_TINTA if ok else Tema.CINZA))
+	return l
 
 
-## A história do companheiro escolhido: onde vai, o que falta e, no fim, a escolha.
+func _medalha(m: Mundo, id: String) -> Control:
+	var n := Lingua.t(String(Herois.H[id]["nome"])).split(" ")[0 if id != "inacia" and id != "bento" else 1]
+	var b := Ui._vazio(Lingua.t(String(Herois.H[id]["nome"])) + " · " + Lingua.t(String(Herois.H[id]["titulo"])), Vector2(95, 116))
+	b.pressed.connect(func() -> void:
+		_heroi = id
+		refazer.call_deferred())
+	var md := Ui.medalha(id, id == _heroi, not Herois.apto(m, id))
+	b.add_child(md)
+	var sinal: bool = Missoes.a_escolher(m, id) or (not Missoes.de(m, id).is_empty() and int(Missoes.de(m, id)["p"]) == 0 and not m.herois[id]["mis"].get("visto", false))
+	var q: Quadro = b.get_meta("q")
+	b.move_child(q, 1)
+	q.pintor = func(ci: Control) -> void:
+		var f := Tema.texto_forte
+		var w := f.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		ci.draw_string(f, Vector2(52.0 - w / 2.0, 113), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Tema.CARMIM_TINTA if id == _heroi or b.is_hovered() else Tema.OSSO)
+		if sinal:
+			Ui.rubi(ci, Vector2(82, 20))
+	return b
+
+
+## Página da direita: a história do companheiro escolhido. Onde vai, o que falta e, no fim, a escolha.
 func _historia(c: VBoxContainer, m: Mundo, id: String) -> void:
 	var q := Missoes.de(m, id)
 	var st: Dictionary = Missoes.S[id]
-	var cx := Ui.caixa(Color(0.20, 0.15, 0.09, 0.9) if not q.is_empty() and int(q["p"]) < 3 else Color(0.10, 0.13, 0.17, 0.6), Color("b08a4c") if not q.is_empty() else Color(0.4, 0.42, 0.45, 0.4))
-	c.add_child(cx)
-	var l := Ui.linha(14)
-	cx.add_child(l)
-	l.add_child(Ui.icone("open-book", 34.0, Tema.OURO_TINTA if not q.is_empty() else Tema.CINZA))
-	var v := Ui.coluna(5)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_child(v)
+	var cb := Ui.texto("· " + Lingua.t("Contado pelo Gil, que exagera") + " ·", 16, Tema.CINZA, Tema.texto_forte)
+	cb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(cb)
 	if q.is_empty():
-		v.add_child(Ui.par(Lingua.t("Ainda não te contou a história dele. Os companheiros falam quando confiam em ti: vence, paga a horas e sobe-os de nível."), 15, Tema.CINZA))
+		var es := Control.new()
+		es.custom_minimum_size = Vector2(0, 130)
+		c.add_child(es)
+		var pv := Ui.par(Lingua.t("Ainda não te contou a história dele. Os companheiros falam quando confiam em ti: vence, paga a horas e sobe-os de nível."), 19, Tema.CLARO)
+		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.add_child(pv)
+		c.add_child(_caracol())
 		return
 	m.herois[id]["mis"]["visto"] = true
-	v.add_child(Ui.texto(Lingua.t(String(st["nome"])), 18, Tema.OSSO, Tema.pixel))
-	if int(q["p"]) == 3:
-		v.add_child(Ui.par(Lingua.t(String(st["op"][int(q["op"])][2])), 15))
+	var tt := Ui.texto(Lingua.t(String(st["nome"])), 34, Tema.CARMIM_TINTA, Tema.pixel)
+	tt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(tt)
+	c.add_child(Ui.cena(id))
+	var fim: bool = int(q["p"]) == 3
+	var txt := Lingua.t(String(st["op"][int(q["op"])][2])) if fim else Lingua.t(String(st["ini"]))
+	var l := Ui.linha(10)
+	c.add_child(l)
+	l.add_child(Ui.inicial(txt.left(1), 1, 0.8))
+	l.add_child(Ui.par(txt.substr(1), 18, Tema.OSSO))
+	if fim:
+		c.add_child(_caracol())
 		return
-	v.add_child(Ui.par(Lingua.t(String(st["ini"])), 15))
 	if int(q["p"]) == 2:
-		v.add_child(Ui.par(Lingua.t(String(st["fim"])), 16, Tema.OSSO))
-		var lo := Ui.linha(8)
-		v.add_child(lo)
+		c.add_child(Ui.par(Lingua.t(String(st["fim"])), 18, Tema.OSSO))
+		var pg := Ui.texto(Lingua.t("O que fazes?"), 20, Tema.CARMIM_TINTA, Tema.texto_forte)
+		pg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.add_child(pg)
 		for k in 2:
-			lo.add_child(_bt(Lingua.t(String(st["op"][k][0])), func() -> void: Missoes.escolher(m, id, k), true, _efeitos(st["op"][k][1])))
+			c.add_child(_escolha(Lingua.t(String(st["op"][k][0])), " · ".join(_efeitos(st["op"][k][1]).split("\n")), "vermelho" if k == 0 else "negro", String(Herois.H[id]["ic"]) if k == 0 else "crown", func() -> void: Missoes.escolher(m, id, k)))
 		return
 	var e := Missoes.etapa(m, id)
-	v.add_child(Ui.par(Lingua.t(String(e["txt"])), 16, Tema.OURO_TINTA))
+	c.add_child(Ui.par(Lingua.t(String(e["txt"])), 18, Tema.OURO_TINTA))
 	if e["t"] == "ouro":
-		v.add_child(_bt(Lingua.t("Pagar %d") % int(e["q"]), func() -> void: Missoes.pagar(m, id), m.jogador().ouro >= int(e["q"]), "", "coins"))
+		c.add_child(_bt(Lingua.t("Pagar %d") % int(e["q"]), func() -> void: Missoes.pagar(m, id), m.jogador().ouro >= int(e["q"]), "", "coins"))
 	else:
-		v.add_child(Ui.botao(Lingua.t("Ver no mapa"), func() -> void:
+		c.add_child(Ui.botao(Lingua.t("Ver no mapa"), func() -> void:
 			fechar()
 			var p := ui.painel_mapa.sitio_da_missao(m, id)
 			jogo.mapa.ir_para_mini(p / Vector2(Mundo.LARG, Mundo.ALT)), true, "", "position-marker"))
-		(v.get_child(v.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		(c.get_child(c.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	c.add_child(_caracol())
+
+
+## O cavaleiro montado num caracol, que os monges desenhavam nas margens.
+func _caracol() -> Control:
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(0, 160)
+	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	q.pintor = func(ci: Control) -> void:
+		var t := Tema.tx("caracol")
+		ci.draw_texture(t, Vector2(ci.size.x - t.get_width() - 20.0, 0))
+	return q
+
+
+## Uma decisão: uma tira de pergaminho com um lacre.
+func _escolha(txt: String, sub: String, cor: String, ic: String, faz: Callable) -> Button:
+	var b := Ui._vazio("", Vector2(516, 72))
+	b.pressed.connect(func() -> void:
+		faz.call()
+		refazer.call_deferred())
+	var fundo := Tema.papel(0.0, 0.0, true)
+	var q: Quadro = b.get_meta("q")
+	q.pintor = func(ci: Control) -> void:
+		ci.draw_style_box(fundo, Rect2(34, 5, ci.size.x - 38.0, 60))
+		if b.is_hovered():
+			ci.draw_rect(Rect2(40, 10, ci.size.x - 50.0, 50), Color(Tema.OURO, 0.22))
+		Ui.pintar_lacre(ci, Vector2(38, 36), cor, 0, ic, 29.0, 0.15 if b.is_hovered() else 0.0, 0.84)
+		var f := Tema.pixel
+		ci.draw_string(f, Vector2(88, 34 if sub != "" else 43), txt, HORIZONTAL_ALIGNMENT_LEFT, ci.size.x - 96.0, 22 if f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x < ci.size.x - 100.0 else 18, Tema.CARMIM_TINTA if b.is_hovered() else Tema.OSSO)
+		var tm := 15
+		while tm > 11 and Tema.texto.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, tm).x > ci.size.x - 108.0:
+			tm -= 1
+		ci.draw_string(Tema.texto, Vector2(89, 54), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, tm, Tema.CINZA)
+	return b
 
 
 const EF_NOME := {"golpe": "Golpe", "guarda": "Defesa", "moral": "Moral", "marcha": "Marcha", "vista": "Vista", "cura": "Cura", "cerco_frio": "Resistência nos cercos", "esperanca": "Esperança", "zanga": "Zanga", "obra_dias": "Duração das obras", "relacao": "Valor das ofertas", "comercio": "Comércio", "recruta": "Recrutas", "mar": "Velocidade no mar", "presas": "Ouro das presas", "bencao": "Duração das bênçãos", "espia_h": "Sorte dos espiões", "votos": "Preço dos votos", "renda": "Renda", "saber": "Saber por dia"}
@@ -246,12 +338,12 @@ func _terras_(c: VBoxContainer, m: Mundo) -> void:
 		c.add_child(cx)
 		var l := Ui.linha(14)
 		cx.add_child(l)
-		l.add_child(Ui.icone({"cidade": "castle", "vila": "village", "aldeia": "huts-village"}[p["tipo"]], 34.0))
+		var gv := Herois.governador(m, i)
+		l.add_child(Ui.icone({"cidade": "castle", "vila": "village", "aldeia": "huts-village"}[p["tipo"]], 34.0) if gv == "" else Ui.retrato(gv, 1.0))
 		var v := Ui.coluna(1)
 		v.custom_minimum_size = Vector2(230, 0)
 		l.add_child(v)
 		v.add_child(Ui.texto(Lingua.t(String(p["nome"])), 19, Tema.OSSO, Tema.pixel))
-		var gv := Herois.governador(m, i)
 		v.add_child(Ui.texto(Lingua.t("Governa: %s") % Lingua.t(String(Herois.H[gv]["nome"])) if gv != "" else Lingua.t("Sem governador"), 13, Tema.CINZA))
 		for q: Array in [["coins", "+%d" % Cidades.renda(m, i), "Renda por dia"], ["shield", "%d" % int(p["guarda"]), "Guarnição"]]:
 			var ch := Ui.chip(q[0], Lingua.t(String(q[2])))
@@ -260,11 +352,11 @@ func _terras_(c: VBoxContainer, m: Mundo) -> void:
 			l.add_child(ch)
 		if Vida.tem(m, i):
 			var vd: Dictionary = p["vida"]
-			for b: Array in [["candle-flame", float(vd["esperanca"]), Color("6fb0e8")], ["fist", float(vd["zanga"]), Color("e0634a")]]:
+			for b: Array in [["candle-flame", float(vd["esperanca"]), Tema.AZUL], ["fist", float(vd["zanga"]), Tema.CARMIM]]:
 				l.add_child(Ui.icone(b[0], 18.0, b[2]))
 				l.add_child(Ui.barra(float(b[1]) / 100.0, b[2], 90.0))
 			if vd["caso"] != "":
-				l.add_child(Ui.icone("info", 24.0, Color("ffb060")))
+				l.add_child(Ui.icone("info", 24.0, Tema.CARMIM_TINTA))
 		var es := Control.new()
 		es.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.add_child(es)
@@ -296,9 +388,10 @@ func _saber_(c: VBoxContainer, m: Mundo) -> void:
 	var es := Ui.par(Lingua.t("A estudar: %s (%d de %d, faltam %d dias)") % [Lingua.t(String(Saber.NOS[id]["nome"])), int(m.pontos.get(_arvore, 0.0)), Saber.custo(id), maxi(1, ceili((Saber.custo(id) - float(m.pontos.get(_arvore, 0.0))) / maxf(0.1, pd[_arvore])))] if id != "" else Lingua.t("Escolhe o que estudar a seguir."), 15, Tema.AZUL_TINTA if id != "" else Tema.OURO_TINTA)
 	l.add_child(es)
 	var q := Quadro.new()
-	q.custom_minimum_size = Vector2(960, 400)
+	q.custom_minimum_size = Vector2(1096, 400)
 	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var sitio := func(n: Dictionary) -> Rect2: return Rect2(6 + int(n["c"]) * 193, 8 + int(n["l"]) * 98, 172, 76)
+	var sitio := func(n: Dictionary) -> Rect2: return Rect2(6 + int(n["c"]) * 224, 8 + int(n["l"]) * 98, 192, 78)
+	var caixas := {"sim": Tema.cartao("sim"), "": Tema.cartao(""), "nao": Tema.cartao("nao")}
 	q.pintor = func(ci: Control) -> void:
 		for k: String in Saber.NOS:
 			var n: Dictionary = Saber.NOS[k]
@@ -310,7 +403,7 @@ func _saber_(c: VBoxContainer, m: Mundo) -> void:
 				var p0 := Vector2(ro.end.x, ro.get_center().y)
 				var p1 := Vector2(r.position.x, r.get_center().y)
 				var mx := p1.x - 11.0
-				var cl := Color("e0b45c") if o in m.sabidos else Color(0.38, 0.43, 0.49)
+				var cl := Tema.OURO if o in m.sabidos else Color(Tema.CINZA, 0.6)
 				ci.draw_polyline(PackedVector2Array([p0, Vector2(mx, p0.y), Vector2(mx, p1.y), p1]), cl, 2.0)
 		for k2: String in Saber.NOS:
 			var n2: Dictionary = Saber.NOS[k2]
@@ -319,18 +412,19 @@ func _saber_(c: VBoxContainer, m: Mundo) -> void:
 			var r2: Rect2 = sitio.call(n2)
 			var tem: bool = k2 in m.sabidos
 			var da := Saber.pode(m, k2)
-			var fd := Color("5a4720") if tem else (Color("26323f") if da else Color("171c23"))
-			ci.draw_style_box(Tema.caixa(fd, Color("f0cd84") if tem or k2 == _no else (Color("6c8296") if da else Color(0.28, 0.32, 0.37)), 6), r2)
+			ci.draw_style_box(caixas["sim" if tem else ("" if da else "nao")], r2)
+			if k2 == _no:
+				ci.draw_rect(r2.grow(1.0), Tema.OURO_TINTA, false, 2.0)
 			if String(m.estudo.get(_arvore, "")) == k2:
-				ci.draw_rect(Rect2(r2.position + Vector2(5, 69), Vector2(162.0 * clampf(float(m.pontos.get(_arvore, 0.0)) / Saber.custo(k2), 0.0, 1.0), 4)), Color("8fc1f0"))
+				ci.draw_rect(Rect2(r2.position + Vector2(8, 69), Vector2(176.0 * clampf(float(m.pontos.get(_arvore, 0.0)) / Saber.custo(k2), 0.0, 1.0), 4)), Tema.AZUL)
 			if n2.has("forma"):
-				ci.draw_rect(Rect2(r2.position + Vector2(1, 6), Vector2(3, 64)), Color("e5553f") if m.governo != k2 else Color("8fd07a"))
-			Ui.desenhar_icone(ci, n2["ic"], Rect2(r2.position + Vector2(9, 14), Vector2(42, 42)), Color("ffe2a0") if tem else (Color("dfe7ee") if da else Color("5d6874")))
+				ci.draw_rect(Rect2(r2.position + Vector2(1, 6), Vector2(3, 64)), Tema.CARMIM if m.governo != k2 else Tema.VERDE)
+			Ui.desenhar_icone(ci, n2["ic"], Rect2(r2.position + Vector2(9, 14), Vector2(42, 42)), Tema.ACESO if tem else (Tema.OSSO if da else Color(Tema.CINZA, 0.6)))
 			var tx := Lingua.t(String(n2["nome"]))
-			var larg := 112.0
-			ci.draw_multiline_string(Tema.texto_forte, r2.position + Vector2(57, 24 if Tema.texto_forte.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > larg else 33), tx, HORIZONTAL_ALIGNMENT_LEFT, larg, 15, 2, Tema.OSSO if tem or da else Tema.CINZA)
+			var larg := 130.0
+			ci.draw_multiline_string(Tema.texto_forte, r2.position + Vector2(57, 24 if Tema.texto_forte.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x > larg else 33), tx, HORIZONTAL_ALIGNMENT_LEFT, larg, 17, 2, Tema.OSSO if tem or da else Tema.CINZA)
 			if not tem:
-				ci.draw_string(Tema.texto, r2.position + Vector2(57, 62), Lingua.t("%d pontos") % Saber.custo(k2), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Tema.CINZA)
+				ci.draw_string(Tema.texto, r2.position + Vector2(57, 62), Lingua.t("%d pontos") % Saber.custo(k2), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Tema.CINZA)
 	q.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			for k3: String in Saber.NOS:
@@ -379,11 +473,11 @@ func _leis_(c: VBoxContainer, m: Mundo) -> void:
 				continue
 			var feita: bool = id in m.livro
 			var pode := Vida.pode_lei(m, id)
-			var cx := Ui.caixa(Color("5a4720") if feita else Color(0.12, 0.16, 0.20, 0.9 if pode else 0.6), Color("f0cd84") if feita else Color(0.42, 0.48, 0.55, 0.7 if pode else 0.3), 10.0, 7.0)
+			var cx := Ui.caixa("sim" if feita else ("" if pode else "nao"), 11.0, 6.0)
 			v.add_child(cx)
 			var l := Ui.linha(10)
 			cx.add_child(l)
-			l.add_child(Ui.icone(le["ic"], 30.0, Color("ffe2a0") if feita else (Tema.OSSO if pode else Tema.CINZA)))
+			l.add_child(Ui.icone(le["ic"], 30.0, Tema.ACESO if feita else (Tema.OSSO if pode else Tema.CINZA)))
 			var t := Ui.coluna(0)
 			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.add_child(t)
@@ -392,7 +486,7 @@ func _leis_(c: VBoxContainer, m: Mundo) -> void:
 			if pode and not Cidades.minhas(m).is_empty():
 				l.add_child(_bt(Lingua.t("Assinar"), func() -> void: Vida.assinar(m, id)))
 			elif feita:
-				l.add_child(Ui.icone("check-mark", 20.0, Color("8fd07a")))
+				l.add_child(Ui.icone("check-mark", 20.0, Tema.VERDE))
 
 
 # ---------- os reinos ----------
@@ -401,7 +495,7 @@ func _reinos_(c: VBoxContainer, m: Mundo) -> void:
 	c.add_child(Ui.par(Lingua.t("Para ofertas, paz, alianças ou guerra, fala com o senhor da terra numa cidade do reino. As eleições são em Serenna e as cartas de corso em Porto Fortuna."), 15))
 	for r in range(1, 9):
 		var re: Dictionary = Mundo.REINOS[r]
-		var cx := Ui.caixa(Color(0.10, 0.13, 0.17, 0.75), Color(re["cor"], 0.8), 12.0, 7.0)
+		var cx := Ui.caixa("", 14.0, 6.0)
 		c.add_child(cx)
 		var l := Ui.linha(14)
 		cx.add_child(l)
@@ -430,7 +524,7 @@ func _reinos_(c: VBoxContainer, m: Mundo) -> void:
 		var gu := Ui.par(Lingua.t("Em guerra com: %s.") % ", ".join(ini) if not ini.is_empty() else "", 14, Tema.CLARO, 250)
 		l.add_child(gu)
 		if r < 8:
-			l.add_child(Ui.barra((m.relacao[r] + 100.0) / 200.0, Color("8fd07a") if m.relacao[r] >= 15.0 else (Color("e0634a") if m.relacao[r] < -30.0 else Color("e2b04a")), 130.0, 9.0, 0.35))
+			l.add_child(Ui.barra((m.relacao[r] + 100.0) / 200.0, Tema.VERDE if m.relacao[r] >= 15.0 else (Tema.CARMIM if m.relacao[r] < -30.0 else Tema.OURO), 130.0, 9.0, 0.35))
 			l.add_child(Ui.texto(PainelPovoacao.humor(m.relacao[r]), 14))
 		var es: Array[String] = []
 		if m.jurado == r:
@@ -457,7 +551,7 @@ func _familia_(c: VBoxContainer, m: Mundo) -> void:
 	l0.add_child(lf)
 	lf.add_child(Ui.texto(Lingua.t("Feridas por sarar:"), 15))
 	for k in 3:
-		lf.add_child(Ui.icone("arm-bandage", 22.0, Color("e0634a") if k < int(fa["feridas"]) else Color(0.35, 0.38, 0.42)))
+		lf.add_child(Ui.icone("arm-bandage", 22.0, Tema.CARMIM if k < int(fa["feridas"]) else Color(Tema.CINZA, 0.45)))
 	c.add_child(Ui.par(Lingua.t("Se perderes batalhas com a tua guarda desfeita, ficas ferido. À terceira ferida por sarar, morres e manda quem herdar. Cada dois dias contam um ano de vida."), 14, Tema.CINZA))
 	var par: Dictionary = fa["par"]
 	if par.is_empty():
@@ -503,18 +597,22 @@ func _familia_(c: VBoxContainer, m: Mundo) -> void:
 		l2.add_child(v2)
 		v2.add_child(Ui.texto(String(f["nome"]), 17, Tema.OSSO, Tema.pixel))
 		v2.add_child(Ui.texto(Lingua.t("%d anos") % id + (" · " + Lingua.t("herda") if k3 == int(fa["herdeiro"]) else "") + (" · " + Lingua.t("casou fora") if f.get("fora", false) else ""), 14, Tema.CINZA))
+		var fl2 := HFlowContainer.new()          # se os botões não couberem, passam para a linha de baixo
+		fl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fl2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l2.add_child(fl2)
 		if f["mestre"] != "":
-			l2.add_child(Ui.texto(Lingua.t(String(Dinastia.MESTRES[f["mestre"]]["nome"])) + ". " + Lingua.t(String(Dinastia.MESTRES[f["mestre"]]["faz"])), 14))
+			fl2.add_child(Ui.texto(Lingua.t(String(Dinastia.MESTRES[f["mestre"]]["nome"])) + ". " + Lingua.t(String(Dinastia.MESTRES[f["mestre"]]["faz"])), 14))
 		elif id >= 6:
-			l2.add_child(Ui.texto(Lingua.t("Escolhe um mestre (120):"), 14, Tema.OURO_TINTA))
+			fl2.add_child(Ui.texto(Lingua.t("Escolhe um mestre (120):"), 14, Tema.OURO_TINTA))
 			for ms: String in Dinastia.MESTRES:
-				l2.add_child(_bt(Lingua.t(String(Dinastia.MESTRES[ms]["nome"])), func() -> void: Dinastia.educar(m, k3, ms), m.jogador().ouro >= 120, Lingua.t(String(Dinastia.MESTRES[ms]["faz"])), Dinastia.MESTRES[ms]["ic"]))
+				fl2.add_child(_bt(Lingua.t(String(Dinastia.MESTRES[ms]["nome"])), func() -> void: Dinastia.educar(m, k3, ms), m.jogador().ouro >= 120, Lingua.t(String(Dinastia.MESTRES[ms]["faz"])), Dinastia.MESTRES[ms]["ic"]))
 		if not f.get("fora", false) and k3 != int(fa["herdeiro"]) and (f["mestre"] != "" or id < 6):
-			l2.add_child(_bt(Lingua.t("Fazer herdeiro"), func() -> void: fa["herdeiro"] = k3))
+			fl2.add_child(_bt(Lingua.t("Fazer herdeiro"), func() -> void: fa["herdeiro"] = k3))
 			if id >= Dinastia.ADULTO:
 				for r2 in range(1, 8):
-					if not m.em_guerra(0, r2) and m.relacao[r2] >= 10.0 and r2 not in m.aliados and l2.get_child_count() < 8:
-						l2.add_child(_bt(Lingua.t("Casar em %s") % Lingua.t(String(Mundo.REINOS[r2]["curto"])), func() -> void: Dinastia.casar_filho(m, k3, r2), true, Lingua.t("Ganhas um aliado."), "ring"))
+					if not m.em_guerra(0, r2) and m.relacao[r2] >= 10.0 and r2 not in m.aliados and fl2.get_child_count() < 6:
+						fl2.add_child(_bt(Lingua.t("Casar em %s") % Lingua.t(String(Mundo.REINOS[r2]["curto"])), func() -> void: Dinastia.casar_filho(m, k3, r2), true, Lingua.t("Ganhas um aliado."), "ring"))
 
 
 # ---------- os espiões ----------
@@ -569,25 +667,39 @@ func _espias_(c: VBoxContainer, m: Mundo) -> void:
 
 func _gloria_(c: VBoxContainer, m: Mundo) -> void:
 	m.gloria["viu"] = true
-	c.add_child(Ui.par(Lingua.t("Há quatro maneiras de ganhar. Basta uma, e depois podes continuar a jogar."), 16))
+	c.add_child(Ui.par(Lingua.t("Há quatro maneiras de ganhar. Basta uma, e depois podes continuar a jogar.") + " " + Lingua.t("Cada janela acende-se à medida que lá chegas."), 17))
+	var h := Ui.linha(14)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_child(h)
 	for id: String in Vitoria.M:
 		var o: Dictionary = Vitoria.M[id]
 		var q := Vitoria.medida(m, id)
-		var feito: bool = String(m.gloria.get("ganhou", "")) == id
-		var cx := Ui.caixa(Color("5a4720") if feito else Color(0.10, 0.13, 0.17, 0.75), Color("f0cd84") if feito else Color(0.45, 0.42, 0.34, 0.45))
-		c.add_child(cx)
-		var l := Ui.linha(16)
-		cx.add_child(l)
-		l.add_child(Ui.icone(o["ic"], 44.0))
-		var v := Ui.coluna(3)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.add_child(v)
-		v.add_child(Ui.texto(Lingua.t(String(o["nome"])), 19, Tema.OSSO, Tema.pixel))
-		v.add_child(Ui.texto(Lingua.t(String(o["faz"])), 15))
-		l.add_child(Ui.barra(float(q[0]) / float(q[1]), Color("e2b04a"), 240.0, 12.0))
-		var t := Ui.texto("%d / %d" % [int(q[0]), int(q[1])], 17, Tema.OSSO, Tema.texto_forte)
-		t.custom_minimum_size = Vector2(90, 0)
-		l.add_child(t)
+		var v := Ui.coluna(2)
+		v.custom_minimum_size = Vector2(262, 0)
+		h.add_child(v)
+		var f := 1.0 if String(m.gloria.get("ganhou", "")) == id else clampf(float(q[0]) / float(q[1]), 0.0, 1.0)
+		var tx := Tema.tx("vitral_" + id)
+		var j := Quadro.new()
+		j.custom_minimum_size = Vector2(tx.get_size())
+		j.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		j.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		j.pintor = func(ci: Control) -> void:
+			var t := tx.get_size()
+			var y := roundf((t.y - 28.0) * (1.0 - f) / 2.0) * 2.0 + 14.0
+			ci.draw_texture(tx, Vector2.ZERO, Color(0.34, 0.35, 0.46))
+			if f > 0.0:
+				ci.draw_texture_rect_region(tx, Rect2(0, y, t.x, t.y - y), Rect2(0, y, t.x, t.y - y), Color(1.12, 1.1, 1.05))
+				ci.draw_rect(Rect2(22, y, t.x - 44, 2), Color(1.0, 0.92, 0.6, 0.55 if f < 1.0 else 0.0))
+		v.add_child(j)
+		var n := Ui.texto(Lingua.t(String(o["nome"])), 21, Tema.OURO_TINTA, Tema.pixel)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(n)
+		var k := Ui.texto("%d / %d" % [int(q[0]), int(q[1])], 18, Tema.OSSO, Tema.texto_forte)
+		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(k)
+		var d := Ui.par(Lingua.t(String(o["faz"])), 15)
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(d)
 	c.add_child(ui._cabecalho(Lingua.t("Até agora")))
 	c.add_child(Ui.par(Lingua.t("Dia %d. Batalhas ganhas: %d. Perdidas: %d. Terras: %d.") % [m.dia(), m.vencidas, m.derrotas, Cidades.minhas(m).size()], 15))
 	if m.dragao.get("fase", "dorme") != "dorme":

@@ -136,7 +136,7 @@ func _ready() -> void:
 	mat.shader = preload("res://scripts/jogo/nevoa.gdshader")
 	_nevoa.material = mat
 	mini_mat.shader = mat.shader
-	mini_mat.set_shader_parameter("simples", 1.0)
+	mini_mat.set_shader_parameter("simples", 2.0)
 	_mundo.add_child(_nevoa)
 	_vivos = Tela.new()
 	_vivos.pintor = _pintar_vivos
@@ -180,13 +180,13 @@ func _ready() -> void:
 	_vinheta.texture = gt
 	add_child(_vinheta)
 	_fundo_mundo = ColorRect.new()
-	_fundo_mundo.color = Color("19395c")
+	_fundo_mundo.color = Color("2a1610")
 	_fundo_mundo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fundo_mundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fundo_mundo.visible = false
 	add_child(_fundo_mundo)
 	_img_mundo = TextureRect.new()
-	_img_mundo.texture = _vista_tex
+	_img_mundo.texture = Tema.tx("mapa_tinta")
 	_img_mundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_img_mundo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_img_mundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1450,6 +1450,7 @@ func _pintar_navios(ci: CanvasItem, h: Hoste, base: Vector2) -> void:
 func _pintar_sobre(ci: CanvasItem) -> void:
 	if m == null or not ativo:
 		return
+	Tema.usar("cronica")
 	var f := Tema.pixel
 	var ft := Tema.texto_forte
 	var jan := get_viewport_rect().size
@@ -1478,11 +1479,9 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		var nome := Lingua.t(String(p["nome"]))
 		var tam2 := 15 if p["tipo"] == "aldeia" else (27 if p["tipo"] == "cidade" else 19)
 		var w2 := f.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2).x
-		var cor: Color = (Mundo.REINOS[int(p["lado"])]["clara"] as Color).lightened(0.35 if int(p["lado"]) < 2 else 0.1)
-		var caixa := Rect2(e2 + Vector2(-w2 / 2.0 - 8, 2), Vector2(w2 + 16, tam2 + 8))
-		ci.draw_rect(caixa, Color(0.06, 0.05, 0.05, 0.72))
-		ci.draw_rect(caixa, Color(cor, 0.7), false, 1.0)
-		ci.draw_string(f, caixa.position + Vector2(8, tam2 + 1), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2, cor)
+		var caixa := Rect2(e2 + Vector2(-w2 / 2.0 - 15, 2), Vector2(w2 + 30, tam2 + 9))
+		_letreiro(ci, caixa, Mundo.REINOS[int(p["lado"])]["cor"])
+		ci.draw_string(f, caixa.position + Vector2(15, tam2 + 2), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2, Tema.OSSO)
 		if float(p["saque"]) > 0.0:
 			var s := Lingua.t("saqueada")
 			ci.draw_string(ft, caixa.position + Vector2(8, tam2 + 18), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Tema.MAU_VIVO)
@@ -1520,6 +1519,24 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		ci.draw_arc(rt, 12.0, 0.0, TAU, 24, Color(0.62, 0.86, 1.0, 0.95), 2.0)
 
 
+## Uma tira de pergaminho com as pontas na cor de quem manda ali.
+func _letreiro(ci: CanvasItem, r: Rect2, cor: Color) -> void:
+	var q := r.position.round()
+	var t := r.size.round()
+	for lado in 2:
+		var x := q.x - 5.0 if lado == 0 else q.x + t.x - 5.0
+		var d := -1.0 if lado == 0 else 1.0
+		var xx := x + (0.0 if lado == 0 else 10.0)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(xx - d * 12.0, q.y + 4), Vector2(xx + d * 5.0, q.y + 4), Vector2(xx + d * 0.0, q.y + 4 + t.y / 2.0), Vector2(xx + d * 5.0, q.y + 4 + t.y), Vector2(xx - d * 12.0, q.y + 4 + t.y)]), cor.darkened(0.25))
+	ci.draw_rect(Rect2(q + Vector2(1, 3), t), Color(0.05, 0.03, 0.02, 0.45))
+	ci.draw_rect(Rect2(q - Vector2.ONE, t + Vector2(2, 2)), Color("4a2c14"))
+	ci.draw_rect(Rect2(q, t), Color("ead2a0"))
+	ci.draw_rect(Rect2(q, Vector2(t.x, 2)), Color("f8eac4"))
+	ci.draw_rect(Rect2(q + Vector2(0, t.y - 3), Vector2(t.x, 3)), Color("cfae78"))
+	ci.draw_rect(Rect2(q, Vector2(4, t.y)), cor)
+	ci.draw_rect(Rect2(q + Vector2(t.x - 4, 0), Vector2(4, t.y)), cor)
+
+
 ## O mundo inteiro: a imagem grande, as rotas, as cidades e quem anda à vista.
 func _pintar_mundo_todo(ci: CanvasItem, jan: Vector2) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, jan), Color(0.10, 0.22, 0.36, 0.0))
@@ -1527,13 +1544,17 @@ func _pintar_mundo_todo(ci: CanvasItem, jan: Vector2) -> void:
 	var ft := Tema.texto_forte
 	for ro: Dictionary in Mundo.ROTAS:
 		var pts := _linha_da_rota(ro)
-		var cor := Color(0.62, 0.90, 1.0, 0.45) if ro["mar"] else Color(1.0, 0.86, 0.45, 0.45)
+		var cor := Color("1d468c", 0.75) if ro["mar"] else Color("8a3a0c", 0.75)
 		for i in pts.size() - 1:
 			var a := arte_para_ecra(_p(pts[i].x, pts[i].y))
 			var b := arte_para_ecra(_p(pts[i + 1].x, pts[i + 1].y))
-			ci.draw_dashed_line(a, b, Color(0.05, 0.05, 0.08, 0.5), 4.0, 7.0)
 			ci.draw_dashed_line(a, b, cor, 2.0, 7.0)
+	_pintar_zonas(ci, f, ft)
 	var ocupados: Array[Rect2] = []
+	if m.zonas.size() == Geografia.ZONAS.size():             # os nomes desviam-se dos círculos
+		for k in m.zonas.size():
+			var rz := 14.0 + sqrt(float(m.zonas[k]["vale"])) * 0.62
+			ocupados.append(Rect2(arte_para_ecra(_p(Geografia.ZONAS[k]["x"], Geografia.ZONAS[k]["y"])) - Vector2(rz, rz), Vector2(rz, rz) * 2.0))
 	for passada: String in ["cidade", "vila"]:
 		for p in m.pov:
 			if p["tipo"] != passada:
@@ -1542,17 +1563,25 @@ func _pintar_mundo_todo(ci: CanvasItem, jan: Vector2) -> void:
 			var tam := 21 if passada == "cidade" else 14
 			var nome := Lingua.t(String(p["nome"]))
 			var w := f.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
-			var cor2: Color = Mundo.REINOS[int(p["lado"])]["clara"]
-			var cx := Rect2(e + Vector2(-w / 2.0 - 5, 5), Vector2(w + 10, tam + 5))
-			var bate := false
-			for o in ocupados:
-				bate = bate or o.intersects(cx)
+			var cor2: Color = Mundo.REINOS[int(p["lado"])]["escura"]
+			var cx := Rect2()
+			var bate := true
+			for sitio: Vector2 in [Vector2(-w / 2.0 - 5, 5), Vector2(-w / 2.0 - 5, -tam - 9), Vector2(8, -tam / 2.0 - 2), Vector2(-w - 18, -tam / 2.0 - 2), Vector2(-w / 2.0 - 5, 22), Vector2(-w / 2.0 - 5, -tam - 26)]:
+				cx = Rect2(e + sitio, Vector2(w + 10, tam + 5))
+				bate = false
+				for o in ocupados:
+					bate = bate or o.intersects(cx)
+				if not bate:
+					break
 			if bate:
-				continue
+				if passada == "vila":
+					continue
+				cx.position = e + Vector2(-w / 2.0 - 5, 5)
 			ocupados.append(cx)
-			ci.draw_rect(cx, Color(0.05, 0.05, 0.07, 0.66))
+			ci.draw_circle(e, 5.0 if passada == "cidade" else 3.5, Color("2b1712"))
+			ci.draw_circle(e, 3.5 if passada == "cidade" else 2.2, Mundo.REINOS[int(p["lado"])]["cor"])
+			ci.draw_string_outline(f, cx.position + Vector2(5, tam), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 6, Color("efd9a8"))
 			ci.draw_string(f, cx.position + Vector2(5, tam), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor2)
-	_pintar_zonas(ci, f, ft)
 	for h in m.hostes:
 		if h.a_vista:
 			var e2 := arte_para_ecra(_p(h.x, h.y))
@@ -1586,11 +1615,11 @@ func _pintar_zonas(ci: CanvasItem, f: Font, ft: Font) -> void:
 			var a := meio[k] + u * 26.0
 			var b := meio[o] - u * 26.0
 			var n := Vector2(-u.y, u.x)
-			ci.draw_line(a, b, Color(0.08, 0.05, 0.02, 0.55), 5.0)
-			ci.draw_line(a, b, Color(1.0, 0.84, 0.40, 0.75), 2.0)
-			ci.draw_colored_polygon(PackedVector2Array([b + u * 7.0, b - u * 5.0 + n * 6.0, b - u * 5.0 - n * 6.0]), Color(1.0, 0.84, 0.40, 0.95))
+			ci.draw_line(a, b, Color("efd9a8", 0.6), 5.0)
+			ci.draw_line(a, b, Color("a8242a", 0.8), 2.0)
+			ci.draw_colored_polygon(PackedVector2Array([b + u * 7.0, b - u * 5.0 + n * 6.0, b - u * 5.0 - n * 6.0]), Color("a8242a"))
 			var fl := fposmod(_t * 0.22 + k * 0.17, 1.0)
-			ci.draw_circle(a.lerp(b, fl), 2.6, Color(1.0, 0.97, 0.78))
+			ci.draw_circle(a.lerp(b, fl), 2.8, Color("5a1410"))
 	for k in meio.size():
 		var z: Dictionary = Geografia.ZONAS[k]
 		var e := m.zonas[k]
@@ -1608,9 +1637,9 @@ func _pintar_zonas(ci: CanvasItem, f: Font, ft: Font) -> void:
 		if get_viewport().get_mouse_position().distance_to(meio[k]) < r + 8.0:
 			var nm := Lingua.t(String(z["nome"])) + " · " + (Lingua.t(String(Mundo.REINOS[int(e["dono"])]["curto"])) if int(e["dono"]) >= 0 else Lingua.t("ninguém")) + " · " + Lingua.t("a tua parte: %d%%") % roundi(float(e["tua"]) * 100.0)
 			var cxn := Rect2(meio[k] + Vector2(-f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x / 2.0 - 8, -r - 32.0), Vector2(f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 16, 25))
-			ci.draw_rect(cxn, Color(0.07, 0.05, 0.05, 0.94))
-			ci.draw_rect(cxn, Color("ffd766"), false, 1.0)
-			ci.draw_string(f, cxn.position + Vector2(8, 19), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("fff2cc"))
+			ci.draw_rect(cxn, Color("ead2a0"))
+			ci.draw_rect(cxn, Color("4a2c14"), false, 2.0)
+			ci.draw_string(f, cxn.position + Vector2(8, 19), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Tema.OSSO)
 
 
 var _rotas_feitas := {}

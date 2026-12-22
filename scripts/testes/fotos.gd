@@ -195,8 +195,8 @@ func _fim() -> void:
 
 func _botao(pos: Vector2, botao: int, carregado: bool, duplo: bool = false, shift: bool = false) -> void:
 	var e := InputEventMouseButton.new()
-	e.position = pos
-	e.global_position = pos
+	e.position = pos * jogo.get_window().content_scale_factor
+	e.global_position = e.position
 	e.button_index = botao as MouseButton
 	e.pressed = carregado
 	e.double_click = duplo
@@ -208,8 +208,8 @@ func _botao(pos: Vector2, botao: int, carregado: bool, duplo: bool = false, shif
 
 func _mexer(pos: Vector2) -> void:
 	var e := InputEventMouseMotion.new()
-	e.position = pos
-	e.global_position = pos
+	e.position = pos * jogo.get_window().content_scale_factor
+	e.global_position = e.position
 	Input.parse_input_event(e)
 	await jogo.get_tree().process_frame
 	await jogo.get_tree().process_frame

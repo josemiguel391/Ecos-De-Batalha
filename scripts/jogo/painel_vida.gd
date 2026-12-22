@@ -2,9 +2,9 @@ class_name PainelVida
 extends RefCounted
 ## A cidade por dentro: a Grande Fogueira ao meio, três anéis de lotes à volta, e ao lado as contas do dia.
 
-const LARG := 640.0
+const LARG := 612.0
 const ALT := 520.0
-const MEIO := Vector2(320, 274)
+const MEIO := Vector2(LARG / 2.0, 274)
 const RAIOS := [Vector2(112, 68), Vector2(194, 122), Vector2(272, 178)]
 
 var escolhido := -1
@@ -23,6 +23,17 @@ static func ponto(p: Dictionary, k: int) -> Vector2:
 	var n := int(Vida.ANEIS[p["tipo"]][a])
 	var ang := TAU * (k - ini + (0.5 if a == 1 else 0.0)) / n - PI / 2.0 + (0.22 if a == 2 else 0.0)
 	return MEIO + Vector2(cos(ang), sin(ang)) * (RAIOS[a] as Vector2)
+
+
+## A mesma ideia, mas em tinta, para se ler no pergaminho.
+static func tinta_do_frio(g: float) -> Color:
+	if g >= 8.0:
+		return Color("b8480e")
+	if g >= 4.0:
+		return Color("8a5608")
+	if g >= -2.0:
+		return Color("2f6f94")
+	return Color("1d468c")
 
 
 static func cor_do_frio(g: float) -> Color:
@@ -58,6 +69,7 @@ func fazer(corpo: VBoxContainer, m: Mundo, i: int, a_refazer: Callable) -> void:
 	_tela = Quadro.new()
 	_tela.custom_minimum_size = Vector2(LARG, ALT)
 	_tela.clip_contents = true
+	Ui.emoldurar(_tela)
 	_tela.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_tela.pintor = _pintar
 	_tela.gui_input.connect(func(ev: InputEvent) -> void:
@@ -91,10 +103,10 @@ func fazer(corpo: VBoxContainer, m: Mundo, i: int, a_refazer: Callable) -> void:
 
 func _caso(v: Dictionary) -> Control:
 	var c: Dictionary = Vida.CASOS[v["caso"]]
-	var cx := Ui.caixa(Color(0.27, 0.15, 0.10, 0.95), Color("e6a25a"))
+	var cx := Ui.caixa("alerta", 16.0, 12.0)
 	var l := Ui.linha(14)
 	cx.add_child(l)
-	l.add_child(Ui.icone(c["ic"], 40.0, Color("ffc98a")))
+	l.add_child(Ui.icone(c["ic"], 40.0, Tema.CARMIM))
 	var col := Ui.coluna(7)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.add_child(col)
@@ -128,7 +140,7 @@ func _contas(d: VBoxContainer, p: Dictionary, v: Dictionary) -> void:
 	var l1 := Ui.linha(14)
 	g.add_child(l1)
 	for a: Array in [["person", "%d" % int(v["gente"]), "Gente na cidade. Teto para %d." % Vida.tetos(_m, _i)], ["hammer-nails", "%d/%d" % [Vida.bracos(_m, _i) - Vida.ocupados(_m, _i), Vida.bracos(_m, _i)], "Braços livres e braços ao todo."], ["medical-pack", "%d" % int(v["doentes"]), "Doentes."], ["thermometer-scale", "%d°" % roundi(temp), "Frio que faz lá fora."]]:
-		var c := Ui.chip(a[0], Lingua.t(String(a[2])) if not String(a[2]).contains("Teto") else Lingua.t("Gente na cidade. Teto para %d.") % Vida.tetos(_m, _i), Tema.OURO_TINTA if a[0] != "thermometer-scale" else cor_do_frio(temp), 21.0)
+		var c := Ui.chip(a[0], Lingua.t(String(a[2])) if not String(a[2]).contains("Teto") else Lingua.t("Gente na cidade. Teto para %d.") % Vida.tetos(_m, _i), Tema.OURO_TINTA if a[0] != "thermometer-scale" else tinta_do_frio(temp), 21.0)
 		(c.get_meta("l") as Label).text = a[1]
 		l1.add_child(c)
 	for b: Array in [["wheat", "Comida", v["comida"], dc], ["wood-pile", "Lenha", v["lenha"], dl]]:
@@ -138,11 +150,11 @@ func _contas(d: VBoxContainer, p: Dictionary, v: Dictionary) -> void:
 		var nm := Ui.texto(Lingua.t(String(b[1])), 15, Tema.OSSO, Tema.texto_forte)
 		nm.custom_minimum_size = Vector2(66, 0)
 		l.add_child(nm)
-		l.add_child(Ui.barra(float(b[2]) / Vida.guarda_teto(_m, _i), Color("8fae58") if b[1] == "Comida" else Color("b5834f"), 96.0))
+		l.add_child(Ui.barra(float(b[2]) / Vida.guarda_teto(_m, _i), Tema.VERDE if b[1] == "Comida" else Tema.OURO, 96.0))
 		var dd := float(b[3])
 		var fim := "" if dd >= 0.0 else "  " + Lingua.t("%d dias") % int(float(b[2]) / -dd)
 		l.add_child(Ui.texto("%d  (%s)%s" % [int(b[2]), _sinal(dd), fim], 14, Tema.CLARO if dd >= 0.0 or float(b[2]) / -dd > 5.0 else Tema.CARMIM_TINTA))
-	for b2: Array in [["candle-flame", "Esperança", v["esperanca"], Vida.alvo_esperanca(_m, _i), Color("6fb0e8")], ["fist", "Zanga", v["zanga"], Vida.alvo_zanga(_m, _i), Color("e0634a")]]:
+	for b2: Array in [["candle-flame", "Esperança", v["esperanca"], Vida.alvo_esperanca(_m, _i), Tema.AZUL], ["fist", "Zanga", v["zanga"], Vida.alvo_zanga(_m, _i), Tema.CARMIM]]:
 		var l2 := Ui.linha(8)
 		g.add_child(l2)
 		l2.add_child(Ui.icone(b2[0], 20.0, b2[4]))
@@ -157,7 +169,7 @@ func _contas(d: VBoxContainer, p: Dictionary, v: Dictionary) -> void:
 	# a Fogueira
 	var lf := Ui.linha(6)
 	g.add_child(lf)
-	lf.add_child(Ui.icone("campfire", 22.0, Color("f2a04a")))
+	lf.add_child(Ui.icone("campfire", 22.0, Color("c8541a")))
 	lf.add_child(Ui.texto(Lingua.t("Fogueira"), 15, Tema.OSSO, Tema.texto_forte))
 	for f in 4:
 		var b3 := Ui.botao([Lingua.t("Apagada"), "I", "II", "III"][f], func() -> void:
@@ -184,7 +196,7 @@ func _ajuda(d: VBoxContainer, p: Dictionary, v: Dictionary) -> void:
 	for a in an.size():
 		var gr := Vida.graus(_m, _i, a)
 		var l := Ui.linha(8)
-		l.add_child(Ui.icone("thermometer-scale", 18.0, cor_do_frio(gr)))
+		l.add_child(Ui.icone("thermometer-scale", 18.0, tinta_do_frio(gr)))
 		l.add_child(Ui.texto(Lingua.t("%s anel: %d°, %s") % [Lingua.t(["Primeiro", "Segundo", "Terceiro"][a]), roundi(gr), Lingua.t(palavra_do_frio(gr))], 15))
 		c.add_child(l)
 	c.add_child(Ui.par(Lingua.t("Com frio, a gente adoece e trabalha menos. Aumenta a Fogueira antes do inverno e junta lenha."), 14, Tema.CINZA))
@@ -208,7 +220,7 @@ func _lote(d: VBoxContainer, p: Dictionary, v: Dictionary) -> void:
 	c.add_child(cab)
 	cab.add_child(Ui.icone(Vida.E[l["t"]]["ic"] if l["t"] != "" else "hammer-nails", 26.0))
 	cab.add_child(Ui.texto(Lingua.t(String(Vida.E[l["t"]]["nome"])) + " " + "I".repeat(int(l["n"])) if l["t"] != "" else Lingua.t("Lote vazio"), 18, Tema.OSSO, Tema.pixel))
-	c.add_child(Ui.texto(Lingua.t("%s anel: %d°, %s") % [Lingua.t(["Primeiro", "Segundo", "Terceiro"][a]), roundi(gr), Lingua.t(palavra_do_frio(gr))], 14, cor_do_frio(gr)))
+	c.add_child(Ui.texto(Lingua.t("%s anel: %d°, %s") % [Lingua.t(["Primeiro", "Segundo", "Terceiro"][a]), roundi(gr), Lingua.t(palavra_do_frio(gr))], 15, tinta_do_frio(gr), Tema.texto_forte))
 	if l["t"] != "":
 		c.add_child(Ui.par(Lingua.t(String(Vida.E[l["t"]]["faz"])), 14))
 		if Vida.postos(l) > 0:
@@ -246,9 +258,9 @@ func _lote(d: VBoxContainer, p: Dictionary, v: Dictionary) -> void:
 			var b := Ui.botao(Lingua.t(String(Vida.E[t]["nome"])), func() -> void:
 				Vida.erguer(_m, _i, escolhido, t)
 				refazer.call_deferred(), sabe and _m.jogador().ouro >= int(cu2["ouro"]) and float(v["lenha"]) >= int(cu2["lenha"]), Lingua.t(String(Vida.E[t]["faz"])) + "\n" + _custo_txt(cu2) + ("" if sabe else "\n" + Lingua.t("Falta aprender: %s.") % Lingua.t(String(Saber.NOS[Vida.E[t]["pede"]]["nome"]))), Vida.E[t]["ic"])
-			b.add_theme_font_size_override("font_size", 14)
+			b.add_theme_font_size_override("font_size", 16)
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.custom_minimum_size = Vector2(142, 32)
+			b.custom_minimum_size = Vector2(172, 32)
 			g.add_child(b)
 
 

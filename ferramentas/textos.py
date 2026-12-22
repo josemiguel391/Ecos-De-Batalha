@@ -1752,4 +1752,12 @@ T = [
     ('Ter 5 das 9 grandes cidades.', 'Hold 5 of the 9 great cities.'),
     ('Três mandatos. Serenna já não se lembra de como era antes de ti.', 'Three terms. Serenna no longer remembers what it was like before you.'),
     ('Vêm de longe só para ver. Daqui a mil anos ainda se há de falar destes dias.', 'People come from afar just to look. A thousand years from now, they will still speak of these days.'),
+	('Batedores', 'Scouts'),
+	('Mundo', 'World'),
+	('Cada janela acende-se à medida que lá chegas.', 'Each window lights up as you get closer.'),
+	('Contado pelo Gil, que exagera', 'Told by Gil, who exaggerates'),
+	('Já não anda ninguém contigo dos que começaram.', 'None of those who set out with you are left.'),
+	('O que fazes?', 'What do you do?'),
+    ('Procurados', 'Wanted'),
+    ('Encomenda', 'Delivery'),
 ]

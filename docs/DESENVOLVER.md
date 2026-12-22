@@ -66,6 +66,8 @@ No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, �
 
 O mundo é feito por `python3 ferramentas/mundo.py` a partir de `ferramentas/planta.png` (o mapa escolhido pelo Miguel): costas, regiões, relevo escavado pela chuva (`erosao.c`), estradas, pontes, canal, ruínas e a grelha dos caminhos. As cidades crescem em `ferramentas/urbes.py`, presas às estradas, à costa e aos rios, com peças soltas (`pecas.c`) que ficam num atlas (`imagens/pecas.png`). Escreve `imagens/mundo.png`, `relevo.png`, `caminhos.png`, `vista.png`, `scripts/regras/geografia.gd` e `scripts/regras/urbes.gd`. Correr primeiro `gerar_imagens.py`, porque o mundo usa as medidas das peças.
 
+A interface tem três estilos, e cada um quer dizer uma coisa: **crónica** (pergaminho) é o mapa e as pessoas, **vitral** é o que fica para sempre (saber, leis, glória, grandes notícias) e **salão** (couro e ferro) é a guerra. Quem constrói um painel chama primeiro `Tema.usar("cronica")`, `"vitral"` ou `"salao"`. As imagens estão em `imagens/ui` e saem de `python3 ferramentas/moldes/gerar_moldes.py` (precisa de numpy, scipy, Pillow e cairocffi); os retratos saem de `retratos.py` e as miniaturas das histórias de `cenas.py`. Para refazer só uma peça: `gerar_moldes.py fitas "fino('salao')"`.
+
 As cidades, os monumentos, as serras e os navios são construídos em cubinhos por programas em C (`capital.c`, `cidades.c`, `monumentos.c`, `serras.c`, `navios.c`, com peças comuns em `obra.h`) e fotografados em pixel art com `python3 ferramentas/gerar_imagens.py`. Os bonecos de cada reino saem de `scripts/testes/fazer_folhas.gd`.
 
 ## O que está onde
@@ -88,10 +90,12 @@ scripts/
     chao.gd + chao.gdshader  o chão: erva, colinas, mata, rio
     interface.gd             menu, painéis, ajuda, resultado
     som.gd                   ambiente, barulho da luta, trompas
-    tema.gd, icones.gd       cores, fontes e ícones
+    tema.gd, icones.gd       os três estilos (cores, fontes, molduras) e os ícones
+    moldura.gd, quadro.gd    a janela em livro ou em vitral, e as áreas pintadas à mão
+    pecas_ui.gd              lacres, medalhas, retratos, iniciais, barras, botões
   testes/                  ferramentas para quem desenvolve (não fazem parte do jogo)
 sons/                      os sons, feitos por síntese (ferramentas/gerar_sons.py). Troca um .wav pelo teu com o mesmo nome.
-fontes/                    Ecos Gotica (Gotfridus da GGBotNet com acentos, ferramentas/acentos_fonte.py), Grenze Gotisch, Alegreya Sans, Cinzel e Marcellus — todas OFL
+fontes/                    Uncial Antiqua, Almendra, Alegreya, Texturina, Pirata One, Grenze Gotisch e Alegreya Sans, todas OFL
                            os ícones da interface são de game-icons.net (CC BY 3.0): autores em fontes/CREDITOS-ICONES.txt
 docs/design.md             o documento de design do jogo inteiro
 ```
