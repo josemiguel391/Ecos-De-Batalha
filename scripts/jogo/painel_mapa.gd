@@ -373,6 +373,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5:
 			var k := int((ev as InputEventKey).keycode) - KEY_F1
 			abrir_reino(["companhia", "terras", "saber", "leis", "reinos"][k])
+			get_viewport().set_input_as_handled()
 		KEY_H:
 			_ajuda.visible = not _ajuda.visible
 
