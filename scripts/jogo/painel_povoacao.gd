@@ -5,7 +5,8 @@ extends Node
 
 var ui: Interface
 var jogo: Jogo
-var janela: Control
+var janela: Moldura
+var vida := PainelVida.new()
 var _corpo: VBoxContainer
 var _i := -1
 var _aba := "gente"
@@ -17,21 +18,32 @@ var _escolhido := ""
 func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	ui = a_ui
 	jogo = o_jogo
-	var j := ui._janela(960.0, 0.35)
-	janela = j[0]
-	_corpo = j[1]
+	janela = Moldura.new()
+	ui.raiz.add_child(janela)
+	janela.fazer(ui)
+	janela.visible = false
+	janela.fechou.connect(fechar)
+	janela.escolheu.connect(func(a: String) -> void:
+		_aba = a
+		refazer()
+		janela.ao_cimo())
+	_corpo = janela.corpo
 
 
 func abrir(i: int, longe: bool = false) -> void:
 	_i = i
 	_longe = longe
 	_escolhido = ""
-	_aba = "cidade" if longe else ("cerco" if _hostil(i) else "gente")
+	vida.escolhido = -1
+	var m := jogo.mundo
+	_aba = ("vida" if Vida.tem(m, i) and Cidades.e_tua(m, i) else "cidade") if longe else ("cerco" if _hostil(i) else "gente")
 	jogo.mapa.pausa = true
 	if not longe:
 		jogo.mundo.acertar_trabalho(i)
 	refazer()
 	janela.visible = true
+	janela.move_to_front()
+	janela.ao_cimo()
 
 
 func _hostil(i: int) -> bool:
@@ -49,6 +61,8 @@ func _bt(txt: String, faz: Callable, pode: bool = true, dica: String = "") -> Bu
 	b.add_theme_font_size_override("font_size", 17)
 	b.custom_minimum_size = Vector2(0, 32)
 	b.disabled = not pode
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func() -> void:
 		faz.call()
 		refazer.call_deferred())
@@ -73,56 +87,62 @@ func refazer() -> void:
 	var m := jogo.mundo
 	var p := m.pov[_i]
 	var eu := m.jogador()
-	for c in _corpo.get_children():
-		c.queue_free()
-	var cab := _linha()
-	cab.add_child(ui._rotulo(Lingua.t(String(p["nome"])), 36, Tema.OSSO, Tema.pixel))
-	cab.add_child(ui._espaco())
-	cab.add_child(ui._rotulo(Lingua.t("Ouro: %d") % eu.ouro, 20, Tema.OURO_TINTA, Tema.texto_forte))
-	_corpo.add_child(cab)
+	janela.limpar()
 	var tipo: String = {"cidade": Lingua.t("cidade"), "vila": Lingua.t("cidade secundária"), "aldeia": Lingua.t("aldeia")}[p["tipo"]]
 	var r := int(p["lado"])
-	var sub := "%s · %s · %s" % [tipo, Lingua.t(String(Mundo.REINOS[r]["nome"])), humor(m.relacao[r]) if r != Mundo.PIRATAS or m.relacao[r] > 0 else Lingua.t("gente perigosa")]
-	if Cidades.e_tua(m, _i):
-		sub += " · " + Lingua.t("é tua")
-	_corpo.add_child(ui._rotulo(sub, 15, Tema.CINZA))
-	_corpo.add_child(ui._ornamento())
-	var abas := _linha()
 	var minha := Cidades.e_tua(m, _i)
-	var lista := [["cidade", "Distritos"]]
-	if not _longe and not _hostil(_i):
-		lista = [["gente", "Gente"], ["cidade", "Distritos"], ["mercado", "Mercado"]]
-		if p.has("cais"):
-			lista.append(["porto", "Porto"])
-		if not minha:
-			lista.append(["trabalhos", "Trabalhos"])
+	var sub := "%s · %s · %s" % [tipo, Lingua.t(String(Mundo.REINOS[r]["nome"])), humor(m.relacao[r]) if r != Mundo.PIRATAS or m.relacao[r] > 0 else Lingua.t("gente perigosa")]
 	if minha:
-		lista.append(["governo", "Governo"])
+		sub += " · " + Lingua.t("é tua")
+	janela.titulo({"cidade": "castle", "vila": "village", "aldeia": "huts-village"}[p["tipo"]], Lingua.t(String(p["nome"])), sub)
+	for ch: Array in [["coins", str(eu.ouro), "Ouro"], ["person", str(eu.homens()), "Homens da companhia"]]:
+		var c0 := Ui.chip(ch[0], Lingua.t(String(ch[2])), Tema.OURO_TINTA, 24.0)
+		(c0.get_meta("l") as Label).text = ch[1]
+		janela.direita.add_child(c0)
+	var lista := []
+	if Vida.tem(m, _i) and minha:
+		lista.append(["vida", Lingua.t("Vida"), "campfire", p["vida"]["caso"] != ""])
+	lista.append(["cidade", Lingua.t("Distritos"), "village"])
+	if not _longe and not _hostil(_i):
+		lista.push_front(["gente", Lingua.t("Alistar"), "person"])
+		lista.append(["mercado", Lingua.t("Mercado"), "trade"])
+		if p.has("cais"):
+			lista.append(["porto", Lingua.t("Porto"), "sailboat"])
+		if not minha:
+			lista.append(["trabalhos", Lingua.t("Trabalhos"), "scroll-quill"])
+	if minha:
+		lista.append(["governo", Lingua.t("Governo"), "crown"])
 	elif not _longe:
 		if p["tipo"] != "aldeia" and r != Mundo.PIRATAS:
-			lista.append(["senhor", "Senhor da terra"])
+			lista.append(["senhor", Lingua.t("Senhor da terra"), "crown"])
+		if r == 7 and p["tipo"] == "cidade":
+			lista.append(["eleicoes", Lingua.t("Eleições"), "vote"])
+		if r == Mundo.PIRATAS and p["tipo"] != "aldeia":
+			lista.append(["corso", Lingua.t("Carta de corso"), "pirate-flag"])
 		if p["tipo"] != "aldeia":
-			lista.append(["cerco", "Cerco"])
-	for a: Array in lista:
-		var id := String(a[0])
-		var b := ui._botao(Lingua.t(String(a[1])), "", true)
-		b.add_theme_font_size_override("font_size", 19)
-		b.set_pressed_no_signal(id == _aba)
-		b.pressed.connect(func() -> void:
-			_aba = id
-			refazer.call_deferred())
-		abas.add_child(b)
-	_corpo.add_child(abas)
-	if float(p["saque"]) > 0.0 and _aba != "cidade":
+			lista.append(["cerco", Lingua.t("Cerco"), "catapult"])
+	if not lista.any(func(a: Array) -> bool: return a[0] == _aba):
+		_aba = String(lista[0][0])
+	janela.abas(lista, _aba)
+	if float(p["saque"]) > 0.0 and _aba not in ["cidade", "vida", "governo"]:
 		_corpo.add_child(ui._paragrafo(Lingua.t("Foi saqueada há pouco. Não há ninguém para te atender."), 16, Tema.CARMIM_TINTA))
 	else:
 		call("_" + _aba, m, p, eu)
-	var fim := _linha()
-	fim.alignment = BoxContainer.ALIGNMENT_END
-	var sair := ui._botao_ouro(Lingua.t("Partir"))
+	var sair := ui._botao_ouro(Lingua.t("Fechar") if _longe else Lingua.t("Partir"))
 	sair.pressed.connect(fechar)
-	fim.add_child(sair)
-	_corpo.add_child(fim)
+	janela.rodape.add_child(sair)
+
+
+func _vida(m: Mundo, _p: Dictionary, _eu: Hoste) -> void:
+	vida.fazer(_corpo, m, _i, refazer)
+
+
+func _eleicoes(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
+	ui.painel_mapa.reino.eleicoes(_corpo, m, eu, refazer)
+
+
+func _corso(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
+	ui.painel_mapa.reino.corso(_corpo, m, eu, refazer)
 
 
 static func humor(v: float) -> String:
@@ -138,7 +158,7 @@ static func humor(v: float) -> String:
 
 
 func _gente(m: Mundo, p: Dictionary, eu: Hoste) -> void:
-	_corpo.add_child(ui._paragrafo(Lingua.t("Há %d homens prontos a alistar-se. Tens %d homens; os soldos custam %d de ouro por dia.") % [int(p["mocos"]), eu.homens(), Comercio.soldos(eu)], 15))
+	_corpo.add_child(ui._paragrafo(Lingua.t("Há %d homens prontos a alistar-se. Tens %d homens; os soldos custam %d de ouro por dia.") % [int(p["mocos"]), eu.homens(), Comercio.soldos(eu, m)], 15))
 	for tipo: String in Comercio.tropas_de(m, _i):
 		var t := Tipos.de(tipo)
 		var c := Comercio.custo_de(m, _i, tipo)
@@ -196,7 +216,7 @@ func _mercado(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 		var rz := c / float(Comercio.BENS[bem])
 		var l := _linha()
 		l.add_child(_celula(Lingua.t(String(Comercio.NOMES[bem])), 140, 17, Tema.OSSO, Tema.texto_forte))
-		l.add_child(_celula("%d" % c, 50, 17, Color("2f6b3d") if rz < 0.8 else (Tema.CARMIM_TINTA if rz > 1.25 else Tema.CLARO), Tema.texto_forte))
+		l.add_child(_celula("%d" % c, 50, 17, Tema.BOM if rz < 0.8 else (Tema.CARMIM_TINTA if rz > 1.25 else Tema.CLARO), Tema.texto_forte))
 		l.add_child(_celula(Lingua.t("barato") if rz < 0.8 else (Lingua.t("caro") if rz > 1.25 else ""), 60, 14, Tema.CINZA))
 		for n: int in [1, 10]:
 			l.add_child(_bt(Lingua.t("Comprar %d") % n, func() -> void: Comercio.comprar(m, _i, bem, n), eu.ouro >= c and eu.carregado() < eu.porao()))
@@ -231,7 +251,7 @@ func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 	var minha := Cidades.e_tua(m, _i)
 	var pl := Planta.de(_i)
 	var q := Quadro.new()
-	q.custom_minimum_size = Vector2(930, 330)
+	q.custom_minimum_size = Vector2(990, 360)
 	q.clip_contents = true
 	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	q.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -353,6 +373,43 @@ func _governo(m: Mundo, p: Dictionary, _eu: Hoste) -> void:
 			_corpo.add_child(l)
 	else:
 		_corpo.add_child(ui._paragrafo(Lingua.t("Se a cercarem, voltas aqui para decidir: cortar rações, armar o povo ou queimar os arrabaldes."), 15, Tema.CINZA))
+	if p["tipo"] != "aldeia":
+		_corpo.add_child(ui._cabecalho(Lingua.t("Quem governa")))
+		var fl := HFlowContainer.new()
+		_corpo.add_child(fl)
+		var gv := Herois.governador(m, _i)
+		for id: String in m.herois:
+			var bh := _bt(Lingua.t(String(Herois.H[id]["nome"])), func() -> void: Herois.mandar(m, id, -1 if id == gv else _i), true, Lingua.t(String(Herois.H[id]["titulo"])) + "\n" + Lingua.t(String(Herois.H[id]["hab"][0][1])))
+			bh.toggle_mode = true
+			bh.set_pressed_no_signal(id == gv)
+			fl.add_child(bh)
+	if p["tipo"] == "cidade" and Maravilhas.M.has(int(p["terra"])):
+		var w: Dictionary = Maravilhas.M[int(p["terra"])]
+		_corpo.add_child(ui._cabecalho(Lingua.t("A maravilha")))
+		var lw := _linha()
+		_corpo.add_child(lw)
+		var qw := Quadro.new()
+		qw.custom_minimum_size = Vector2(230, 200)
+		qw.clip_contents = true
+		qw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		qw.pintor = func(ci: Control) -> void:
+			ci.draw_rect(Rect2(0, 0, 230, 200), Color("3d5a45"))
+			ci.draw_rect(Rect2(0, 0, 230, 80), Color("7f9cb4"))
+			var rr: Array = PecasCidade.ESTRUTURAS[PecasCidade.MARAVILHAS + int(p["terra"]) - 1]
+			PainelVida.peca(ci, PecasCidade.MARAVILHAS + int(p["terra"]) - 1, Vector2(115, 165), minf(1.0, 160.0 / float(rr[3])), Color.WHITE if p["marav"] else Color(0.25, 0.27, 0.32))
+			ci.draw_rect(Rect2(0, 0, 230, 200), Color("8a6c3c"), false, 2.0)
+		lw.add_child(qw)
+		var vw := Ui.coluna(6)
+		vw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lw.add_child(vw)
+		vw.add_child(Ui.texto(Lingua.t(String(w["nome"])), 20, Tema.OSSO, Tema.pixel))
+		vw.add_child(Ui.par(Lingua.t(String(w["faz"])), 16))
+		if p["marav"]:
+			vw.add_child(Ui.texto(Lingua.t("Está de pé e vê-se de longe."), 15, Tema.OURO_TINTA))
+		elif float(p["obra_m"]) > 0.0:
+			vw.add_child(Ui.texto(Lingua.t("Em obras: faltam %d dias.") % ceili(float(p["obra_m"])), 15, Tema.AZUL_TINTA))
+		else:
+			vw.add_child(_bt(Lingua.t("Erguer por %d de ouro e %d de lenha (%d dias)") % [Maravilhas.CUSTO, Maravilhas.LENHA, int(Maravilhas.DIAS)], func() -> void: Maravilhas.comecar(m, _i), Maravilhas.pode(m, _i) and _eu.ouro >= Maravilhas.CUSTO and float(p["vida"].get("lenha", 0.0)) >= Maravilhas.LENHA, Lingua.t("Falta aprender: %s.") % Lingua.t(String(Saber.NOS["arquitetos"]["nome"])) if "arquitetos" not in m.sabidos else ""))
 	if not m.aliados.is_empty():
 		var ns: Array[String] = []
 		for a in m.aliados:
@@ -393,7 +450,7 @@ func _cerco(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 		if c["obra"] == q:
 			l2.add_child(_celula(Lingua.t("a construir: faltam %d horas") % ceili(float(c["falta"])), 240, 15, Tema.AZUL_TINTA))
 		else:
-			l2.add_child(_bt(Lingua.t("Construir por %d (%d horas)") % [int(t["ouro"]), int(t["horas"])], func() -> void: Cidades.fazer_maquina(m, q), c["obra"] == "" and int(c[q]) < int(t["max"]) and eu.ouro >= int(t["ouro"])))
+			l2.add_child(_bt(Lingua.t("Construir por %d (%d horas)") % [int(t["ouro"]), int(t["horas"])], func() -> void: Cidades.fazer_maquina(m, q), c["obra"] == "" and int(c[q]) < int(t["max"]) and eu.ouro >= int(t["ouro"]) and (not t.has("pede") or t["pede"] in m.sabidos), Lingua.t("Falta aprender: %s.") % Lingua.t(String(Saber.NOS[t["pede"]]["nome"])) if t.has("pede") and t["pede"] not in m.sabidos else ""))
 		_corpo.add_child(l2)
 	var l3 := _linha()
 	for hh: int in [6, 24]:

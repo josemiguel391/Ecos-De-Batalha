@@ -50,6 +50,7 @@ var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _arrastar_meio := false
 var _rato_ant := Vector2.ZERO
+var _bombas: Array[Dictionary] = []       ## pedras em brasa que o vulcão atira
 var _fumos: Array[Dictionary] = []
 var _ultimo_clique := 0
 var _rotulos: Array[Dictionary] = []
@@ -116,6 +117,14 @@ func _ready() -> void:
 	ma.set_shader_parameter("terra", _terra_tex)
 	ma.set_shader_parameter("terra_duro", _terra_tex)
 	_agua.material = ma
+	var cq := PackedVector3Array()
+	for i in Geografia.POVOACOES.size():
+		var pv: Dictionary = Geografia.POVOACOES[i]
+		if Desastres.no_vulcao(pv["x"], pv["y"]) and cq.size() < 8:
+			cq.append(Vector3(pv["x"], pv["y"], float(Planta.de(i)["raio"]) * 0.74))
+	ma.set_shader_parameter("n_cidades", cq.size())
+	cq.resize(8)
+	ma.set_shader_parameter("cidades", cq)
 	_mundo.add_child(_agua)
 	_nuvens = Tela.new()
 	_nuvens.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -207,6 +216,10 @@ func preparar(mundo: Mundo) -> void:
 		_ajustar_ecra()
 		_tex_exp = []
 		_tex_vis = []
+		_neve = Vida.inverno(m)
+		_inv = roundi(_neve * 3.0)
+		_lava = Desastres.erupcao(m)
+		_sismo_visto = -INF
 		_nevoa.position = arte_org
 		_nevoa.size = arte_tam
 		var mat := _nevoa.material as ShaderMaterial
@@ -360,7 +373,7 @@ func _ver_cidades() -> void:
 		_assin[i] = ass
 		var rd := float(Planta.de(i)["raio"])
 		var a := _p(m.pov[i]["x"], m.pov[i]["y"])
-		var caixa := Rect2(a - Vector2(rd, rd * KY + 260.0), Vector2(rd * 2.0, rd + 300.0))
+		var caixa := Rect2(a - Vector2(rd, rd * KY + 260.0), Vector2(rd * 2.0, rd + 300.0)).grow(rd * 0.6 + 120.0)
 		for f in _fornos:
 			if f["k"].x >= 0 and Rect2(Vector2(f["k"]) * PEDACO, PEDACO).intersects(caixa):
 				(f["t"] as Tela).queue_redraw()
@@ -401,6 +414,14 @@ func _cozer_mais() -> void:
 				melhor = d
 				falta = k
 	if falta.x < 0:
+		# nada de novo: aproveita para pôr ou tirar a neve de um pedaço
+		for f3 in _fornos:
+			if f3["k"].x >= 0 and int(f3.get("inv", 0)) != _inv:
+				f3["inv"] = _inv
+				((f3["r"] as ColorRect).material as ShaderMaterial).set_shader_parameter("inverno", _inv / 3.0)
+				(f3["t"] as Tela).queue_redraw()
+				(f3["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+				return
 		return
 	# usa um forno novo, ou o que há mais tempo não se vê
 	var livre: Dictionary = {}
@@ -419,6 +440,8 @@ func _cozer_mais() -> void:
 	var o := Vector2(falta) * PEDACO
 	(livre["spr"] as Sprite2D).position = o
 	(livre["spr"] as Sprite2D).visible = false
+	livre["inv"] = _inv
+	((livre["r"] as ColorRect).material as ShaderMaterial).set_shader_parameter("inverno", _inv / 3.0)
 	_preparar_pedaco((livre["r"] as ColorRect).material as ShaderMaterial, o)
 	(livre["t"] as Tela).position = -o
 	(livre["t"] as Tela).queue_redraw()
@@ -522,7 +545,9 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 			var copa: int = COPAS[rg]
 			if rg == 4 and sin(x / 410.0 + 1.3) + sin(y / 330.0 + 0.7) + sin((x + y) / 270.0) < 0.1:
 				copa = 0
-			if copa > 0 and (rg in [1, 2, 3, 6] or _acaso(gx, gy, 4) < 0.85):
+			if _inv > 0 and rg in [0, 4, 5, 7] and _acaso(gx, gy, 9) < _inv * 0.27:
+				coisas.append({"y": y, "x": x, "copa": 4, "col": int(_acaso(gx, gy, 6) * 2.99)})
+			elif copa > 0 and (rg in [1, 2, 3, 6] or _acaso(gx, gy, 4) < 0.85):
 				coisas.append({"y": y, "x": x, "copa": copa, "col": int(_acaso(gx, gy, 6) * 2.99)})
 			else:
 				var q := _acaso(gx, gy, 7)
@@ -544,6 +569,11 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 		if not ecra.grow(120.0).intersects(Rect2(a0 - Vector2(pl["raio"], float(pl["raio"]) * KY + 120.0), Vector2(float(pl["raio"]) * 2.0, float(pl["raio"]) + 160.0))):
 			continue
 		_pintar_chao_cidade(ci, i, p, pl)
+		if int(p["marav"]) == 1 or float(p["obra_m"]) > 0.0:
+			var sm := Planta.sitio_da_maravilha(i, Vector2(p["x"], p["y"]))
+			if sm != Vector2.INF:
+				coisas = coisas.filter(func(c0: Dictionary) -> bool: return Vector2(c0["x"], c0.get("yy", c0["y"])).distance_to(sm) > 105.0 if c0.has("x") else true)
+				coisas.append({"y": sm.y + 20.0, "x": sm.x, "yy": sm.y, "mar": PecasCidade.MARAVILHAS + int(p["terra"]) - 1 if int(p["marav"]) == 1 else -1})
 		var tp := tex(p["modelo"])
 		coisas.append({"y": float(p["y"]), "tex": tp, "o": (a0 - pe(p["modelo"])).round()})
 		for q: Array in Planta.pecas_de(i, p):
@@ -575,6 +605,13 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 	for c in coisas:
 		if c.has("tex"):
 			ci.draw_texture(c["tex"], c["o"])
+			continue
+		if c.has("mar"):
+			if int(c["mar"]) >= 0:
+				PainelVida.peca(ci, int(c["mar"]), _p(c["x"], c["yy"]))
+			else:
+				for dq: Vector2 in [Vector2(-34, -8), Vector2(30, -12), Vector2(0, 14)]:
+					_peca_cidade(ci, Pecas.OBRA, _p(c["x"], c["yy"]) + dq)
 			continue
 		if c.has("pc"):
 			_peca_cidade(ci, int(c["pc"]), _p(c["x"], c["yy"]))
@@ -692,6 +729,8 @@ func _posicionar() -> void:
 	var tli := _tl.floor()
 	_mundo.position = -tli
 	_ecra.position = -(_tl - tli) * zoom
+	if _treme > 0.0:
+		_ecra.position += Vector2(sin(_t * 61.0), cos(_t * 53.0)) * zoom * 3.2 * minf(1.0, _treme)
 
 
 func centrar_na_hoste() -> void:
@@ -785,6 +824,12 @@ func _process(delta: float) -> void:
 	if not pausa and m.encontro.is_empty():
 		m.passo(minf(delta, 0.1) * velocidade)
 	_atualizar_fumos(delta)
+	_treme = maxf(0.0, _treme - delta)
+	var hs := float(m.sismo.get("h", -999.0))
+	if hs != _sismo_visto:
+		if _sismo_visto > -INF and m.hora - hs < 4.0 and Vector2(centro.x, centro.y / KY).distance_to(Vector2(m.sismo["x"], m.sismo["y"])) < 3800.0:
+			_treme = 2.4
+		_sismo_visto = hs
 	_prox_nevoa -= delta
 	if _prox_nevoa <= 0.0:
 		_prox_nevoa = 0.12
@@ -810,6 +855,10 @@ func _process(delta: float) -> void:
 	ma.set_shader_parameter("t", _t)
 	ma.set_shader_parameter("dia", 1.0 - no)
 	ma.set_shader_parameter("vento", m.vento())
+	_lava = move_toward(_lava, Desastres.erupcao(m), delta * 0.25)
+	_neve = move_toward(_neve, Vida.inverno(m), delta * 0.2)
+	ma.set_shader_parameter("erupcao", _lava)
+	_inv = roundi(_neve * 3.0)
 	_olhar.atualizar(TerrenoMundo.regiao(centro.x, centro.y / KY), m.tempo_em(centro.x, centro.y / KY), no, delta, TerrenoMundo.costa(centro.x, centro.y / KY) < -60.0)
 	_nuvens.queue_redraw()
 	_luzes.queue_redraw()
@@ -820,6 +869,11 @@ func _process(delta: float) -> void:
 
 const MINI := Vector2i(288, 216)
 var _korvath := -1
+var _treme := 0.0                        ## segundos de terramoto que faltam
+var _sismo_visto := -INF
+var _lava := 0.0
+var _neve := 0.0
+var _inv := 0                             ## quanta neve está pintada no chão, de 0 a 3
 var _forca_noite := 1.0
 
 const HORAS := [[0.0, Color(0.44, 0.50, 0.80)], [4.5, Color(0.44, 0.50, 0.80)], [6.5, Color(0.92, 0.76, 0.78)], [8.5, Color(1, 1, 1)],
@@ -858,6 +912,10 @@ func _pintar_luzes(ci: CanvasItem) -> void:
 	if m == null:
 		return
 	var n := noite(m.hora_do_dia()) * _forca_noite
+	for bo in _bombas:
+		_clarao(ci, bo["p"], 11.0, 0.8)
+	if _lava > 0.02 and not _vista_longe_do_monte():
+		_clarao(ci, _p(6540.0, 3960.0) + Vector2(0, -112), 150.0, _lava * (0.55 + 0.12 * sin(_t * 7.0)))
 	if n <= 0.01:
 		return
 	var vis := Rect2(-_mundo.position, Vector2(_vista.size)).grow(420.0)
@@ -901,6 +959,10 @@ func _pintar_luzes(ci: CanvasItem) -> void:
 			_clarao(ci, _p(h.x, h.y) + Vector2(0, -6), 34.0, 0.34 * n * (0.9 + 0.1 * sin(_t * 9.0 + h.id)))
 
 
+func _vista_longe_do_monte() -> bool:
+	return centro.distance_to(_p(6540.0, 3960.0)) > 1300.0
+
+
 func _clarao(ci: CanvasItem, p: Vector2, raio: float, forca: float) -> void:
 	ci.draw_texture_rect(_halo, Rect2((p - Vector2(raio, raio * 0.8)).round(), Vector2(raio * 2.0, raio * 1.6)), false, Color(1.0, 0.68, 0.32, forca))
 
@@ -922,6 +984,21 @@ func _atualizar_fumos(delta: float) -> void:
 			_brilhos.remove_at(kb)
 		kb -= 1
 	# os vulcões deitam fumo; nas cidades à vista fumam as forjas e as chaminés
+	if _lava > 0.05 and _rng.randf() < delta * 30.0 * _lava:
+		var bq2 := _p(6540.0, 3960.0) + Vector2(_rng.randf_range(-14, 14), -120)
+		if _rng.randf() < 0.45:
+			_bombas.append({"p": bq2, "v": Vector2(_rng.randf_range(-62, 62), -_rng.randf_range(60, 125)), "t": 0.0, "ate": 3960.0 * KY + _rng.randf_range(-20, 90)})
+		else:
+			_fumos.append({"p": bq2, "t": 0.0, "v": Vector2(_rng.randf_range(2, 16), -_rng.randf_range(26, 46)), "fogo": _rng.randf() < 0.45})
+	var kbm := _bombas.size() - 1
+	while kbm >= 0:
+		var bo := _bombas[kbm]
+		bo["v"] = (bo["v"] as Vector2) + Vector2(0, 95.0) * delta
+		bo["p"] = (bo["p"] as Vector2) + (bo["v"] as Vector2) * delta
+		if (bo["p"] as Vector2).y > float(bo["ate"]):
+			_fumos.append({"p": bo["p"], "t": 1.0, "v": Vector2(3, -9), "fogo": true})
+			_bombas.remove_at(kbm)
+		kbm -= 1
 	if _rng.randf() < delta * 2.5:
 		var vs := Mundo.PAISAGEM.filter(func(q: Dictionary) -> bool: return q["m"] == "vulcao")
 		var vv: Dictionary = vs[_rng.randi() % vs.size()]

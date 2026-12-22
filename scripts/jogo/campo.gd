@@ -297,6 +297,7 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	var sem_campo := absi(String(cenario["id"]).hash()) % 9973
 	_montar_cenario(sem_campo)
 	_cozer_chao(sem_campo)
+	_construir_muralha()
 	_ajustar_ecra()
 	enquadrar()
 	selecao_mudou.emit()
@@ -524,7 +525,7 @@ func _pintar_muralha(ci: CanvasItem) -> void:
 	while fila < 235.0:
 		var x := -300.0 + sorte.randf() * 30.0
 		while x < b.larg + 300.0:
-			if absf(x - 900.0) > 34.0 and (fila < 60.0 or absf(x - 900.0) > 470.0):
+			if absf(x - 900.0) > 44.0 and (fila < 165.0 or absf(x - 900.0) > 470.0):
 				var pc := o + sorte.randi() % 32
 				if fila < 40.0 and sorte.randf() < 0.05:
 					pc = o + Pecas.DISTRITOS + [0, 1, 3, 7][sorte.randi() % 4]
@@ -534,37 +535,148 @@ func _pintar_muralha(ci: CanvasItem) -> void:
 					Mapa._peca_cidade(ci, pc, _p(x, fila + sorte.randf_range(-6, 6)))
 			x += sorte.randf_range(27.0, 38.0)
 		fila += 36.0
-	var px := -330.0
-	var n := 0
-	while px < b.larg + 330.0:
-		var como := ""
-		for v: Dictionary in b.terreno.vaus:
-			if absf(px - float(v["x"])) < float(v["r"]) - 8.0:
-				como = v["como"]
-		if como == "" or como == "escada":
-			Mapa._peca_cidade(ci, o + Pecas.MUROS, _p(px, y0))
-			if n % 5 == 2 and como == "":
-				Mapa._peca_cidade(ci, o + Pecas.TORRE, _p(px, y0 + 4.0))
+
+
+# ---------- a muralha e as máquinas: têm volume, e a tropa passa por trás e por cima ----------
+
+const PASSEIO := [0, 56, 45, 54, 54, 43, 53, 55, 44]     ## altura do caminho de ronda de cada povo
+var _blocos: Array[Dictionary] = []                      ## pedaços da muralha, por ordem de profundidade
+var _muro_y := 0.0
+var _sobe := 0.0
+
+
+## Corta a muralha em pedaços: panos inteiros, panos partidos à beira das brechas, a porta e as torres.
+func _construir_muralha() -> void:
+	_blocos.clear()
+	if b == null or not b.terreno.muralha:
+		return
+	var povo := int(cen["muralha"])
+	var o := (povo - 1) * 6
+	_sobe = PASSEIO[povo]
+	_muro_y = float(b.terreno.vaus[0]["y"])
+	var furos: Array = []
+	for v: Dictionary in b.terreno.vaus:
+		if v["como"] == "porta":
+			furos.append([float(v["x"]) - 74.0, float(v["x"]) + 74.0, false])
+			_blocos.append({"x": float(v["x"]), "k": o + (0 if v.get("fechada", false) else 1), "y": _muro_y + 3.0, "de": -86.0, "ate": 400.0, "alfa": 1.0})
+		elif v["como"] == "brecha" and not v.get("fechada", false):
+			furos.append([float(v["x"]) - 40.0, float(v["x"]) + 40.0, true])
+	if not b.terreno.vaus.any(func(v2: Dictionary) -> bool: return v2["como"] == "porta"):
+		var livre := not furos.any(func(f2: Array) -> bool: return absf((float(f2[0]) + float(f2[1])) / 2.0 - 900.0) < 130.0)
+		if livre:
+			furos.append([826.0, 974.0, false])
+			_blocos.append({"x": 900.0, "k": o, "y": _muro_y + 3.0, "de": -86.0, "ate": 400.0, "alfa": 1.0})
+	furos.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
+	var ini := -420.0
+	var partido := false
+	furos.append([b.larg + 420.0, b.larg + 420.0, false])
+	for f: Array in furos:
+		var fim := float(f[0])
+		var x := ini
+		while x < fim - 1.0:
+			var w := minf(120.0, fim - x)
+			_blocos.append({"x": x + 60.0, "k": o + 2, "y": _muro_y, "de": -62.0, "ate": -60.0 + w + (54.0 if w >= 120.0 else 0.0), "alfa": 1.0})
+			x += w
+		if partido:
+			_blocos.append({"x": ini + 58.0, "k": o + 4, "y": _muro_y + 0.5, "de": -64.0, "ate": minf(400.0, fim - ini - 58.0), "alfa": 1.0})
+		if f[2]:
+			_blocos.append({"x": fim - 58.0, "k": o + 3, "y": _muro_y + 0.5, "de": maxf(-64.0, ini - fim + 58.0), "ate": 400.0, "alfa": 1.0})
+		# onde vai um pano partido não se pinta o inteiro
+		if f[2] or partido:
+			var i0 := ini if partido else -9999.0
+			var f0 := fim if f[2] else 9999.0
+			for bl in _blocos:
+				if int(bl["k"]) == o + 2:
+					var e0 := float(bl["x"]) + float(bl["de"])
+					var e1 := float(bl["x"]) + float(bl["ate"])
+					if partido and e0 < i0 + 116.0 and e1 > i0 - 1.0 and e0 >= i0 - 4.0:
+						bl["de"] = float(bl["de"]) + (i0 + 116.0 - e0)
+					if f[2] and e1 > f0 - 116.0 and e0 < f0 and e0 >= ini - 4.0:
+						bl["ate"] = float(bl["ate"]) - (e1 - (f0 - 116.0))
+		ini = float(f[1])
+		partido = f[2]
+	# torres de espaço a espaço, longe das passagens
+	for tx: float in [40.0, 210.0, 460.0, 620.0, 800.0, 1000.0, 1180.0, 1345.0, 1540.0, 1700.0, -140.0, 1900.0]:
+		var perto := false
+		for v3: Dictionary in b.terreno.vaus:
+			perto = perto or absf(tx - float(v3["x"])) < (100.0 if v3["como"] in ["brecha", "porta"] else 62.0)
+		if not perto and absf(tx - 900.0) > 140.0:
+			_blocos.append({"x": tx, "k": o + 5, "y": _muro_y + 4.0, "de": -30.0, "ate": 400.0, "alfa": 1.0})
+	_blocos.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return float(p["y"]) < float(q["y"]) if p["y"] != q["y"] else float(p["x"]) < float(q["x"]))
+
+
+func _pintar_bloco(ci: CanvasItem, d: Dictionary) -> void:
+	var r: Array = PecasCidade.CERCO[int(d["k"])]
+	var a := Vector2(roundf(d["x"]), roundf(float(d["py"]) if d.has("py") else float(d["y"]) * KY))
+	var de := maxf(0.0, float(d.get("de", -999.0)) + float(r[4]))
+	var ate := minf(float(r[2]), float(d.get("ate", 999.0)) + float(r[4]))
+	if ate <= de:
+		return
+	var alto := Rect2(a.x - float(r[4]) + de, a.y - float(r[5]), ate - de, r[3])
+	if alto.intersects(_vis):
+		ci.draw_texture_rect_region(Mapa.tex("cerco"), alto, Rect2(float(r[0]) + de, r[1], ate - de, r[3]), Color(1, 1, 1, d["alfa"]))
+
+
+## As máquinas deste instante, prontas a entrar na fila de quem se desenha.
+func _maquinas_ja() -> Array[Dictionary]:
+	var l: Array[Dictionary] = []
+	for q in b.maquinas:
+		var x := float(q["x"])
+		var y := float(q["y"])
+		var anda: bool = q.get("fase", "anda") == "anda" and b.comecou and not pausa
+		match String(q["q"]):
+			"ariete":
+				var f := 0
+				if q.get("fase", "") == "bate":
+					var t := float(q["t"]) / 1.9
+					f = 1 if t < 0.35 else (2 if t < 0.8 else 3)
+				l.append({"x": x, "y": y + 14.0, "k": PecasCidade.MAQUINAS + f, "alfa": 1.0, "py": y * KY + (float(int(_t * 5.0) % 2) if anda else 0.0)})
+			"torre":
+				l.append({"x": x, "y": y + 14.0, "k": PecasCidade.MAQUINAS + (4 if q.get("fase", "") != "feito" else 5), "alfa": 1.0, "py": y * KY + (float(int(_t * 4.0) % 2) if anda else 0.0)})
+			"trabuco":
+				var dt := b.tempo - float(q.get("tiro", -99.0))
+				l.append({"x": x, "y": y, "k": PecasCidade.MAQUINAS + (8 if dt < 1.4 else (7 if dt < 4.0 else 6)), "alfa": 1.0})
+			"escada":
+				for ld: float in [-19.0, 19.0]:
+					l.append({"x": x + ld, "y": y, "k": PecasCidade.MAQUINAS + 9, "alfa": 1.0, "py": y * KY - (6.0 if anda else 0.0)})
+	return l
+
+
+## Onde se vê alguém que está perto da muralha: em cima dela, a trepar, a passar a porta. Devolve (x, quanto sobe, y de ordem).
+func _no_muro(u: Unidade, wx: float, wy: float) -> Vector3:
+	var d := wy - _muro_y
+	if absf(d) > 175.0:
+		return Vector3(wx, 0.0, wy)
+	for v in b.terreno.vaus:
+		var cx := float(v["x"])
+		var dx := wx - cx
+		var como := String(v["como"])
+		if absf(dx) < float(v["r"]) + 6.0 and not v.get("fechada", false):
+			if como == "porta":
+				return Vector3(cx + dx * lerpf(0.36, 1.0, clampf((absf(d) - 16.0) / 60.0, 0.0, 1.0)), 0.0, wy)
+			if como == "brecha":
+				return Vector3(cx + dx * lerpf(0.55, 1.0, clampf((absf(d) - 14.0) / 50.0, 0.0, 1.0)), 5.0 * clampf(1.0 - absf(d) / 26.0, 0.0, 1.0), wy)
+			var aperta := clampf((absf(d) - 26.0) / 50.0, 0.0, 1.0)
+			var nx := cx + dx * lerpf(0.3, 1.0, aperta)
 			if como == "escada":
-				var a := _p(px, y0 + 22.0)
-				for ld in [-4.0, 4.0]:
-					ci.draw_line(a + Vector2(ld, 2), a + Vector2(ld * 0.7, -36), Color("4a3220"), 2.0)
-				for d in 8:
-					ci.draw_line(a + Vector2(-4, -d * 4.6), a + Vector2(4, -d * 4.6), Color("a98350"), 1.0)
-		px += 30.0
-		n += 1
-	for v2: Dictionary in b.terreno.vaus:
-		var c := Vector2(v2["x"], v2["y"])
-		if v2["como"] == "porta":
-			for ld2: float in [-1.0, 1.0]:
-				Mapa._peca_cidade(ci, o + Pecas.TORRE, _p(c.x + ld2 * (float(v2["r"]) + 4.0), y0 + 6.0))
-			for q in 9:
-				var e := _p(c.x + sorte.randf_range(-46, 46), y0 + sorte.randf_range(-10, 30)).round()
-				ci.draw_rect(Rect2(e, Vector2(sorte.randi_range(4, 10), 2)), Color("6b4a2c") if q % 2 == 0 else Color("4a3220"))
-		elif v2["como"] == "brecha":
-			for q2 in 11:
-				var m2 := sorte.randi() % 3
-				Mapa._peca_cidade(ci, Pecas.MIUDOS + [4, 22, 4][m2], _p(c.x + sorte.randf_range(-1.0, 1.0) * (float(v2["r"]) - 6.0), y0 + sorte.randf_range(-14, 26)))
+				nx = cx + lerpf(-19.0 if dx < 0.0 else 19.0, dx, aperta)
+			var alto := clampf((30.0 - d) / 24.0, 0.0, 1.0) if d > 0.0 else clampf((70.0 + d) / 45.0, 0.0, 1.0)
+			return Vector3(nx, alto * _sobe - minf(0.0, d) * KY * alto * 0.0, _muro_y + 24.0 if d > -40.0 and alto > 0.05 else wy)
+	if u.lado == 1 and u.atira and d < 0.0 and u.estado == Unidade.OK:
+		var k := clampf((150.0 + d) / 35.0, 0.0, 1.0)
+		var no_cimo := _muro_y * KY - _sobe + clampf(d / 110.0, -1.0, 0.0) * 9.0 + 3.0
+		return Vector3(wx, lerpf(0.0, wy * KY - no_cimo, k), _muro_y + 1.0 if k > 0.5 else wy)
+	return Vector3(wx, 0.0, wy)
+
+
+## A muralha fica meio transparente onde há gente tua do lado de lá.
+func _ver_muralha(delta: float) -> void:
+	for bl in _blocos:
+		var alvo := 1.0
+		for u in b.unidades:
+			if u.estado != Unidade.FORA and u.lado_muro < 0 and u.y > _muro_y - 150.0 and absf(u.x - float(bl["x"])) < 95.0 + u.meia_larg and (u.lado == 0 or not u.contactos.is_empty()):
+				alvo = 0.58
+		bl["alfa"] = move_toward(float(bl["alfa"]), alvo, delta * 2.5)
 
 
 # ---------- câmara ----------
@@ -740,6 +852,8 @@ func _process(delta: float) -> void:
 	custo_regras = lerpf(custo_regras, (t1 - t0) / 1000.0, 0.1)
 	custo_bonecos = lerpf(custo_bonecos, (Time.get_ticks_usec() - t1) / 1000.0, 0.1)
 	_efeitos(delta, dt_jogo)
+	if not _blocos.is_empty():
+		_ver_muralha(delta)
 	if not montra:
 		_ver_rato()
 	_mover_camara(delta)
@@ -849,6 +963,29 @@ func _ler_eventos() -> void:
 			"sem_flechas":
 				if meu:
 					aviso.emit(Lingua.t("%s ficaram sem flechas.") % u.nome, 0)
+			"pancada":
+				som.emit("pancada_1", ex, ey, 1.0)
+				som.emit("tambor", ex, ey, 0.5)
+				_tremor = maxf(_tremor, 0.14)
+				for _k2 in 5:
+					_puf(ex + _rng.randf_range(-24.0, 24.0), ey + 12.0, 0.8)
+			"aberta":
+				_construir_muralha()
+				var frase: String = {"porta": "A porta caiu!", "brecha": "Abriu-se uma brecha!", "escada": "Escadas na muralha!", "torre": "A torre encostou!"}[e["como"]]
+				_dizer(ex, ey, Lingua.t(frase), "grande" if e["como"] != "escada" else "bom")
+				aviso.emit(Lingua.t(frase), 0)
+				som.emit("brado", ex, ey, 0.9)
+				if e["como"] in ["porta", "brecha"]:
+					_tremor = 0.45
+					for _k3 in 26:
+						_puf(ex + _rng.randf_range(-60.0, 60.0), ey + _rng.randf_range(-20.0, 26.0), 1.6)
+			"trabuco":
+				som.emit("salva", ex, ey, 0.8)
+			"pedra":
+				_tremor = maxf(_tremor, 0.25)
+				som.emit("pancada_2", ex, ey, 1.0)
+				for _k4 in 12:
+					_puf(ex + _rng.randf_range(-26.0, 26.0), ey + _rng.randf_range(-14.0, 14.0), 1.5)
 			"colapso":
 				som.emit("trompa_longe", centro.x, centro.y / KY, 0.9)
 				aviso.emit(Lingua.t("A hoste de %s debandou.") % Lingua.t(String(cen["lados"][lado]["nome"])), lado)
@@ -1175,6 +1312,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	var k := 0
 	var terreno := b.terreno
 	var colinas := _tem_colinas
+	var muro := not _blocos.is_empty()
 	var tempo := b.tempo
 	var pau: Dictionary = Figuras.pecas["pau"]
 	var pau_r: Rect2 = pau["r"]
@@ -1212,6 +1350,14 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			var h := terreno.altura(wx, wy) if colinas else 0.0
 			var axp := wx
 			var ayp := wy * KY - h * ALT_PX
+			var chave_y := wy
+			var no_ar := false
+			if muro:
+				var nm := _no_muro(u, wx, wy)
+				axp = nm.x
+				ayp -= nm.y
+				chave_y = nm.z
+				no_ar = nm.y > 2.0
 			if axp < x0 or axp > x1 or ayp < y0 or ayp > y1:
 				continue
 			var pose := 0
@@ -1269,8 +1415,8 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			_dw[k] = Figuras.CL
 			_dh[k] = Figuras.CA
 			_da[k] = 1.0
-			_dsomb[k] = sombra
-			_chaves[k] = ((int(wy * 8.0) + 16384) << 20) | k
+			_dsomb[k] = 0 if no_ar else sombra
+			_chaves[k] = ((int(chave_y * 8.0) + 16384) << 20) | k
 			k += 1
 			if i == porta:
 				# o estandarte: um pau e um pano que abana
@@ -1286,7 +1432,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 				_dh[k] = pau_r.size.y
 				_da[k] = 1.0
 				_dsomb[k] = 0
-				_chaves[k] = ((int(wy * 8.0) + 16385) << 20) | k
+				_chaves[k] = ((int(chave_y * 8.0) + 16385) << 20) | k
 				k += 1
 				_dx[k] = bx + 2.0
 				_dy[k] = by + 1.0
@@ -1296,7 +1442,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 				_dh[k] = pano.size.y
 				_da[k] = 1.0
 				_dsomb[k] = 0
-				_chaves[k] = ((int(wy * 8.0) + 16385) << 20) | k
+				_chaves[k] = ((int(chave_y * 8.0) + 16385) << 20) | k
 				k += 1
 	for j in _n_arv:
 		var dxj := _arv_dx[j]
@@ -1340,16 +1486,30 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	var ordem := _chaves.slice(0, k)
 	ordem.sort()
 	var branco := Color.WHITE
+	var grandes: Array[Dictionary] = []
+	if muro:
+		grandes = _maquinas_ja()
+		grandes.append_array(_blocos)
+		grandes.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return float(p["y"]) < float(q["y"]) if p["y"] != q["y"] else float(p["x"]) < float(q["x"]))
+	var ig := 0
 	for chave in ordem:
+		while ig < grandes.size() and int(float(grandes[ig]["y"]) * 8.0) + 16384 <= chave >> 20:
+			_pintar_bloco(ci, grandes[ig])
+			ig += 1
 		var i := chave & 0xFFFFF
 		var alfa := _da[i]
 		ci.draw_texture_rect_region(atlas, Rect2(_dx[i], _dy[i], _dw[i], _dh[i]), Rect2(_dsx[i], _dsy[i], _dw[i], _dh[i]),
 			branco if alfa >= 1.0 else Color(1, 1, 1, alfa))
+	while ig < grandes.size():
+		_pintar_bloco(ci, grandes[ig])
+		ig += 1
 	# quem está a cair: tomba de lado, atirado para trás
 	for q in _quedas:
 		var pq := float(q["t"]) / T_QUEDA
 		var wx: float = float(q["x"]) + float(q["kx"]) * 5.0 * pq
 		var wy: float = float(q["y"]) + float(q["ky"]) * 5.0 * pq
+		if muro and wy < _muro_y and wy > _muro_y - 130.0:
+			continue               # cai do lado de lá: a muralha tapa-o
 		var hq := terreno.altura(wx, wy) if colinas else 0.0
 		var pp := Vector2(roundf(wx), roundf(wy * KY - hq * ALT_PX - sin(PI * pq) * 3.0))
 		if not _vis.grow(30.0).has_point(pp):
@@ -1386,6 +1546,16 @@ func _pintar_ar(ci: CanvasItem) -> void:
 	var atlas := Figuras.atlas
 	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
 	var vis := _vis.grow(8.0)
+	# pedras dos trabucos
+	for pd in b.pedras:
+		var tp := float(pd["t"]) / float(pd["dur"])
+		var ch := Vector2(lerpf(pd["x0"], pd["x"], tp), lerpf(pd["y0"], pd["y"], tp) * KY).round()
+		var ap := ch - Vector2(0, roundf(sin(PI * tp) * 190.0 + (1.0 - tp) * 60.0 + (26.0 if int(pd["v"]) >= 0 else 0.0) * tp))
+		ci.draw_rect(Rect2(ch - Vector2(4, 1), Vector2(8, 3)), Color(0, 0, 0, 0.35))
+		ci.draw_rect(Rect2(ap - Vector2(4, 3), Vector2(8, 6)), Color("2a2622"))
+		ci.draw_rect(Rect2(ap - Vector2(3, 4), Vector2(6, 8)), Color("2a2622"))
+		ci.draw_rect(Rect2(ap - Vector2(3, 3), Vector2(6, 6)), Color("8d8577"))
+		ci.draw_rect(Rect2(ap - Vector2(2, 3), Vector2(3, 2)), Color("c9c0ae"))
 	# brilhos da água
 	for i in _brilhos.size():
 		var p := _brilhos[i]

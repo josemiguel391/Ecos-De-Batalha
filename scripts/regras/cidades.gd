@@ -58,11 +58,16 @@ static func renda(m: Mundo, i: int) -> int:
 	if float(p["saque"]) > 0.0 or float(p["cerco"]) > 0.0:
 		return 0
 	var f := 1.0 + 0.18 * nivel(m, i, "mercado") + 0.22 * nivel(m, i, "nobre") + 0.15 * nivel(m, i, "porto")
+	if e_tua(m, i):
+		f *= 1.0 + Saber.ef(m, "renda") + Herois.ef_cidade(m, i, "renda")
 	return roundi(float(RENDA[p["tipo"]]) * f * float(p["tam"]) / 100.0)
 
 
 static func guarda_max(p: Dictionary) -> float:
 	var g: float = {"cidade": 420.0, "vila": 170.0, "aldeia": 0.0}[p["tipo"]]
+	for l: Dictionary in (p.get("vida", {}) as Dictionary).get("lotes", []):
+		if l["t"] == "torre":
+			g += 25.0 * int(l["n"])
 	return g * (0.85 + 0.15 * int((p["distritos"] as Dictionary).get("quartel", 0)))
 
 
@@ -80,6 +85,7 @@ static func custo_obra(m: Mundo, i: int, k: String) -> int:
 	var c := float((D[k]["custo"] as Array)[n])
 	if String(MESTRE.get(int(m.pov[i]["terra"]), "")) == k:
 		c *= 0.75
+	c *= maxf(0.4, 1.0 + Saber.ef(m, "obra_custo"))
 	return roundi(c * {"cidade": 1.3, "vila": 1.0, "aldeia": 0.7}[m.pov[i]["tipo"]])
 
 
@@ -105,10 +111,10 @@ static func dia(m: Mundo) -> int:
 		if float(p["saque"]) > 0.0 or float(p["cerco"]) > 0.0:
 			continue
 		var mx := float(TAM_MAX[p["tipo"]])
-		p["tam"] = minf(mx, float(p["tam"]) + (0.22 + 0.16 * nivel(m, i, "celeiro")) * (1.0 - float(p["tam"]) / (mx + 8.0)) * 3.0)
+		p["tam"] = minf(mx, float(p["tam"]) + (0.22 + 0.16 * nivel(m, i, "celeiro") + (Saber.ef(m, "cresce") * 0.4 if e_tua(m, i) else 0.0)) * (1.0 - float(p["tam"]) / (mx + 8.0)) * 3.0)
 		var ob: Dictionary = p["obra"]
 		if not ob.is_empty():
-			ob["dias"] = float(ob["dias"]) - 1.0
+			ob["dias"] = float(ob["dias"]) - (maxf(0.5, 1.0 - Saber.ef(m, "obra_dias") - Herois.ef_cidade(m, i, "obra_dias")) if e_tua(m, i) else 1.0)
 			if float(ob["dias"]) <= 0.0:
 				p["distritos"][ob["q"]] = nivel(m, i, ob["q"]) + 1
 				p["obra"] = {}
@@ -131,7 +137,7 @@ static func dia(m: Mundo) -> int:
 
 static func custo_armas(m: Mundo, i: int, u: Dictionary) -> int:
 	var n := int(u.get("aco", 0)) + 1
-	return maxi(5, roundi(int(u["max"]) * 2.2 * n * (1.0 - 0.06 * nivel(m, i, "forja"))))
+	return maxi(5, roundi(int(u["max"]) * 2.2 * n * (1.0 - 0.06 * nivel(m, i, "forja")) * maxf(0.25, 1.0 + Saber.ef(m, "armas"))))
 
 
 static func armar(m: Mundo, i: int, u: Dictionary) -> bool:
@@ -192,7 +198,9 @@ static func ao_parar(m: Mundo, eu: Hoste) -> void:
 			for u in eu.unidades:
 				u["homens"] = mini(int(u["max"]), int(u["homens"]) + ceili((int(u["max"]) - int(u["homens"])) * 0.6)) if u["tipo"] == "general" else mini(int(u["max"]), int(u["homens"]) + ceili((int(u["max"]) - int(u["homens"])) * 0.25))
 		else:
-			m.bencaos[bq["q"]] = m.hora + float(bq["h"])
+			m.bencaos[bq["q"]] = m.hora + float(bq["h"]) * (1.0 + Saber.ef(m, "bencao"))
+		Herois.viu(m, "bencao", 6.0)
+		Saber.juntar(m, "cul", 8.0)
 		m._ev({"tipo": "bencao", "texto": m.L(bq["txt"])})
 	for k in Geografia.MARCOS.size():
 		var r: Dictionary = Geografia.MARCOS[k]
@@ -204,6 +212,10 @@ static func ao_parar(m: Mundo, eu: Hoste) -> void:
 ## O que se encontra numa ruína: quase sempre bom, às vezes gente à espera.
 static func _revistar(m: Mundo, eu: Hoste, r: Dictionary) -> void:
 	m.visitas[r["nome"]] = m.hora
+	Saber.juntar(m, "tec", 10.0)
+	Saber.juntar(m, "cul", 6.0)
+	Herois.viu(m, "ruina", 6.0)
+	Herois.aprender(m, 10.0)
 	var nome := m.L(r["nome"])
 	var s := m.rng.randf()
 	if s < 0.34:
@@ -344,10 +356,10 @@ static func portagem(m: Mundo, eu: Hoste) -> void:
 		return
 	m.visitas["_canal"] = m.hora
 	var dono := dono_do_canal(m)
-	if dono == 0:
+	if dono == 0 or Politica.e_doge(m):
 		return
 	var c := roundi((12 + eu.navios.size() * 9 + eu.carregado() * 0.25) * (0.5 if m.jurado == dono or dono in m.aliados else 1.0))
-	c = mini(c, eu.ouro)
+	c = mini(roundi(c * maxf(0.0, 1.0 + Saber.ef(m, "portagem"))), eu.ouro)
 	eu.ouro -= c
 	m._ev({"tipo": "portagem", "texto": m.L("Baixaram a corrente do canal. Portagem: %d de ouro.") % c})
 
@@ -356,6 +368,7 @@ static func portagem(m: Mundo, eu: Hoste) -> void:
 
 ## Máquinas que se fazem no acampamento: ouro e horas de trabalho.
 const MAQUINAS := {
+	"torre": {"nome": "Torre de cerco", "ouro": 190, "horas": 18.0, "max": 1, "pede": "torres", "faz": "Encosta à muralha e mete lá gente em cima."},
 	"escadas": {"nome": "Escadas", "ouro": 60, "horas": 8.0, "max": 1, "faz": "Sobe-se à muralha em dois sítios."},
 	"ariete": {"nome": "Aríete", "ouro": 110, "horas": 12.0, "max": 1, "faz": "Arromba a porta."},
 	"trabuco": {"nome": "Trabuco", "ouro": 170, "horas": 16.0, "max": 3, "faz": "Deita a muralha abaixo, pedra a pedra."},
@@ -369,7 +382,8 @@ static func comecar_cerco(m: Mundo, i: int) -> void:
 		declarar_guerra(m, r)
 	elif r > 0 and r < Mundo.PIRATAS:
 		m.mudar_relacao(r, -20.0)
-	m.cerco = {"pov": i, "horas": 0.0, "muralha": 100.0 if p["tipo"] == "cidade" else 70.0, "comida": 4.0 + 3.0 * nivel(m, i, "celeiro"), "trabuco": 0, "ariete": 0, "escadas": 0, "obra": "", "falta": 0.0}
+	m.cerco = {"pov": i, "horas": 0.0, "muralha": 100.0 if p["tipo"] == "cidade" else 70.0, "comida": 4.0 + 3.0 * nivel(m, i, "celeiro"), "trabuco": 0, "ariete": 0, "escadas": 0, "torre": 0, "obra": "", "falta": 0.0}
+	p["guarda"] = float(p["guarda"]) * (1.0 - Saber.ef(m, "traicao"))
 	m._ev({"tipo": "cerco", "texto": m.L("Montaste cerco a %s. Eles têm comida para %d dias.") % [m.L(p["nome"]), int(m.cerco["comida"])]})
 
 
@@ -382,7 +396,7 @@ static func levantar_cerco(m: Mundo) -> void:
 
 static func fazer_maquina(m: Mundo, q: String) -> bool:
 	var c := m.cerco
-	if c.is_empty() or c["obra"] != "" or int(c[q]) >= int(MAQUINAS[q]["max"]) or m.jogador().ouro < int(MAQUINAS[q]["ouro"]):
+	if c.is_empty() or (MAQUINAS[q].has("pede") and MAQUINAS[q]["pede"] not in m.sabidos) or c["obra"] != "" or int(c[q]) >= int(MAQUINAS[q]["max"]) or m.jogador().ouro < int(MAQUINAS[q]["ouro"]):
 		return false
 	m.jogador().ouro -= int(MAQUINAS[q]["ouro"])
 	c["obra"] = q
@@ -396,7 +410,7 @@ static func brechas(m: Mundo) -> int:
 
 
 static func pode_assaltar(m: Mundo) -> bool:
-	return not m.cerco.is_empty() and (int(m.cerco["escadas"]) > 0 or int(m.cerco["ariete"]) > 0 or brechas(m) > 0)
+	return not m.cerco.is_empty() and (int(m.cerco["escadas"]) > 0 or int(m.cerco["torre"]) > 0 or int(m.cerco["ariete"]) > 0 or brechas(m) > 0)
 
 
 ## As horas de um cerco: máquinas, pedras, fome lá dentro, frio e doença cá fora.
@@ -413,13 +427,13 @@ static func andar_cerco(m: Mundo, dt: float) -> void:
 	c["horas"] = float(c["horas"]) + dt
 	p["cerco"] = 1.0
 	if c["obra"] != "":
-		c["falta"] = float(c["falta"]) - dt * clampf(eu.homens() / 60.0, 0.6, 1.8)
+		c["falta"] = float(c["falta"]) - dt * clampf(eu.homens() / 60.0, 0.6, 1.8) * (1.0 + Saber.ef(m, "cerco"))
 		if float(c["falta"]) <= 0.0:
 			c[c["obra"]] = int(c[c["obra"]]) + 1
 			m._ev({"tipo": "cerco", "texto": m.L("Está pronto: %s.") % m.L(MAQUINAS[c["obra"]]["nome"]).to_lower()})
 			c["obra"] = ""
 	var antes := brechas(m)
-	c["muralha"] = maxf(0.0, float(c["muralha"]) - int(c["trabuco"]) * 0.75 * dt)
+	c["muralha"] = maxf(0.0, float(c["muralha"]) - int(c["trabuco"]) * 0.75 * dt * (1.0 + Saber.ef(m, "trabuco")))
 	if brechas(m) > antes:
 		m._ev({"tipo": "cerco", "texto": m.L("Caiu um pano da muralha de %s! Já se entra por ali.") % m.L(p["nome"])})
 	var tinha := float(c["comida"]) > 0.0
@@ -437,6 +451,7 @@ static func andar_cerco(m: Mundo, dt: float) -> void:
 		eu.ouro = maxi(0, eu.ouro - o)
 	var t := m.tempo_em(eu.x, eu.y)
 	var mau := 0.0008 + (0.004 if t in ["neve", "nevao", "tempestade", "areia"] else 0.0) + (0.006 if eu.ouro <= 0 else 0.0)
+	mau *= maxf(0.2, 1.0 - Saber.ef(m, "cerco_frio"))
 	for u in eu.unidades:
 		if u["tipo"] != "general" and m.rng.randf() < int(u["homens"]) * mau * dt:
 			u["homens"] = int(u["homens"]) - 1
@@ -508,6 +523,8 @@ static func tomar(m: Mundo, i: int) -> void:
 	p["tam"] = maxf(60.0, float(p["tam"]) - 14.0)
 	p["mocos"] = 5.0
 	m.cerco = {}
+	p["vida"] = {}
+	Vida.nascer(m, i)
 	m._fixar(i)
 	if antes > 0 and antes < Mundo.PIRATAS:
 		m.mudar_relacao(antes, -30.0)
@@ -535,12 +552,12 @@ static func oferta(m: Mundo, i: int, o: int) -> bool:
 	if m.jogador().ouro < o:
 		return false
 	m.jogador().ouro -= o
-	m.mudar_relacao(r, o / 100.0 * (7.0 + 2.0 * nivel(m, i, "nobre")))
+	m.mudar_relacao(r, o / 100.0 * (7.0 + 2.0 * nivel(m, i, "nobre")) * (1.0 + Saber.ef(m, "relacao")))
 	return true
 
 
 static func custo_paz(m: Mundo, r: int) -> int:
-	return roundi(150 + (-30.0 - m.relacao[r]) * 9.0)
+	return roundi((150 + (-30.0 - m.relacao[r]) * 9.0) * maxf(0.4, 1.0 + Saber.ef(m, "paz")))
 
 
 static func pedir_paz(m: Mundo, r: int) -> bool:
@@ -554,7 +571,7 @@ static func pedir_paz(m: Mundo, r: int) -> bool:
 
 
 static func pode_aliar(m: Mundo, r: int) -> bool:
-	return r > 0 and r < Mundo.PIRATAS and r not in m.aliados and m.relacao[r] >= 40.0 and not minhas(m).is_empty() and m.aliados.size() < 2
+	return r > 0 and r < Mundo.PIRATAS and r not in m.aliados and m.relacao[r] >= 40.0 and not minhas(m).is_empty() and m.aliados.size() < 2 + int(Saber.ef(m, "aliados"))
 
 
 static func aliar(m: Mundo, r: int) -> void:

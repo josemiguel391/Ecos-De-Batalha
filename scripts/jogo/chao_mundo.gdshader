@@ -16,6 +16,7 @@ uniform vec2 estrada[200];                 // várias estradas: um ponto com x <
 uniform float estrada_larg = 14.0;
 uniform int n_lavouras = 0;
 uniform vec4 lavoura[12];
+uniform float inverno = 0.0;                // neve no chão das terras temperadas, de 0 a 1
 uniform int n_vaus = 0;
 uniform vec2 vau_pos[4];
 
@@ -264,6 +265,18 @@ void fragment() {
 			if (h21(pa + vec2(41.0, 99.0)) > 0.975) {
 				cor = vec3(0.737, 0.706, 0.639);
 			}
+		}
+	}
+
+	if (inverno > 0.01 && terra != 1 && terra != 2 && terra != 3 && terra != 6) {
+		float cai = n1 * 0.50 + n2 * 0.32 + n3 * 0.18 + (d - 0.5) * 0.10;
+		float lim = 0.98 - inverno * (terra == 5 ? 0.45 : 0.68);
+		float luz = dot(cor, vec3(0.34, 0.45, 0.21));
+		if (cai > lim) {
+			vec3 nv = cai > lim + 0.20 ? vec3(0.770, 0.815, 0.880) : (cai > lim + 0.07 ? vec3(0.695, 0.750, 0.835) : vec3(0.590, 0.655, 0.755));
+			cor = mix(nv, nv * (0.72 + luz * 0.8), 0.45);
+		} else {
+			cor = mix(cor, vec3(luz * 0.95, luz * 0.92, luz * 0.86), 0.35 * inverno);
 		}
 	}
 

@@ -32,6 +32,14 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _mundo()
 		"novo":
 			await _novo()
+		"correr":
+			await _correr()
+		"clima":
+			await _clima()
+		"assalto":
+			await _assalto()
+		"janelas":
+			await _janelas()
 		"cidades":
 			await _cidades()
 		"mar":
@@ -691,3 +699,211 @@ func _acampamento() -> void:
 	c.centro = c._centro_alvo
 	await _espera(1.0)
 	await _foto("mata")
+
+
+## Todas as janelas novas, com uma campanha a meio.
+func _janelas() -> void:
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	var m := jogo.mundo
+	var eu := m.jogador()
+	mp.pausa = true
+	await _espera(1.5)
+	mp.centrar_na_hoste()
+	await _foto("j_mapa")
+	eu.ouro = 4000
+	for id: String in ["Porto Mirtos", "Skjoldheim", "Torre de Aldermar"]:
+		Cidades.tomar(m, m.pov_de(id))
+	for q: String in ["serra", "estufas", "arquitetos", "escrita", "leis", "conselho"]:
+		if Saber.NOS.has(q) and q not in m.sabidos:
+			m.sabidos.append(q)
+	m.estudo["tec"] = "torres" if Saber.pode(m, "torres") else ""
+	var ids := m.herois.keys()
+	for k in ids.size():
+		m.herois[ids[k]]["n"] = 1 + k % 6
+	Herois.mandar(m, ids[2], m.pov_de("Skjoldheim"))
+	m.livro.append("sopa")
+	var pm := jogo.interface.painel_mapa
+	for a: String in ["companhia", "terras", "saber", "leis", "reinos"]:
+		pm.reino.abrir(a)
+		await _espera(0.6)
+		await _foto("j_" + a)
+	pm.reino._arvore = "gov"
+	pm.reino.abrir("saber")
+	await _espera(0.6)
+	await _foto("j_saber_gov")
+	pm.reino.fechar()
+	for q2: Array in [["Skjoldheim", 0.0, 3], ["Porto Mirtos", 0.0, -1], ["Torre de Aldermar", 24.0 * 40.0, 5]]:
+		m.hora = 20.0 + float(q2[1])
+		var i := m.pov_de(q2[0])
+		var v: Dictionary = m.pov[i]["vida"]
+		v["fogo"] = 2
+		var tipos := ["casas", "serracao", "casas", "cacadores", "cozinha", "casas", "cura", "taberna", "armazem", "altar", "casas", "oficina"]
+		var ls: Array = v["lotes"]
+		for k2 in mini(ls.size(), tipos.size() + 4):
+			if k2 < tipos.size() and ls[k2]["t"] == "":
+				ls[k2] = {"t": tipos[k2], "n": 1 + k2 % 3, "g": 0}
+		v["gente"] = 180
+		Vida.distribuir(m, i)
+		v["caso"] = Vida.CASOS.keys()[0] if int(q2[2]) == 5 else ""
+		pm.cidade.abrir(i, true)
+		pm.cidade.vida.escolhido = ls.size() - 1 if int(q2[2]) == 5 else int(q2[2])
+		pm.cidade.refazer()
+		await _espera(1.2)
+		await _foto("j_vida_" + String(q2[0]).left(4))
+	pm.cidade._aba = "governo"
+	pm.cidade.refazer()
+	await _espera(0.5)
+	await _foto("j_governo")
+	pm.cidade._aba = "cidade"
+	pm.cidade.refazer()
+	await _espera(0.5)
+	await _foto("j_distritos")
+	for q3: Array in [["Serenna", "eleicoes"], ["Porto Fortuna", "corso"], ["Basilópolis", "gente"], ["Basilópolis", "mercado"]]:
+		pm.cidade.abrir(m.pov_de(q3[0]))
+		pm.cidade._aba = q3[1]
+		pm.cidade.refazer()
+		await _espera(0.5)
+		await _foto("j_" + String(q3[1]))
+	pm.cidade.fechar()
+
+
+## Um assalto com tudo, em cidades de povos diferentes.
+func _assalto() -> void:
+	for q: Array in [["Torre de Aldermar", 0], ["Nefaris", 1], ["Skjoldheim", 2], ["Basilópolis", 3]]:
+		jogo.comecar_campanha()
+		var m := jogo.mundo
+		var eu := m.jogador()
+		eu.ouro = 3000
+		for t: String in ["pesada", "lanceiros", "pesada", "lanceiros", "arqueiros", "arqueiros", "pesada"]:
+			eu.unidades.append({"tipo": t, "nome": Tipos.de(t).nome, "homens": Tipos.de(t).homens, "max": Tipos.de(t).homens})
+		m.hora = 12.0
+		var k := m.pov_de(q[0])
+		eu.x = m.porta(k).x
+		eu.y = m.porta(k).y
+		eu.em_pov = k
+		Cidades.comecar_cerco(m, k)
+		for w: String in ["ariete", "escadas", "torre"]:
+			m.cerco[w] = 1
+		m.cerco["trabuco"] = 2
+		m.cerco["muralha"] = 60.0
+		m.encontro = {}
+		Cidades.assaltar(m)
+		jogo.batalha_do_mapa()
+		var c := jogo.campo
+		c.b.ia[0] = IA.new(c.b, 0, "atacar", 1)
+		c.comecar()
+		for passo: Array in [[2.0, 1.0, "a"], [2.6, 4.0, "b"], [3.0, 4.0, "c"], [5.0, 4.0, "d"]]:
+			c.velocidade = passo[1]
+			await _espera(passo[0])
+			c.velocidade = 1.0
+			c.centro = c._p(900.0, 470.0)
+			c._centro_alvo = c.centro
+			await _espera(0.2)
+			await _foto("as_%d%s" % [q[1], passo[2]])
+			if q[1] > 1 and passo[2] == "b":
+				break
+		m.encontro = {}
+		m.guarnicao = {}
+		m.cerco = {}
+		jogo.ir_para_mapa()
+
+
+## Inverno, erupção, terramoto e maravilhas no mapa.
+func _clima() -> void:
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	var m := jogo.mundo
+	mp.pausa = true
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	m._ver(0.0)
+	mp._tex_exp = []
+	var sem := []
+	for i in m.pov.size():
+		if m.pov[i]["tipo"] == "cidade":
+			m.pov[i]["marav"] = 1
+			if Planta.sitio_da_maravilha(i, Vector2(m.pov[i]["x"], m.pov[i]["y"])) == Vector2.INF:
+				sem.append(m.pov[i]["nome"])
+	print("sem sítio para a maravilha: ", sem)
+	m.hora = 12.0
+	for q: Array in [["mar_ald", "Torre de Aldermar", 0.0], ["mar_nef", "Nefaris", 0.0], ["mar_bas", "Basilópolis", 0.0], ["mar_ser", "Serenna", 0.0], ["inverno_ald", "Torre de Aldermar", 24.0 * 42.0], ["inverno_vale", "Vale Fundo", 24.0 * 42.0]]:
+		m.hora = 12.0 + float(q[2])
+		var p := m.pov[m.pov_de(q[1])]
+		mp._neve = Vida.inverno(m)
+		mp._centro_alvo = mp._p(p["x"], p["y"])
+		mp.centro = mp._centro_alvo
+		await _espera(5.0 if float(q[2]) > 0.0 else 2.0)
+		await _foto("c_" + String(q[0]))
+	for sm: String in ["Torre de Aldermar", "Porto Fortuna", "Nefaris"]:
+		var pp := m.pov[m.pov_de(sm)]
+		var st := Planta.sitio_da_maravilha(m.pov_de(sm), Vector2(pp["x"], pp["y"]))
+		m.hora = 12.0
+		mp._centro_alvo = mp._p(st.x, st.y) - Vector2(0, 40)
+		mp.centro = mp._centro_alvo
+		await _espera(2.5)
+		await _foto("c_sitio_" + sm.left(5))
+	m.hora = 24.0 * 5 + 13.0
+	mp._neve = 0.0
+	for e: Array in [["c_brasa_calmo", 0.0], ["c_brasa", 1.0]]:
+		m.vulcao = {"prox": m.hora + 9000.0, "ate": m.hora + (70.0 if float(e[1]) > 0.0 else -1.0)}
+		mp._lava = e[1]
+		mp._centro_alvo = mp._p(6540.0, 4150.0)
+		mp.centro = mp._centro_alvo
+		await _espera(4.0)
+		await _foto(e[0])
+
+
+## Deixa a campanha andar depressa com terra na mão, a abrir janelas pelo caminho, para apanhar erros.
+func _correr() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var eu := m.jogador()
+	eu.ouro = 60000
+	for t: String in ["pesada", "lanceiros", "arqueiros"]:
+		eu.unidades.append({"tipo": t, "nome": Tipos.de(t).nome, "homens": Tipos.de(t).homens, "max": Tipos.de(t).homens})
+	for id: String in ["Porto Mirtos", "Skjoldheim", "Torre de Aldermar"]:
+		Cidades.tomar(m, m.pov_de(id))
+	var pm := jogo.interface.painel_mapa
+	jogo.mapa.velocidade = 8.0
+	jogo.mapa.pausa = false
+	var pior := 0.0
+	for volta in 26:
+		for _q in 8:
+			await jogo.get_tree().process_frame
+			pior = maxf(pior, jogo.get_process_delta_time())
+			for _k in 40:
+				if m.encontro.is_empty():
+					m.passo(0.25)
+		if not m.encontro.is_empty():
+			pm._enc.visible = false
+			m.resolver_sem_batalha()
+		for a: String in Saber.ARVORES:
+			if String(m.estudo.get(a, "")) == "":
+				for id2: String in Saber.NOS:
+					if Saber.NOS[id2]["a"] == a and Saber.pode(m, id2):
+						Saber.estudar(m, id2)
+						break
+		pm.reino.abrir(["companhia", "terras", "saber", "leis", "reinos"][volta % 5])
+		await _espera(0.1)
+		pm.reino.fechar()
+		var ms := Cidades.minhas(m)
+		if not ms.is_empty():
+			var i: int = ms[volta % ms.size()]
+			pm.cidade.abrir(i, true)
+			for ab: String in ["cidade", "governo", "vida"]:
+				pm.cidade._aba = ab
+				pm.cidade.refazer()
+				await jogo.get_tree().process_frame
+			if Vida.tem(m, i):
+				if m.pov[i]["vida"]["caso"] != "":
+					Vida.escolher(m, i, 0)
+				Vida.distribuir(m, i)
+			pm.cidade.fechar()
+		jogo.mapa.pausa = false
+		if m.jogador() == null:
+			break
+		if volta in [8, 25]:
+			await _espera(0.4)
+			await _foto("r_%d" % volta)
+	print("dia ", m.dia(), " · terras ", Cidades.minhas(m).size(), " · sabidos ", m.sabidos.size(), " · pior quadro ", pior)

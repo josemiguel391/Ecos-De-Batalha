@@ -128,7 +128,7 @@ func _fazer_interface() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	p.add_child(hb)
-	hb.add_child(ui._rotulo(Lingua.t("Batalha no mar"), 25, Tema.OSSO, Tema.pixel))
+	hb.add_child(ui._rotulo(Lingua.t("Batalha no mar"), 20, Tema.OSSO, Tema.pixel))
 	hb.add_child(ui._espaco())
 	_lado_a = ui._rotulo("", 16, Tema.AZUL_TINTA, Tema.texto_forte)
 	hb.add_child(_lado_a)
@@ -619,7 +619,7 @@ func _acabar() -> void:
 	jogo.som.tocar("vitoria" if ganhou else "derrota", 0.9)
 	for c in _fim_corpo.get_children():
 		c.queue_free()
-	_fim_corpo.add_child(ui._rotulo(Lingua.t("Vitória no mar!") if ganhou else Lingua.t("Derrota no mar"), 40, Color("2f6b3d") if ganhou else Tema.MAU, Tema.pixel))
+	_fim_corpo.add_child(ui._rotulo(Lingua.t("Vitória no mar!") if ganhou else Lingua.t("Derrota no mar"), 31, Color("2f6b3d") if ganhou else Tema.MAU, Tema.pixel))
 	_fim_corpo.add_child(ui._ornamento())
 	var tomados := 0
 	var perdidos := 0

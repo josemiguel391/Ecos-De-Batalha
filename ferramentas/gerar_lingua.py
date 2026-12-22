@@ -16,17 +16,17 @@ for pt, en in T:
 
 cab = '''class_name Lingua
 extends RefCounted
-## As línguas do jogo: português e inglês.
+## As línguas do jogo: inglês (a de origem) e português.
 ##
 ## O texto do jogo está escrito em português; Lingua.t("texto") devolve-o na língua escolhida.
 ## Se uma frase não estiver no dicionário, aparece como está.
 ## Este ficheiro é gerado por ferramentas/gerar_lingua.py a partir de ferramentas/textos.py.
 
-const LINGUAS := ["pt", "en"]
+const LINGUAS := ["en", "pt"]
 const NOMES := {"pt": "Português", "en": "English"}
 const FICHEIRO := "user://opcoes.cfg"
 
-static var atual := "pt"
+static var atual := "en"
 static var _lido := false
 
 
@@ -43,8 +43,8 @@ static func ler() -> void:
 	_lido = true
 	var cfg := ConfigFile.new()
 	if cfg.load(FICHEIRO) == OK:
-		var l := String(cfg.get_value("jogo", "lingua", "pt"))
-		atual = l if LINGUAS.has(l) else "pt"
+		var l := String(cfg.get_value("jogo", "lingua_v2", "en"))
+		atual = l if LINGUAS.has(l) else "en"
 
 
 static func escolher(l: String) -> void:
@@ -52,7 +52,7 @@ static func escolher(l: String) -> void:
 	atual = l
 	var cfg := ConfigFile.new()
 	cfg.load(FICHEIRO)
-	cfg.set_value("jogo", "lingua", l)
+	cfg.set_value("jogo", "lingua_v2", l)
 	cfg.save(FICHEIRO)
 
 

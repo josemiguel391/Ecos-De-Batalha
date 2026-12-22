@@ -29,6 +29,8 @@ const CEUS := {
 	"nevoeiro": {"alcance": 0.58, "tiro": 0.90, "passo": 1.0, "cansa": 1.0, "carga": 1.0},
 }
 var terra := 0
+var maquinas: Array[Dictionary] = []    ## aríetes, torres, escadas e trabucos de um assalto (ver Maquinas)
+var pedras: Array[Dictionary] = []      ## pedras dos trabucos que vão no ar
 var ceu := "limpo"
 
 const PREF_FLECHAS := {"cavalaria": 1.25, "general": 1.1, "arqueiros": 1.15, "levas": 1.1, "lanceiros": 1.0, "pesada": 0.75}
@@ -84,6 +86,8 @@ static func criar(cenario: Dictionary, opcoes: Dictionary = {}) -> Batalha:
 	b.alt = tam.y
 	b.terreno = Terreno.criar(cenario, opcoes.get("ecos", []))
 	b.terra = int(cenario.get("terra", 0))
+	for q: Dictionary in cenario.get("maquinas", []):
+		b.maquinas.append(q.duplicate())
 	b.ceu = String(cenario.get("ceu", "limpo"))
 	b.dif = Cenarios.DIFICULDADES[int(opcoes.get("dificuldade", 1))]
 	b.rng.seed = int(opcoes.get("semente", 12345))
@@ -656,11 +660,18 @@ func _rota_vau(u: Unidade, tx: float, ty: float) -> bool:
 		return false
 	for f2 in tr.vaus:
 		var c := Vector2(u.x - f2["x"], u.y - f2["y"]).length() + Vector2(tx - f2["x"], ty - f2["y"]).length()
+		if f2.get("fechada", false):
+			c += 4000.0 if f2["como"] == "brecha" else 420.0
 		if c < bc:
 			bc = c
 			melhor = f2
 	var fx := float(melhor["x"])
 	var ey := tr.rio_y(fx) + s_u * meia
+	if melhor.get("fechada", false):
+		# espera ao lado da máquina que a está a abrir
+		_vau_x = fx + (70.0 if u.x > fx else -70.0)
+		_vau_y = ey + s_u * 78.0
+		return true
 	if absf(u.x - fx) < 45.0 and (u.y - ey) * s_u < 22.0:
 		_vau_x = fx + clampf(u.x - fx, -35.0, 35.0)
 		_vau_y = tr.rio_y(fx) + s_t * meia
@@ -1137,7 +1148,7 @@ func _na_muralha(u: Unidade) -> void:
 		u.lado_muro = 1 if u.y > y0 else -1
 	var meia := terreno.rio_larg / 2.0
 	for f in terreno.vaus:
-		if absf(u.x - float(f["x"])) < float(f["r"]):
+		if absf(u.x - float(f["x"])) < float(f["r"]) and not f.get("fechada", false):
 			if absf(u.y - y0) > meia:
 				u.lado_muro = 1 if u.y > y0 else -1
 			return
@@ -1861,6 +1872,8 @@ func passo(dt: float) -> void:
 	_colidir()                    # ninguém fica em cima de ninguém
 	_contactos()                  # quem está encostado a quem, e por que lado
 	_corpo_a_corpo(dt)            # baixas e moral de quem se bate
+	if not maquinas.is_empty() and not acabou:
+		Maquinas.passo(self, dt)
 	_flechas(dt)                  # salvas que saem e salvas que caem
 	_manutencao(dt)               # moral que recupera, quem quebra, quem volta a formar, cansaço
 	if tempo >= prox_verif:

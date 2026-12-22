@@ -281,7 +281,7 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 
 ## O que as bênçãos e o medo fazem a cada lado.
 static func efeitos(m: Mundo) -> Array:
-	return [{"moral": 12.0 if Cidades.abencoado(m, "coragem") else 0.0, "golpe": 1.1 if Cidades.abencoado(m, "fogo") else 1.0, "guarda": 1.12 if Cidades.abencoado(m, "pedra") else 1.0},
+	return [{"moral": (12.0 if Cidades.abencoado(m, "coragem") else 0.0) + Saber.ef(m, "moral"), "golpe": (1.1 if Cidades.abencoado(m, "fogo") else 1.0) + Saber.ef(m, "golpe"), "guarda": (1.12 if Cidades.abencoado(m, "pedra") else 1.0) + Saber.ef(m, "guarda")},
 		{"moral": -12.0 if Cidades.abencoado(m, "medo") else 0.0, "golpe": 1.0, "guarda": 1.0}]
 
 
@@ -291,15 +291,21 @@ static func _muralhas(m: Mundo, cen: Dictionary, i: int, r: RandomNumberGenerato
 	var y0 := 425.0
 	var ab: Array = []
 	if int(m.cerco.get("ariete", 0)) > 0:
-		ab.append({"x": 900.0, "y": y0, "r": 62.0, "como": "porta"})
+		ab.append({"x": 900.0, "y": y0, "r": 62.0, "como": "porta", "fechada": true})
 	if int(m.cerco.get("escadas", 0)) > 0:
-		ab.append({"x": 560.0, "y": y0, "r": 46.0, "como": "escada"})
-		ab.append({"x": 1240.0, "y": y0, "r": 46.0, "como": "escada"})
-	var xs := [720.0, 1090.0, 360.0]
-	for k in Cidades.brechas(m):
-		ab.append({"x": xs[k], "y": y0, "r": 72.0, "como": "brecha"})
+		ab.append({"x": 540.0, "y": y0, "r": 46.0, "como": "escada", "fechada": true})
+		ab.append({"x": 1260.0, "y": y0, "r": 46.0, "como": "escada", "fechada": true})
+	if int(m.cerco.get("torre", 0)) > 0:
+		ab.append({"x": 1440.0, "y": y0, "r": 46.0, "como": "torre", "fechada": true})
+	var xs := [700.0, 1100.0, 360.0]
+	var nb := Cidades.brechas(m)
+	for k in nb:
+		ab.append({"x": xs[k], "y": y0, "r": 66.0, "como": "brecha"})
 	if ab.is_empty():
 		ab.append({"x": 900.0, "y": y0, "r": 50.0, "como": "porta"})
+	if nb < 3 and int(m.cerco.get("trabuco", 0)) > 0:
+		ab.append({"x": xs[nb], "y": y0, "r": 66.0, "como": "brecha", "fechada": true})
+	cen["maquinas"] = Maquinas.do_cerco(m.cerco, ab, y0)
 	cen["tipo"] = "Assalto às muralhas"
 	cen["nome"] = Lingua.t(String(p["nome"]))
 	cen["muralha"] = int(p["terra"])
@@ -309,8 +315,26 @@ static func _muralhas(m: Mundo, cen: Dictionary, i: int, r: RandomNumberGenerato
 	for _k in 2:
 		cen["terreno"]["florestas"].append({"x": r.randf_range(150, 350) if _k == 0 else r.randf_range(1450, 1650), "y": 800.0, "rx": 150.0, "ry": 100.0, "rot": 0.0})
 	cen["ia"] = {"postura": "defender"}
+	# os arqueiros em cima da muralha; os outros atrás das passagens, à espera
+	var ps: Array = ab.map(func(v: Dictionary) -> float: return v["x"])
+	var nt := 0
+	var ni := 0
 	for u: Dictionary in cen["exercitos"][1]:
-		u["y"] = minf(372.0, float(u["y"]) + (165.0 if Tipos.de(u["tipo"]).papel != "tiro" else 245.0))
+		var tp := Tipos.de(u["tipo"])
+		if tp.papel == "tiro":
+			u["x"] = [620.0, 1180.0, 430.0, 1370.0, 800.0, 1000.0][nt % 6]
+			u["y"] = 378.0
+			nt += 1
+		elif u["tipo"] == "general":
+			u["y"] = 210.0
+		else:
+			@warning_ignore("integer_division")
+			var fila := ni / ps.size()
+			u["x"] = float(ps[ni % ps.size()])
+			u["y"] = 322.0 - 62.0 * fila
+			ni += 1
+	for u2: Dictionary in cen["exercitos"][0]:
+		u2["y"] = maxf(float(u2["y"]), 660.0)
 
 
 ## Põe as tropas de uma hoste em ordem de batalha: infantaria à frente, arqueiros atrás,

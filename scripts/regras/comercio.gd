@@ -44,7 +44,7 @@ static func preco(m: Mundo, i: int, bem: String) -> int:
 
 
 static func preco_venda(m: Mundo, i: int, bem: String) -> int:
-	return maxi(1, floori(preco(m, i, bem) * (0.87 + 0.02 * Cidades.nivel(m, i, "mercado"))))
+	return maxi(1, floori(preco(m, i, bem) * minf(0.99, 0.87 + 0.02 * Cidades.nivel(m, i, "mercado") + Saber.ef(m, "comercio"))))
 
 
 static func comprar(m: Mundo, i: int, bem: String, n: int) -> int:
@@ -128,11 +128,11 @@ static func alistar(m: Mundo, i: int, tipo: String, n: int) -> int:
 	return feitos
 
 
-static func soldos(h: Hoste) -> int:
+static func soldos(h: Hoste, m: Mundo = null) -> int:
 	var s := 0.0
 	for u in h.unidades:
 		s += int(u["homens"]) * float(SOLDO.get(u["tipo"], 1.0))
-	return roundi(s)
+	return roundi(s * (maxf(0.3, 1.0 + Saber.ef(m, "soldo")) if m != null else 1.0))
 
 
 # ---------- navios ----------
@@ -149,7 +149,7 @@ static func navios_de(m: Mundo, i: int) -> Array:
 
 
 static func preco_navio(m: Mundo, i: int, tipo: String) -> int:
-	return roundi(int(Navios.TABELA[tipo]["ouro"]) * (1.06 - 0.06 * Cidades.nivel(m, i, "estaleiro")))
+	return roundi(int(Navios.TABELA[tipo]["ouro"]) * (1.06 - 0.06 * Cidades.nivel(m, i, "estaleiro")) * (1.0 + Saber.ef(m, "navios")))
 
 
 static func comprar_navio(m: Mundo, i: int, tipo: String) -> bool:

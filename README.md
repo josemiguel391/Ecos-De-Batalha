@@ -40,7 +40,7 @@ Não é preciso instalar mais nada.
 | F11 · M · F3 | ecrã inteiro · som ligado/desligado · mostrar imagens por segundo |
 | K | ligar/desligar a cor da hoste aos pés de cada soldado |
 
-Nas **Opções** (menu principal ou pausa) escolhe-se a língua (português ou inglês), o volume do som e se o rato nas bordas do ecrã move a câmara; também lá estão os controlos.
+Nas **Opções** (menu principal ou pausa) escolhe-se a língua (o jogo abre em inglês; também há português), o volume do som e se o rato nas bordas do ecrã move a câmara; também lá estão os controlos.
 
 ## Campanha (o mundo de Vharn)
 
@@ -51,6 +51,12 @@ No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, �
 - Com navios que cheguem para todos, embarca-se em qualquer praia. No mar as batalhas são entre navios: abalroar, abordar, atirar de longe, e navios de fogo. O vento conta.
 - **Distritos:** cada cidade tem os seus (mercado, templo, quartel, forja, celeiro, porto, estaleiro, bairro nobre), de nível 0 a 3, todos à vista no mapa. As cidades crescem para fora das muralhas quando prosperam. Nas terras que forem tuas, és tu que constróis (duplo clique para governar de longe).
 - **Cercos:** na janela de uma cidade, "Cerco": faz escadas, aríete e trabucos, espera pela fome ou assalta. No assalto só se entra pela porta, pelas escadas e pelas brechas. Se te cercarem uma terra, escolhes o que sacrificar.
+- **Assaltos:** a muralha tem volume e é diferente em cada povo. O aríete anda até à porta e arromba-a, a torre e as escadas encostam e a tropa sobe, os trabucos atiram pedras e abrem mais uma brecha.
+- **Vida na cidade** (duplo clique numa cidade tua, "Daily life"): a Grande Fogueira ao meio e três anéis de lotes. Constróis, distribuis gente, juntas comida e lenha para o inverno, decides casos, fazes promessas. Se a zanga chegar ao fim, perdes a cidade.
+- **Saber** (F3): três árvores (técnica, cultura, governo). **Leis** (F4): aguentar, e depois ordem ou fé. **Heróis** (F1): os dez companheiros têm nome, feitio e três habilidades, e podem governar cidades.
+- **Eleições em Serenna:** compra votos nos cinco bairros e chega a doge. **Cartas de corso:** Porto Fortuna paga por cada navio do reino que escolheres.
+- **Maravilhas:** uma por cidade grande, depois de aprender "Architects". Vê-se no mapa.
+- **Estações e desastres:** um ano tem 48 dias; no inverno a neve pega no chão. De longe a longe há terramotos, vagas de frio, cheias, e o Monte Brasa entra em erupção (só mexe na terra queimada).
 - **Zonas de comércio** (tecla M): a riqueza escorre de zona para zona até ao Canal de Serenna. Contam os portos, os mercados, as feitorias que abrires e os navios parados na zona. O canal cobra portagem, e fecha-se a quem estiver em guerra com o dono.
 - **Monumentos e ruínas:** parar junto de um monumento dá uma bênção por uns dias; as ruínas com nome podem ser revistadas uma vez.
 - **Diplomacia:** ofertas, paz comprada, alianças, traições. Ou jura serviço a um reino: as guerras dele passam a ser tuas, paga-te por dia e pode dar-te uma aldeia. Os reinos têm hostes, fazem guerra e paz, e tomam cidades secundárias uns aos outros.
@@ -84,7 +90,8 @@ scripts/
     tema.gd, icones.gd       cores, fontes e ícones
   testes/                  ferramentas para quem desenvolve (não fazem parte do jogo)
 sons/                      os sons, feitos por síntese (ferramentas/gerar_sons.py). Troca um .wav pelo teu com o mesmo nome.
-fontes/                    Ecos Gotica (Gotfridus da GGBotNet com acentos, ferramentas/acentos_fonte.py), Grenze Gotisch e Alegreya Sans — todas OFL
+fontes/                    Ecos Gotica (Gotfridus da GGBotNet com acentos, ferramentas/acentos_fonte.py), Grenze Gotisch, Alegreya Sans, Cinzel e Marcellus — todas OFL
+                           os ícones da interface são de game-icons.net (CC BY 3.0): autores em fontes/CREDITOS-ICONES.txt
 docs/design.md             o documento de design do jogo inteiro
 ```
 

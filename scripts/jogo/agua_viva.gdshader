@@ -10,6 +10,10 @@ uniform sampler2D terra_duro : filter_nearest, repeat_disable;
 uniform float dia = 1.0;                   // 1 ao meio-dia, 0 de noite
 uniform float vento = 0.0;                 // para onde sopra
 uniform float t = 0.0;
+uniform float erupcao = 0.0;               // o Monte Brasa em erupção: só mexe na terra queimada
+uniform vec2 brasa = vec2(6540.0, 3960.0);
+uniform vec3 cidades[8];                    // cidades da terra queimada: a lava passa-lhes ao lado (x, y, raio)
+uniform int n_cidades = 0;
 
 float h21(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -61,7 +65,20 @@ void fragment() {
 			vec2 q = w;
 			float fe = abs(ruido(q / 70.0 + 31.0) - 0.5);
 			float zo = ruido(q / 260.0 + 77.0);
-			if (zo > 0.60 && fe < 0.020) {
+			// em erupção as fendas abrem-se em rios de lava, tanto mais largos quanto mais perto do monte
+			float perto = erupcao * clamp(1.25 - length((w - brasa) * vec2(1.0, 1.25)) / 2600.0, 0.0, 1.0);
+			for (int i = 0; i < n_cidades; i++) perto *= smoothstep(cidades[i].z, cidades[i].z + 120.0, length(w - cidades[i].xy));
+			vec2 co = w - brasa;
+			if (abs(co.x) < 262.0 && co.y < 20.0 && co.y > -520.0) perto = 0.0;       // o próprio monte
+			float larg = mix(0.0, 0.105, perto) * (0.55 + 0.9 * ruido(q / 41.0 + 5.0));
+			if (perto > 0.02 && zo > mix(0.60, 0.30, perto) && fe < larg) {
+				float k = 1.0 - fe / larg;
+				float anda = ruido(vec2(q.x / 24.0 + t * 0.35, q.y / 17.0 + t * 0.22));
+				float crosta = step(0.52, ruido(q / vec2(11.0, 8.0) - t * 0.10) + (1.0 - k) * 0.35 - anda * 0.2);
+				vec3 quente = mix(vec3(0.93, 0.27, 0.07), vec3(1.0, 0.86, 0.38), floor(clamp(k * 0.9 + anda * 0.45 - 0.2, 0.0, 1.0) * 4.0) / 4.0);
+				COLOR = vec4(mix(quente, vec3(0.20, 0.08, 0.07), crosta * 0.85), k < 0.16 ? 0.75 : 1.0);
+				if (k < 0.16) COLOR.rgb = vec3(0.16, 0.07, 0.06);
+			} else if (zo > 0.60 && fe < 0.020) {
 				float pu = 0.5 + 0.5 * sin(t * 1.6 + ruido(q / 120.0) * 12.0);
 				float corre = ruido(q / 13.0 + vec2(t * 0.5, t * 0.3));
 				COLOR = vec4(1.0, 0.78, 0.30, (0.10 + 0.34 * pu * corre) * (1.0 - fe / 0.020));

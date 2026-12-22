@@ -132,6 +132,8 @@ func agua(x: float, y: float) -> int:
 	if _dist_ao_rio(x, y) > rio_larg / 2.0:
 		return 0
 	for f in vaus:
+		if f.get("fechada", false):
+			continue
 		var dx: float = x - f["x"]
 		var dy: float = y - f["y"]
 		if dx * dx + dy * dy < float(f["r"]) * float(f["r"]):

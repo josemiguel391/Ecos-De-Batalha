@@ -169,7 +169,7 @@ func _paragrafo(txt: String, tam: int = 15, cor: Color = Tema.CLARO) -> Label:
 
 
 func _cabecalho(txt: String) -> Label:
-	return _rotulo(txt, 20, Color("6b4a2e"), Tema.pixel)
+	return _rotulo(txt, 17, Tema.OURO_TINTA, Tema.pixel)
 
 
 ## Um risco dourado com um losango ao meio, para pôr debaixo dos títulos.
@@ -183,7 +183,7 @@ func _ornamento(largura: float = 0.0) -> Control:
 		var ouro := Color("a07a3a")
 		ci.draw_rect(Rect2(0, y - 1.0, w / 2.0 - 10.0, 2.0), ouro)
 		ci.draw_rect(Rect2(w / 2.0 + 10.0, y - 1.0, w / 2.0 - 10.0, 2.0), ouro)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(w / 2.0, y - 6.0), Vector2(w / 2.0 + 6.0, y), Vector2(w / 2.0, y + 6.0), Vector2(w / 2.0 - 6.0, y)]), Color("8f2a1f"))
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(w / 2.0, y - 6.0), Vector2(w / 2.0 + 6.0, y), Vector2(w / 2.0, y + 6.0), Vector2(w / 2.0 - 6.0, y)]), Color("e6c27a"))
 		ci.draw_polyline(PackedVector2Array([Vector2(w / 2.0, y - 6.0), Vector2(w / 2.0 + 6.0, y), Vector2(w / 2.0, y + 6.0), Vector2(w / 2.0 - 6.0, y), Vector2(w / 2.0, y - 6.0)]), ouro, 2.0)
 	return q
 
@@ -216,10 +216,10 @@ func _botao_tecla(txt: String, tecla: String, dica: String, alternar: bool) -> B
 func _botao_ouro(txt: String) -> Button:
 	var b := _botao(txt)
 	b.custom_minimum_size = Vector2(0, 46)
-	b.add_theme_stylebox_override(Lingua.t("normal"), Tema.placa("principal", 24.0, 8.0))
+	b.add_theme_stylebox_override("normal", Tema.placa("principal", 24.0, 8.0))
 	b.add_theme_stylebox_override("hover", Tema.placa("principal", 24.0, 8.0))
 	b.add_theme_stylebox_override("pressed", Tema.placa("escolhido", 24.0, 8.0))
-	b.add_theme_font_size_override("font_size", 24)
+	b.add_theme_font_size_override("font_size", 20)
 	for c in ["font_color", "font_focus_color"]:
 		b.add_theme_color_override(c, Color("ffd77a"))
 	b.add_theme_color_override("font_hover_color", Color("fff0c8"))
@@ -325,7 +325,7 @@ func _fazer_menu() -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	folha.add_child(col)
 
-	var titulo := _rotulo("Ecos de Batalha", 61, Tema.CARMIM_TINTA, Tema.pixel)
+	var titulo := _rotulo(Lingua.t("Ecos de Batalha"), 48, Tema.CARMIM_TINTA, Tema.pixel)
 	col.add_child(titulo)
 	col.add_child(_ornamento())
 	col.add_child(_rotulo(Lingua.t("Batalhas soltas, para treinar"), 16, Tema.OURO_TINTA, Tema.texto_medio))
@@ -338,7 +338,7 @@ func _fazer_menu() -> void:
 		var b := _botao("", "", true)
 		b.button_group = grupo
 		b.custom_minimum_size = Vector2(560, 84)
-		b.add_theme_stylebox_override(Lingua.t("normal"), Tema.botao(Color("e3cc98"), Color("9a7a52"), 0.0, 0.0))
+		b.add_theme_stylebox_override("normal", Tema.botao(Color("e3cc98"), Color("9a7a52"), 0.0, 0.0))
 		b.add_theme_stylebox_override("hover", Tema.botao(Color("efdcae"), Color("6b4a2e"), 0.0, 0.0))
 		var escolhido := Tema.botao(Color("f4e6bf"), Color("8f2a1f"), 0.0, 0.0)
 		b.add_theme_stylebox_override("pressed", escolhido)
@@ -358,7 +358,7 @@ func _fazer_menu() -> void:
 		var linha := HBoxContainer.new()
 		linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(linha)
-		linha.add_child(_rotulo(Lingua.t(String(cen["nome"])), 25, Color("ead7a4"), Tema.pixel))
+		linha.add_child(_rotulo(Lingua.t(String(cen["nome"])), 20, Color("ead7a4"), Tema.pixel))
 		linha.add_child(_espaco())
 		linha.add_child(_rotulo(Lingua.t("%s · %d contra %d") % [Lingua.t(String(cen["tipo"])), Cenarios.homens_de(cen, 0), Cenarios.homens_de(cen, 1)], 13, Color("d9a441"), Tema.texto_forte))
 		var r := _paragrafo(Lingua.t(String(cen["resumo"])), 14, Color("d8c6a0"))
@@ -425,7 +425,7 @@ func _fazer_menu() -> void:
 	var cc := VBoxContainer.new()
 	cc.add_theme_constant_override("separation", 8)
 	folha_c.add_child(cc)
-	cc.add_child(_rotulo(Lingua.t("Campanha"), 37, Tema.OSSO, Tema.pixel))
+	cc.add_child(_rotulo(Lingua.t("Campanha"), 29, Tema.OSSO, Tema.pixel))
 	cc.add_child(_ornamento())
 	var pc := _paragrafo(Lingua.t("Dois continentes, oito reinos e um mar de piratas. Começas com dez companheiros e uma bolsa pequena: aceita trabalhos, comercia, junta gente, compra navios e serve um reino, ou nenhum."), 14, Tema.CLARO)
 	pc.custom_minimum_size = Vector2(390, 0)
@@ -498,15 +498,15 @@ func mostrar_instrucoes() -> void:
 	var cen := campo.cen
 	var dif: Dictionary = campo.b.dif
 	_instr_corpo.add_child(_rotulo("%s · %s" % [Lingua.t(String(cen["tipo"])), Lingua.t(String(dif["nome"]))], 14, Tema.OURO_TINTA, Tema.texto_forte))
-	_instr_corpo.add_child(_rotulo(Lingua.t(String(cen["nome"])), 41, Tema.OSSO, Tema.pixel))
+	_instr_corpo.add_child(_rotulo(Lingua.t(String(cen["nome"])), 32, Tema.OSSO, Tema.pixel))
 	_instr_corpo.add_child(_ornamento())
-	_instr_corpo.add_child(_paragrafo(String(cen["intro"]), 16, Tema.OSSO))
+	_instr_corpo.add_child(_paragrafo(Lingua.t(String(cen["intro"])), 16, Tema.OSSO))
 	var dica := PanelContainer.new()
 	var cx := Tema.caixa(Color(Tema.OURO, 0.1), Color(Tema.OURO, 0.0), 4, 14.0, 9.0)
 	cx.border_width_left = 3
 	cx.border_color = Tema.OURO
 	dica.add_theme_stylebox_override("panel", cx)
-	dica.add_child(_paragrafo(String(cen["dica"]), 15, Tema.OSSO))
+	dica.add_child(_paragrafo(Lingua.t(String(cen["dica"])), 15, Tema.OSSO))
 	_instr_corpo.add_child(dica)
 	for e in campo.b.terreno.ecos:
 		if e["cronica"]:
@@ -564,7 +564,7 @@ func _fazer_hud() -> void:
 	col.add_child(barra)
 	var hb := HBoxContainer.new()
 	barra.add_child(hb)
-	_nome_campo = _rotulo("", 25, Tema.OSSO, Tema.pixel)
+	_nome_campo = _rotulo("", 20, Tema.OSSO, Tema.pixel)
 	_nome_campo.custom_minimum_size = Vector2(0, 0)
 	hb.add_child(_nome_campo)
 	hb.add_child(_espaco())
@@ -662,7 +662,7 @@ func _fazer_hud() -> void:
 	var nomes := VBoxContainer.new()
 	nomes.add_theme_constant_override("separation", -2)
 	cab.add_child(nomes)
-	_p_nome = _rotulo("", 25, Tema.OSSO, Tema.pixel)
+	_p_nome = _rotulo("", 20, Tema.OSSO, Tema.pixel)
 	nomes.add_child(_p_nome)
 	_p_sub = _rotulo("", 14, Tema.CLARO)
 	nomes.add_child(_p_sub)
@@ -1208,7 +1208,7 @@ func _fazer_ajuda() -> void:
 	var j := _janela(820.0, 0.55)
 	_ajuda = j[0]
 	var col: VBoxContainer = j[1]
-	col.add_child(_rotulo(Lingua.t("Como se comanda"), 41, Tema.OSSO, Tema.pixel))
+	col.add_child(_rotulo(Lingua.t("Como se comanda"), 32, Tema.OSSO, Tema.pixel))
 	col.add_child(_ornamento())
 	col.add_child(_grelha_teclas(COMO_JOGAR))
 	col.add_child(_cabecalho(Lingua.t("O que decide uma batalha")))
@@ -1231,7 +1231,7 @@ func _fazer_codice() -> void:
 	var j := _janela(980.0, 0.55)
 	_codice = j[0]
 	var col: VBoxContainer = j[1]
-	col.add_child(_rotulo(Lingua.t("Códice de guerra"), 41, Tema.OSSO, Tema.pixel))
+	col.add_child(_rotulo(Lingua.t("Códice de guerra"), 32, Tema.OSSO, Tema.pixel))
 	col.add_child(_ornamento())
 	var g := GridContainer.new()
 	g.columns = 2
@@ -1261,7 +1261,7 @@ func _fazer_menu_pausa() -> void:
 	var j := _janela(340.0, 0.5)
 	_pausa_menu = j[0]
 	var col: VBoxContainer = j[1]
-	col.add_child(_rotulo(Lingua.t("Pausa"), 41, Tema.OSSO, Tema.pixel))
+	col.add_child(_rotulo(Lingua.t("Pausa"), 32, Tema.OSSO, Tema.pixel))
 	col.add_child(_ornamento())
 	var continuar := _botao_ouro(Lingua.t("Continuar"))
 	continuar.pressed.connect(func() -> void: _abrir_menu_pausa(false))
@@ -1304,7 +1304,7 @@ func _fazer_opcoes() -> void:
 	var j := _janela(1060.0, 0.6)
 	_opcoes = j[0]
 	var col: VBoxContainer = j[1]
-	col.add_child(_rotulo(Lingua.t("Opções"), 41, Tema.OSSO, Tema.pixel))
+	col.add_child(_rotulo(Lingua.t("Opções"), 32, Tema.OSSO, Tema.pixel))
 	col.add_child(_ornamento())
 	var duas := HBoxContainer.new()
 	duas.add_theme_constant_override("separation", 34)
@@ -1318,6 +1318,7 @@ func _fazer_opcoes() -> void:
 	dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	duas.add_child(dir)
 
+	col.add_child(_rotulo("Icons: Lorc, Delapouite and others, game-icons.net (CC BY 3.0)", 12, Tema.CINZA))
 	# língua
 	esq.add_child(_cabecalho(Lingua.t("Língua")))
 	var linha_l := HBoxContainer.new()
@@ -1441,7 +1442,7 @@ func mostrar_fim(d: Dictionary) -> void:
 		c.queue_free()
 	var ganhou: bool = d["vitoria"]
 	_fim_corpo.add_child(_rotulo(String(d["campo"]), 14, Tema.OURO_TINTA, Tema.texto_forte))
-	_fim_corpo.add_child(_rotulo(String(d["titulo"]), 61, Tema.BOM if ganhou else Tema.MAU, Tema.pixel))
+	_fim_corpo.add_child(_rotulo(String(d["titulo"]), 48, Tema.BOM if ganhou else Tema.MAU, Tema.pixel))
 	_fim_corpo.add_child(_ornamento())
 	_fim_corpo.add_child(_paragrafo(String(d["texto"]), 16, Tema.OSSO))
 	var g := GridContainer.new()

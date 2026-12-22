@@ -106,6 +106,18 @@ var feitorias := {}                      ## zona de comércio -> nível da tua f
 var aliados: Array[int] = []
 var cerco := {}                          ## o cerco que tens montado, ou vazio
 var guarnicao := {}                      ## a guarnição que está agora em campo, ou vazio
+var sabidos: Array[String] = []          ## o que já se aprendeu (ver saber.gd)
+var pontos := {}
+var estudo := {}                         ## árvore -> o que se está a estudar
+var governo := ""
+var livro: Array[String] = []            ## leis assinadas (ver vida.gd)
+var prox_lei := 0.0
+var herois := {}                         ## os companheiros (ver herois.gd)
+var eleicao := {}
+var corso := {}
+var vulcao := {}
+var sismo := {}
+var vaga := {}                           ## a vaga de frio
 var zonas: Array[Dictionary] = []        ## contas das zonas de comércio (refazem-se todos os dias)
 var em_batalha := false                  ## está a meio de uma batalha (só conta em Marechal: sair a meio é recuar)
 var _fixa := PackedByteArray()           ## o que as povoações veem sozinhas
@@ -116,6 +128,10 @@ var _relogio := 0.0
 var _tique := 0
 var _dia := 1
 var _andava := false
+var _ef_vista := 0.0                     ## guardados aqui porque se usam muitas vezes por segundo
+var _ef_marcha := 0.0
+var _ef_mar := 0.0
+var _ef_recruta := 0.0
 var _minhas: Array[int] = []             ## as terras tuas, contadas uma vez por passo
 
 # as três grelhas: a pé, de barco, e as duas juntas (para quem tem navios); são iguais em todas as campanhas
@@ -206,6 +222,9 @@ static func _base() -> Mundo:
 		c["tam"] = 100.0                 # 100 é a cidade como nasce; mais, cresce para fora das muralhas
 		c["obra"] = {}
 		c["leis"] = []
+		c["vida"] = {}
+		c["marav"] = 0
+		c["obra_m"] = 0.0
 		c["folga"] = 0.0
 		c["distritos"] = Cidades.iniciais(m.pov.size(), c)
 		m.pov.append(c)
@@ -241,6 +260,10 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 		m._nova_frota()
 	m._ver(0.0)
 	Cidades.contas_do_comercio(m)
+	m.herois = Herois.novos()
+	m.pontos = {"tec": 0.0, "cul": 0.0, "gov": 0.0}
+	Politica.nova(m)
+	Desastres.comecar(m)
 	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Vai a Vale Fundo (clique direito) arranjar gente e trabalho.")})
 	return m
 
@@ -248,12 +271,12 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
-const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos"]
+	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos", "vida", "marav", "obra_m"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 4, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 5, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -268,7 +291,7 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) != 4 or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) != 5 or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
 	if not d.has_all(_GUARDAR):
 		return null
@@ -515,6 +538,7 @@ func visao_da_hoste(h: Hoste) -> float:
 		r *= 0.75
 	if Cidades.abencoado(self, "vista"):
 		r *= 1.5
+	r *= 1.0 + _ef_vista
 	return r * float(TEMPOS[tempo_em(h.x, h.y)]["vista"])
 
 
@@ -571,7 +595,7 @@ func _ver(dt: float) -> void:
 # ---------- batedores ----------
 
 func batedores_livres() -> int:
-	return BATEDORES - batedores.size() - bat_perdidos.size()
+	return BATEDORES + int(Saber.ef(self, "batedores")) - batedores.size() - bat_perdidos.size()
 
 
 ## Manda um grupo de batedores espreitar um sítio. Devolve false se não houver grupo livre ou caminho.
@@ -695,6 +719,11 @@ func tempo_em(x: float, y: float) -> String:
 	var s := semente % 997 * 0.13
 	var v := sin(x / 2100.0 - hora * 0.071 + s) + sin(y / 1700.0 + hora * 0.043 + s * 1.7) + sin((x + y) / 3300.0 - hora * 0.029 + s * 0.6)
 	var hd := hora_do_dia()
+	v += 0.30 + (0.35 if Vida.estacao(self) in [0, 2, 3] else 0.0)
+	if Desastres.erupcao(self) > 0.1 and TerrenoMundo.regiao(x, y) == 2:
+		return "cinza"
+	if float(vaga.get("ate", -1.0)) > hora and TerrenoMundo.regiao(x, y) not in [2, 3, 6] and v > 0.5:
+		return "nevao" if v > 1.6 else "neve"
 	if v < 1.35:
 		if v < -1.7 and hd > 4.0 and hd < 9.5 and TerrenoMundo.regiao(x, y) != 3:
 			return "nevoeiro"
@@ -709,6 +738,8 @@ func tempo_em(x: float, y: float) -> String:
 			return "cinza"
 		3:
 			return "areia" if v > 1.7 else "limpo"
+	if Vida.inverno(self) > 0.35 and TerrenoMundo.regiao(x, y) != 6:
+		return "nevao" if v > 2.5 else "neve"
 	return "trovoada" if forte else "chuva"
 
 
@@ -915,6 +946,11 @@ func passo(dt: float) -> void:
 		Cidades.portagem(self, eu0)
 	if _relogio <= 0.0:
 		Cidades.andar_cerco(self, 0.25)
+		Desastres.hora(self)
+		_ef_vista = Saber.ef(self, "vista")
+		_ef_marcha = Saber.ef(self, "marcha")
+		_ef_mar = Saber.ef(self, "mar")
+		_ef_recruta = Saber.ef(self, "recruta")
 		_relogio = 0.25
 		_tique += 1
 		for k in range(hostes.size() - 1, -1, -1):
@@ -961,13 +997,13 @@ func _andar(h: Hoste, dt: float) -> void:
 	var v := h.velocidade()
 	if h.no_mar:
 		# à vela: de vento em popa anda-se mais, contra o vento menos
-		v = h.vel_mar() * (1.24 if h.lado == 0 and Cidades.abencoado(self, "vento") else 1.0 + 0.24 * cos(h.dir - vento())) * float(TEMPOS[tempo_em(h.x, h.y)]["anda"])
+		v = h.vel_mar() * (1.24 if h.lado == 0 and Cidades.abencoado(self, "vento") else 1.0 + 0.24 * cos(h.dir - vento())) * float(TEMPOS[tempo_em(h.x, h.y)]["anda"]) * (1.0 + _ef_mar if h.lado == 0 else 1.0)
 	else:
 		v *= ritmo(h.x, h.y)
 		if h.classe == "caravana":
 			v *= 0.72
-		if h.lado == 0 and Cidades.abencoado(self, "marcha"):
-			v *= 1.18
+		if h.lado == 0:
+			v *= (1.18 if Cidades.abencoado(self, "marcha") else 1.0) * (1.0 + _ef_marcha)
 		if h.carregado() > h.porao():
 			v *= 0.7
 	var resta := v * dt
@@ -1011,7 +1047,7 @@ func _descansar(h: Hoste, dt: float) -> void:
 
 func _povoacoes(dt: float) -> void:
 	for p in pov:
-		var mx := Cidades.mocos_max(p)
+		var mx := Cidades.mocos_max(p) * (1.0 + _ef_recruta)
 		if float(p["saque"]) <= 0.0:
 			p["mocos"] = minf(mx, float(p["mocos"]) + mx * 0.006 * dt)
 			var gm := Cidades.guarda_max(p)
@@ -1027,10 +1063,14 @@ func _povoacoes(dt: float) -> void:
 func _dia_novo() -> void:
 	var eu := jogador()
 	if eu != null:
-		var paga := Comercio.soldos(eu)
+		var paga := Comercio.soldos(eu, self)
 		var renda := Cidades.dia(self)
 		var trocas := Cidades.contas_do_comercio(self)
-		renda += trocas
+		renda += trocas + Vida.dia(self) + Politica.dia(self)
+		Maravilhas.dia(self)
+		Saber.dia(self)
+		Herois.dia(self, eu.ouro + renda - paga >= 0)
+		Herois.viu(self, "ouro", 1.0 if renda > paga else -0.5)
 		if jurado > 0:
 			renda += 30 + eu.homens()
 		eu.ouro += renda - paga
@@ -1452,7 +1492,13 @@ func depois_da_batalha(vencedor: int) -> void:
 	encontro = {}
 	if eu == null or eles == null:
 		return
-	var inocente := not em_guerra(0, eles.lado)
+	var inocente := not em_guerra(0, eles.lado) and not Politica.corso_contra(self, eles.lado)
+	Herois.depois_da_luta(self, vencedor == 0, clampf(eles.forca() / maxf(1.0, eu.forca()), 0.0, 1.0))
+	Saber.juntar(self, "tec", 2.0)
+	Saber.juntar(self, "cul", 3.0 if vencedor == 0 else 1.0)
+	if vencedor == 0 and not eles.navios.is_empty():
+		Politica.presa(self, eles, eles.navios.size())
+		Herois.viu(self, "mar", 4.0)
 	if not guarnicao.is_empty() and eles != null and int(guarnicao["hoste"]) == eles.id:
 		var despojo := eles.ouro if vencedor == 0 else 0
 		eu.ouro += despojo
@@ -1575,4 +1621,6 @@ func acertar_trabalho(i: int) -> int:
 	mudar_relacao(int(pov[i]["lado"]), 5.0)
 	_ev({"tipo": "trabalho", "texto": Lingua.t("Trabalho feito: recebeste %d de ouro.") % o})
 	trabalho = {}
+	Herois.aprender(self, 14.0)
+	Saber.juntar(self, "gov", 2.0)
 	return o

@@ -52,7 +52,7 @@ static func _pontos(txt: String) -> PackedVector2Array:
 
 ## Muda quando a cidade muda de cara (para o mapa a voltar a pintar).
 static func assinatura(p: Dictionary) -> String:
-	return "%d|%s|%s" % [int(float(p.get("tam", 100.0)) / 6.0), str(p.get("distritos", {})), str((p.get("obra", {}) as Dictionary).get("q", ""))]
+	return "%d|%d%d|%s|%s" % [int(float(p.get("tam", 100.0)) / 6.0), int(p.get("marav", 0)), int(float(p.get("obra_m", 0.0)) > 0.0), str(p.get("distritos", {})), str((p.get("obra", {}) as Dictionary).get("q", ""))]
 
 
 ## As peças à vista, de trás para a frente: [y, peça, x], a contar da povoação.
@@ -80,6 +80,31 @@ static func pecas_de(i: int, p: Dictionary) -> Array:
 
 
 ## Este ponto (a contar da povoação) fica dentro da cidade?
+static var _sitios := {}
+
+
+## Onde cabe a maravilha de uma cidade: terra firme, fora das muralhas, longe de estradas e serras. Vector2.INF se não houver.
+static func sitio_da_maravilha(i: int, c: Vector2) -> Vector2:
+	if _sitios.has(i):
+		return _sitios[i]
+	var raio := float(de(i)["raio"])
+	for f: float in [0.95, 1.10, 1.28, 1.5]:
+		for k in 16:
+			var a := PI * 0.25 + k * (TAU / 16.0) * (1.0 if k % 2 == 0 else -1.0)
+			var q := c + Vector2(cos(a), sin(a) * 0.95) * (raio * f + 70.0)
+			var bom := q.x > 200.0 and q.y > 300.0 and q.x < Mundo.LARG - 200.0 and q.y < Mundo.ALT - 200.0
+			for d: Vector2 in [Vector2.ZERO, Vector2(75, 0), Vector2(-75, 0), Vector2(0, 80), Vector2(0, -80), Vector2(60, 60), Vector2(-60, -60)]:
+				var g := q + d
+				bom = bom and TerrenoMundo.costa(g.x, g.y) > 36.0 and TerrenoMundo.rio_em(g.x, g.y) < -24 and TerrenoMundo.marcas(g.x, g.y) & (TerrenoMundo.ESTRADA | TerrenoMundo.SERRA) == 0
+			for v: Vector2 in de(i)["lotes"].values():
+				bom = bom and (c + v).distance_to(q) > 125.0
+			if bom:
+				_sitios[i] = q
+				return q
+	_sitios[i] = Vector2.INF
+	return Vector2.INF
+
+
 static func dentro(i: int, v: Vector2, aldeia: bool) -> bool:
 	var d := de(i)
 	if absf(v.x) > float(d["raio"]) or absf(v.y) > float(d["raio"]):
