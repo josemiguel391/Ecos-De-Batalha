@@ -364,6 +364,12 @@ func _governo(m: Mundo, p: Dictionary, _eu: Hoste) -> void:
 	_corpo.add_child(ui._paragrafo(Lingua.t("Rende %d de ouro por dia. Tem %d homens de guarnição e cresce devagar enquanto houver paz.") % [Cidades.renda(m, _i), int(p["guarda"])], 16))
 	if float(p["cerco"]) > 0.0:
 		_corpo.add_child(ui._paragrafo(Lingua.t("Está cercada há %d horas! Aguenta ao todo %d. Se chegares a tempo e venceres quem a cerca, salva-se.") % [int(p["cerco"]), int(Cidades.aguenta(m, _i))], 16, Tema.CARMIM_TINTA))
+		var quem := Cidades.cercador(m, _i)
+		if quem != null and p["tipo"] != "aldeia":
+			_corpo.add_child(ui._paragrafo(Lingua.t("Lá fora estão cerca de %d homens. Podes esperar por ajuda ou obrigá-los a atacar já, contigo a comandar a muralha.") % (roundi(quem.homens() / 10.0) * 10), 15))
+			_corpo.add_child(_bt(Lingua.t("Comandar a defesa"), func() -> void:
+				Cidades.defender(m, _i, quem)
+				fechar(), m.encontro.is_empty(), Lingua.t("Se a companhia estiver dentro da cidade, luta também.")))
 		for q: String in Cidades.LEIS:
 			var l := _linha()
 			var tx := ui._paragrafo(Lingua.t(String(Cidades.LEIS[q]["faz"])), 15)
@@ -457,7 +463,7 @@ func _cerco(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 		l3.add_child(_bt(Lingua.t("Esperar %d horas") % hh, func() -> void: _esperar(m, float(hh))))
 	l3.add_child(_bt(Lingua.t("Assaltar!"), func() -> void:
 		Cidades.assaltar(m)
-		fechar(), Cidades.pode_assaltar(m), Lingua.t("Precisas de escadas, de um aríete ou de uma brecha.")))
+		fechar(), Cidades.pode_assaltar(m), Lingua.t("Precisas de escadas, de um aríete, de uma brecha ou de uma porta comprada.")))
 	l3.add_child(_bt(Lingua.t("Levantar o cerco"), func() -> void: Cidades.levantar_cerco(m)))
 	_corpo.add_child(l3)
 

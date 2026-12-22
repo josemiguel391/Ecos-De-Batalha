@@ -32,6 +32,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _mundo()
 		"novo":
 			await _novo()
+		"novidades":
+			await _novidades()
 		"correr":
 			await _correr()
 		"clima":
@@ -907,3 +909,128 @@ func _correr() -> void:
 			await _espera(0.4)
 			await _foto("r_%d" % volta)
 	print("dia ", m.dia(), " · terras ", Cidades.minhas(m).size(), " · sabidos ", m.sabidos.size(), " · pior quadro ", pior)
+
+
+## As novidades: história, família, espiões, glória, defesa com óleo e a caça ao dragão.
+func _novidades() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var mp := jogo.mapa
+	var pm := jogo.interface.painel_mapa
+	var eu := m.jogador()
+	mp.pausa = true
+	await _espera(1.0)
+	await _foto("v_guia")
+	eu.ouro = 6000
+	for t: String in ["pesada", "lanceiros", "pesada", "lanceiros", "arqueiros", "arqueiros", "arqueiros"]:
+		eu.unidades.append({"tipo": t, "nome": Tipos.de(t).nome, "homens": Tipos.de(t).homens, "max": Tipos.de(t).homens})
+	Cidades.tomar(m, m.pov_de("Torre de Aldermar"))
+	m.herois["brites"]["mis"] = {"p": 2, "h": -1}
+	m.herois["tome"]["mis"] = {"p": 0, "h": -1}
+	pm.reino._heroi = "brites"
+	pm.reino.abrir("companhia")
+	await _espera(0.6)
+	await _foto("v_historia")
+	m.relacao[3] = 60.0
+	m.familia["par"] = {"nome": "Beatriz", "r": 6, "desde": 0.0}
+	m.familia["filhos"] = [{"nome": "Inês", "nasc": m.hora - 24.0 * 40.0, "mestre": "espada", "feito": true}, {"nome": "Lopo", "nasc": m.hora - 24.0 * 16.0, "mestre": "", "feito": false}, {"nome": "Violante", "nasc": m.hora - 24.0 * 38.0, "mestre": "mar", "feito": true}]
+	m.familia["herdeiro"] = 0
+	m.familia["feridas"] = 1
+	m.explorado.fill(255)
+	mp._tex_exp = []
+	for a: String in ["familia", "espias", "gloria"]:
+		pm.reino.abrir(a)
+		await _espera(0.6)
+		await _foto("v_" + a)
+	m.familia["par"] = {}
+	pm.reino.abrir("familia")
+	await _espera(0.5)
+	await _foto("v_casar")
+	pm.reino.fechar()
+	# o dragão no mapa
+	m._fixa.fill(255)
+	m._ver(0.0)
+	m.hora = 12.0
+	m.dragao = {"fase": "voa", "x": 5200.0, "y": 5600.0, "alvo": m.pov_de("Vale Fundo"), "vida": 100.0, "prox": 99999.0, "hoste": -1, "fogo": -99.0}
+	mp._centro_alvo = mp._p(5100.0, 5600.0)
+	mp.centro = mp._centro_alvo
+	await _espera(3.0)
+	await _foto("v_dragao_mapa")
+	pm._grande({"tipo": "dragao", "ic": "dragon-head", "lado": 1, "texto": m.L("O dragão de Vharn acordou! Nem todos os ossos eram dele. O covil fica nos Ossos de Vharn.")})
+	await _espera(0.6)
+	await _foto("v_acordou")
+	jogo.interface.raiz.get_child(jogo.interface.raiz.get_child_count() - 1).queue_free()
+	# a caça
+	Dragao._guardas(m)
+	var cov := m.hoste(int(m.dragao["hoste"]))
+	eu.em_pov = -1
+	eu.x = cov.x
+	eu.y = cov.y + 30.0
+	m.encontro = {"a": eu.id, "b": cov.id, "quem": 0, "mar": false}
+	jogo.batalha_do_mapa()
+	var c := jogo.campo
+	c.b.ia[0] = IA.new(c.b, 0, "atacar", 1)
+	c.comecar()
+	var tirou := {}
+	for _k in 900:
+		await jogo.get_tree().process_frame
+		c.velocidade = 3.0
+		var fs := String(c.b.fera["fase"])
+		c._centro_alvo = c._p(c.b.fera["x"], float(c.b.fera["y"]) - 30.0)
+		c.centro = c._centro_alvo
+		if not tirou.has(fs) and (fs != "pousada" or float(c.b.fera["t"]) > 3.0) and (fs != "cospe" or float(c.b.fera["t"]) > 0.7) and (fs != "ronda" or c.b.tempo > 5.0) and (fs != "morta" or float(c.b.fera["z"]) < 4.0):
+			tirou[fs] = true
+			await _foto("v_luta_" + fs)
+		if tirou.has("morta"):
+			break
+	m.encontro = {}
+	jogo.ir_para_mapa()
+	# defender a muralha
+	var i := m.pov_de("Torre de Aldermar")
+	m.pov[i]["guarda"] = 170.0
+	eu.em_pov = i
+	m.relacao[1] = -90.0
+	var h := m.nova_hoste(1, "Hoste de Korvath", m.porta(i).x, m.porta(i).y, [["general", 0, 18], ["pesada", 0, 150], ["lanceiros", 0, 150], ["arqueiros", 0, 100], ["lanceiros", 1, 80]])
+	h.ia_alvo = i
+	pm.cidade.abrir(i, true)
+	m.pov[i]["cerco"] = 5.0
+	pm.cidade._aba = "governo"
+	pm.cidade.refazer()
+	await _espera(0.5)
+	await _foto("v_cercada")
+	pm.cidade.fechar()
+	Cidades.defender(m, i, h)
+	await _espera(0.6)
+	await _foto("v_encontro")
+	pm._enc.visible = false
+	jogo.batalha_do_mapa()
+	c.comecar()
+	await _espera(1.5)
+	c.centro = c._p(900.0, 500.0)
+	c._centro_alvo = c.centro
+	await _espera(0.3)
+	await _foto("v_defesa_a")
+	var deu := false
+	for _k2 in 700:
+		await jogo.get_tree().process_frame
+		c.velocidade = 3.0
+		var mc := Maquinas.melhor_caldeirao(c.b)
+		if mc >= 0 and Maquinas.debaixo(c.b, mc) > 40:
+			c.velocidade = 1.0
+			await _foto("v_defesa_b")
+			c.verter_oleo(mc)
+			await _espera(0.35)
+			await _foto("v_defesa_oleo")
+			deu = true
+			break
+	print("óleo vertido: ", deu)
+	c.velocidade = 4.0
+	await _espera(5.0)
+	c.velocidade = 1.0
+	await _foto("v_defesa_c")
+	m.gloria["ganhou"] = "conquista"
+	jogo.ir_para_mapa()
+	m.encontro = {}
+	pm._grande({"tipo": "vitoria", "ic": "castle", "texto": m.L("Ganhaste a campanha: %s!") % m.L("Conquistador")})
+	await _espera(0.6)
+	await _foto("v_vitoria")

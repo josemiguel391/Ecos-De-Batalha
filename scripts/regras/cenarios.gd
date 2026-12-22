@@ -276,6 +276,13 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 	}
 	if m.encontro.has("assalto"):
 		_muralhas(m, cen, int(m.encontro["assalto"]), r)
+	elif m.encontro.has("defesa"):
+		_defesa(m, cen, int(m.encontro["defesa"]), eles, r)
+	elif Dragao.e_covil(m, eles):
+		cen["fera"] = float(m.dragao["vida"])
+		cen["nome"] = Lingua.t("O covil do dragão")
+		cen["tipo"] = "Caça ao dragão"
+		cen["ia"] = {"postura": "atacar"}
 	return cen
 
 
@@ -291,7 +298,9 @@ static func _muralhas(m: Mundo, cen: Dictionary, i: int, r: RandomNumberGenerato
 	var y0 := 425.0
 	var ab: Array = []
 	if int(m.cerco.get("ariete", 0)) > 0:
-		ab.append({"x": 900.0, "y": y0, "r": 62.0, "como": "porta", "fechada": true})
+		ab.append({"x": 900.0, "y": y0, "r": 62.0, "como": "porta", "fechada": not Espias.porta_aberta(m, i)})
+	elif Espias.porta_aberta(m, i):
+		ab.append({"x": 900.0, "y": y0, "r": 62.0, "como": "porta"})
 	if int(m.cerco.get("escadas", 0)) > 0:
 		ab.append({"x": 540.0, "y": y0, "r": 46.0, "como": "escada", "fechada": true})
 		ab.append({"x": 1260.0, "y": y0, "r": 46.0, "como": "escada", "fechada": true})
@@ -306,6 +315,8 @@ static func _muralhas(m: Mundo, cen: Dictionary, i: int, r: RandomNumberGenerato
 	if nb < 3 and int(m.cerco.get("trabuco", 0)) > 0:
 		ab.append({"x": xs[nb], "y": y0, "r": 66.0, "como": "brecha", "fechada": true})
 	cen["maquinas"] = Maquinas.do_cerco(m.cerco, ab, y0)
+	cen["oleo"] = Maquinas.caldeiroes(ab, 1) if p["tipo"] == "cidade" else []
+	m.espiado.erase(i)
 	cen["tipo"] = "Assalto às muralhas"
 	cen["nome"] = Lingua.t(String(p["nome"]))
 	cen["muralha"] = int(p["terra"])
@@ -335,6 +346,48 @@ static func _muralhas(m: Mundo, cen: Dictionary, i: int, r: RandomNumberGenerato
 			ni += 1
 	for u2: Dictionary in cen["exercitos"][0]:
 		u2["y"] = maxf(float(u2["y"]), 660.0)
+
+
+## A tua muralha: tu ficas do lado de dentro (em baixo) e eles vêm do norte com as máquinas que tiverem.
+static func _defesa(m: Mundo, cen: Dictionary, i: int, eles: Hoste, r: RandomNumberGenerator) -> void:
+	var p := m.pov[i]
+	var y0 := 470.0
+	var n := eles.homens()
+	var ab: Array = [{"x": 900.0, "y": y0, "r": 62.0, "como": "porta", "fechada": true},
+		{"x": 540.0, "y": y0, "r": 46.0, "como": "escada", "fechada": true}, {"x": 1260.0, "y": y0, "r": 46.0, "como": "escada", "fechada": true}]
+	if n > 330:
+		ab.append({"x": 1440.0, "y": y0, "r": 46.0, "como": "torre", "fechada": true})
+	var trab := 1 if n > 260 else 0
+	if trab > 0:
+		ab.append({"x": 700.0, "y": y0, "r": 66.0, "como": "brecha", "fechada": true})
+	cen["tipo"] = "Defesa das muralhas"
+	cen["nome"] = Lingua.t(String(p["nome"]))
+	cen["muralha"] = int(p["terra"])
+	cen["maquinas"] = Maquinas.do_cerco({"trabuco": trab}, ab, y0, -1.0)
+	cen["oleo"] = Maquinas.caldeiroes(ab, 2 + Cidades.nivel(m, i, "quartel"))
+	cen["terreno"] = {"colinas": [], "ecos": [], "florestas": [{"x": r.randf_range(150, 330), "y": 130.0, "rx": 150.0, "ry": 90.0, "rot": 0.0}],
+		"rio": {"largura": 30.0, "nome": "Muralha", "muralha": true, "dono": 0, "pontos": [Vector2(-80, y0), Vector2(600, y0), Vector2(1200, y0), Vector2(1880, y0)], "vaus": ab},
+		"estrada": {"largura": 14.0, "pontos": [Vector2(880, -420), Vector2(920, 160), Vector2(900, 480), Vector2(900, 780), Vector2(900, 1420)]}}
+	cen["ia"] = {"postura": "atacar"}
+	var ps := [900.0, 540.0, 1260.0, 720.0, 1080.0, 1440.0]
+	var nt := 0
+	var ni := 0
+	for u: Dictionary in cen["exercitos"][0]:
+		var tp := Tipos.de(u["tipo"])
+		if tp.papel == "tiro":
+			u["x"] = [720.0, 1080.0, 430.0, 1370.0, 250.0, 1560.0][nt % 6]
+			u["y"] = y0 + 50.0 + 62.0 * (nt / 6)
+			nt += 1
+		elif u["tipo"] == "general":
+			u["y"] = 850.0
+		else:
+			@warning_ignore("integer_division")
+			var fila := ni / ps.size()
+			u["x"] = float(ps[ni % ps.size()])
+			u["y"] = y0 + 125.0 + 70.0 * fila
+			ni += 1
+	for u2: Dictionary in cen["exercitos"][1]:
+		u2["y"] = minf(float(u2["y"]), 205.0)
 
 
 ## Põe as tropas de uma hoste em ordem de batalha: infantaria à frente, arqueiros atrás,

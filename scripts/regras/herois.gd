@@ -95,6 +95,13 @@ static func aprender(m: Mundo, q: float, so_companhia: bool = true) -> void:
 				m._ev({"tipo": "heroi", "ic": H[id]["ic"], "texto": m.L("%s aprendeu: %s. %s") % [m.L(H[id]["nome"]), m.L(H[id]["hab"][k][0]), m.L(H[id]["hab"][k][1])]})
 
 
+## Só para um: por ter acabado uma etapa da sua história, ou um ofício.
+static func aprender_um(m: Mundo, id: String, q: float) -> void:
+	if m.herois.has(id):
+		m.herois[id]["xp"] = float(m.herois[id]["xp"]) + q
+		aprender(m, 0.0, false)
+
+
 ## Coisas de que gostam (e de que não gostam) mexem na lealdade.
 static func viu(m: Mundo, o_que: String, q: float = 4.0) -> void:
 	for id: String in m.herois:

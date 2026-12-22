@@ -73,6 +73,7 @@ static func dia(m: Mundo) -> int:
 		m.eleicao["doge"] = melhor
 		if melhor == 9:
 			m.mudar_relacao(7, 25.0)
+			m.gloria["doge"] = int(m.gloria.get("doge", 0)) + 1
 			m._ev({"tipo": "eleicao", "ic": "crown", "texto": m.L("Os sinos de Serenna tocam por ti: és o novo doge! O canal não te cobra nada, e a República paga-te.")})
 		else:
 			m._ev({"tipo": "eleicao", "ic": "vote", "longe": not m.conhecido(m.pov[m.pov_de("Serenna")]["x"], m.pov[m.pov_de("Serenna")]["y"]), "texto": m.L("Eleições em Serenna: ganhou a %s.") % m.L(CASAS[melhor])})

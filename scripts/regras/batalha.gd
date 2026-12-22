@@ -30,6 +30,9 @@ const CEUS := {
 }
 var terra := 0
 var maquinas: Array[Dictionary] = []    ## aríetes, torres, escadas e trabucos de um assalto (ver Maquinas)
+var oleo: Array[Dictionary] = []        ## caldeirões em cima da muralha
+var desespero := 0.0
+var fera := {}                          ## o dragão, se houver (ver Fera)
 var pedras: Array[Dictionary] = []      ## pedras dos trabucos que vão no ar
 var ceu := "limpo"
 
@@ -88,6 +91,10 @@ static func criar(cenario: Dictionary, opcoes: Dictionary = {}) -> Batalha:
 	b.terra = int(cenario.get("terra", 0))
 	for q: Dictionary in cenario.get("maquinas", []):
 		b.maquinas.append(q.duplicate())
+	for o: Dictionary in cenario.get("oleo", []):
+		b.oleo.append(o.duplicate())
+	if cenario.has("fera"):
+		b.fera = Fera.nova(float(cenario["fera"]))
 	b.ceu = String(cenario.get("ceu", "limpo"))
 	b.dif = Cenarios.DIFICULDADES[int(opcoes.get("dificuldade", 1))]
 	b.rng.seed = int(opcoes.get("semente", 12345))
@@ -1643,6 +1650,8 @@ func _cair(v: Dictionary) -> void:
 		k *= 0.5
 	if t.parede:
 		k *= 0.45 if zona_de(t, v["sx"], v["sy"]) == Contacto.FRENTE else 0.85
+	if terreno.muralha and t.atira and t.lado == terreno.muro_dono and absf(t.y - terreno.rio_y(t.x)) < 110.0:
+		k *= 0.72        # as ameias tapam quem está em cima da muralha
 	if t.tipo.cavalaria:
 		k *= 1.15
 	if t.quadrado:
@@ -1821,6 +1830,8 @@ func _verificar_hostes() -> void:
 	for u3 in unidades:
 		if u3.estado == Unidade.OK:
 			de_pe[u3.lado] += 1
+	if de_pe[1] == 0 and de_pe[0] > 0 and Fera.viva(self):
+		return                       # ainda falta o dragão
 	if de_pe[0] == 0 or de_pe[1] == 0:
 		if de_pe[0] > 0:
 			vencedor = 0
@@ -1874,6 +1885,8 @@ func passo(dt: float) -> void:
 	_corpo_a_corpo(dt)            # baixas e moral de quem se bate
 	if not maquinas.is_empty() and not acabou:
 		Maquinas.passo(self, dt)
+	if not fera.is_empty():
+		Fera.passo(self, dt)
 	_flechas(dt)                  # salvas que saem e salvas que caem
 	_manutencao(dt)               # moral que recupera, quem quebra, quem volta a formar, cansaço
 	if tempo >= prox_verif:

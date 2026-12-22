@@ -30,6 +30,7 @@ func _ready() -> void:
 	if li >= 0 and li + 1 < OS.get_cmdline_user_args().size():
 		Lingua.ler()
 		Lingua.atual = OS.get_cmdline_user_args()[li + 1]
+	get_window().title = Lingua.t("Ecos de Batalha")
 	_rng.randomize()
 	Tema.preparar()
 	Figuras.preparar()
@@ -197,6 +198,13 @@ func guardar_campanha() -> bool:
 	return bem
 
 
+## A campanha acabou mesmo: já não há nada para continuar.
+func apagar_campanha() -> void:
+	mundo = null
+	if FileAccess.file_exists(CAMPANHA):
+		DirAccess.remove_absolute(CAMPANHA)
+
+
 func _ler_campanha() -> Mundo:
 	if not FileAccess.file_exists(CAMPANHA):
 		return null
@@ -317,6 +325,8 @@ func _resultado_no_mundo(vencedor: int) -> void:
 				resta = 0 if u.destruida else roundi(u.homens * 0.6)
 			h.unidades[int(spec["ref"])]["homens"] = maxi(0, resta)
 	mundo.em_batalha = false
+	if not b.fera.is_empty():
+		mundo.encontro["dragao"] = float(b.fera["vida"])
 	mundo.depois_da_batalha(vencedor)
 	guardar_campanha()
 

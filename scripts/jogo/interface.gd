@@ -450,6 +450,7 @@ func _fazer_menu() -> void:
 	_bt_continuar.custom_minimum_size = Vector2(0, 46)
 	_bt_continuar.pressed.connect(func() -> void: jogo.continuar_campanha())
 	lc.add_child(_bt_continuar)
+	cc.add_child(_rotulo("v" + String(ProjectSettings.get_setting("application/config/version", "")), 12, Tema.CINZA))
 
 
 func mostrar_menu() -> void:

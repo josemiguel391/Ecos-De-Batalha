@@ -410,7 +410,7 @@ static func brechas(m: Mundo) -> int:
 
 
 static func pode_assaltar(m: Mundo) -> bool:
-	return not m.cerco.is_empty() and (int(m.cerco["escadas"]) > 0 or int(m.cerco["torre"]) > 0 or int(m.cerco["ariete"]) > 0 or brechas(m) > 0)
+	return not m.cerco.is_empty() and (Espias.porta_aberta(m, int(m.cerco["pov"])) or int(m.cerco["escadas"]) > 0 or int(m.cerco["torre"]) > 0 or int(m.cerco["ariete"]) > 0 or brechas(m) > 0)
 
 
 ## As horas de um cerco: máquinas, pedras, fome lá dentro, frio e doença cá fora.
@@ -512,6 +512,96 @@ static func depois_da_guarnicao(m: Mundo, eles: Hoste, assalto: bool, venceste: 
 	if assalto and venceste:
 		m._ev({"tipo": "conquista", "texto": m.L("Entraram pelas muralhas. %s é tua!") % m.L(p["nome"])})
 		tomar(m, i)
+
+
+# ---------- defender a tua muralha ----------
+
+## Junta a guarnição e, se a companhia estiver lá dentro, a companhia também. O encontro fica à espera da tua decisão.
+static func defender(m: Mundo, i: int, quem: Hoste) -> void:
+	if not m.encontro.is_empty() or quem == null:
+		return
+	var p := m.pov[i]
+	var eu := m.jogador()
+	var dentro := eu != null and eu.em_pov == i
+	var g := guarnicao(m, i)
+	m.guarnicao = {}
+	g.lado = 0
+	g.classe = "defesa"
+	g.a_vista = false
+	g.ouro = 0
+	g.nome = m.L("Defesa de %s") % m.L(p["nome"])
+	var gov := Herois.governador(m, i)
+	g.unidades[0]["nome"] = m.L(Herois.H[gov]["nome"]) if gov != "" else m.L("Capitão da guarda")
+	var n_g := g.unidades.size()
+	if dentro:
+		# com a companhia lá dentro, quem manda és tu
+		g.unidades.remove_at(0)
+		n_g -= 1
+		for u in eu.unidades:
+			g.unidades.append(u.duplicate())
+	m.defesa = {"hoste": g.id, "pov": i, "guarda": n_g, "dentro": dentro, "homens": g.homens()}
+	m.encontro = {"a": g.id, "b": quem.id, "quem": 1, "mar": false, "defesa": i}
+	m._ev({"tipo": "encontro", "lado": 1, "ic": "siege-tower", "texto": m.L("%s encosta as escadas às muralhas de %s!") % [m.L(quem.nome), m.L(p["nome"])]})
+
+
+## Quem está a cercar esta terra tua, ou null.
+static func cercador(m: Mundo, i: int) -> Hoste:
+	for h in m.hostes:
+		if h.ia_alvo == i and not h.a_andar and m.em_guerra(h.lado, 0) and Vector2(h.x, h.y).distance_to(m.porta(i)) < 120.0:
+			return h
+	return null
+
+
+static func depois_da_defesa(m: Mundo, g: Hoste, eles: Hoste, venceste: bool) -> void:
+	var d := m.defesa
+	m.defesa = {}
+	var i := int(d["pov"])
+	var p := m.pov[i]
+	var eu := m.jogador()
+	var n := 0
+	for k in g.unidades.size():
+		if k < int(d["guarda"]):
+			n += int(g.unidades[k]["homens"])
+		elif eu != null and d["dentro"] and k - int(d["guarda"]) < eu.unidades.size():
+			var u := eu.unidades[k - int(d["guarda"])]
+			u["homens"] = maxi(int(g.unidades[k]["homens"]), 5 if u["tipo"] == "general" else 0)
+	m.hostes.erase(g)
+	p["cerco"] = 0.0
+	p["leis"] = []
+	p["folga"] = 0.0
+	eles.ia_alvo = -1
+	Herois.depois_da_luta(m, venceste, 0.5)
+	if venceste:
+		m.vencidas += 1
+		p["guarda"] = maxf(15.0, float(n))
+		eu.ouro += eles.ouro
+		eles.ouro = 0
+		if Vida.tem(m, i):
+			p["vida"]["esperanca"] = minf(100.0, float(p["vida"]["esperanca"]) + 14.0)
+			p["vida"]["zanga"] = maxf(0.0, float(p["vida"]["zanga"]) - 12.0)
+		Saber.juntar(m, "gov", 10.0)
+		if eles.homens() < eles.homens_max() * 0.5:
+			m.hostes.erase(eles)
+		else:
+			eles.descanso = 16.0
+			eles.ia_estado = "volta"
+			var c := m.povoacao_mais_perto(eles.x, eles.y, eles.lado, true)
+			if c >= 0:
+				m.mandar_para_povoacao(eles, c)
+		m._ev({"tipo": "conquista", "ic": "shield", "texto": m.L("%s aguentou! Partiram as escadas deles para fazer lenha.") % m.L(p["nome"])})
+	else:
+		m.derrotas += 1
+		p["lado"] = eles.lado
+		p["guarda"] = maxf(50.0, eles.homens() * 0.4)
+		p["tam"] = maxf(60.0, float(p["tam"]) - 12.0)
+		p.erase("teu")
+		m.feudos.erase(i)
+		m._ev({"tipo": "conquista", "lado": 1, "texto": m.L("%s caiu! Agora manda lá: %s.") % [m.L(p["nome"]), m.L(Mundo.REINOS[eles.lado]["nome"])]})
+		if d["dentro"] and eu != null:
+			eu.descanso = 10.0
+			m._fugir(eu)
+	if eu != null:
+		m._limpar(eu)
 
 
 static func tomar(m: Mundo, i: int) -> void:

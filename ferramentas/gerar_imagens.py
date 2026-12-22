@@ -61,9 +61,11 @@ with tempfile.TemporaryDirectory() as t:
     # cercos (por povo: porta fechada, porta arrombada, muro, muro partido à direita, à esquerda, torre; depois as máquinas) e vida na cidade (16 estruturas e a maravilha de cada povo)
     lc = [(p, q, v, 0) for p in range(1, 9) for q, v in (('bporta', 0), ('bporta', 1), ('bmuro', 0), ('bmuro', 1), ('bmuro', 2), ('btorre', 0))] + [(0, q, v, 0) for q, v in (('ariete', 0), ('ariete', 1), ('ariete', 2), ('ariete', 3), ('torrec', 0), ('torrec', 3), ('trabuco', 0), ('trabuco', 1), ('trabuco', 2), ('escada', 0))]
     le = [(p, 'estr', v, 0) for p in range(1, 9) for v in range(16)] + [(p, 'marav', 0, 0) for p in range(1, 9)]
+    # o dragão: 5 direções (leste, sudeste, sul, nordeste, norte) x 4 batidas de asa; depois pousado, a cuspir e morto (virado a leste)
+    ld = [(0, 'dragao', q, d) for d in (0, 2, 4, 14, 12) for q in range(4)] + [(0, 'dragao', q, 0) for q in (4, 5, 6)]
     with open(os.path.join(aqui, '..', 'scripts', 'regras', 'pecas_cidade.gd'), 'w') as f:
         f.write('class_name PecasCidade\nextends RefCounted\n## Onde está cada peça em imagens/cerco.png e imagens/estruturas.png. Gerado por ferramentas/gerar_imagens.py: não mexer à mão.\n## Cada linha: x, y, largura, altura, pé x, pé y.\n\nconst MAQUINAS := 48\nconst MARAVILHAS := 128\n')
-        for nome, l in (('CERCO', lc), ('ESTRUTURAS', le)):
+        for nome, l in (('CERCO', lc), ('ESTRUTURAS', le), ('FERA', ld)):
             st, fe = atlas(l, nome.lower()); f.write('\nconst %s := [\n' % nome)
             for i in range(len(l)): f.write('\t[%d, %d, %d, %d, %d, %d],\n' % (*st[i], *fe[i][2:]))
             f.write(']\n')

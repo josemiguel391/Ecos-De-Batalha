@@ -287,6 +287,8 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	_pings.clear()
 	_previa.clear()
 	_fogo_amigo.clear()
+	_chamas.clear()
+	_setas.clear()
 	_marcas_sujas = true
 	_esq = false
 	_dir = false
@@ -314,6 +316,7 @@ func _montar_cenario(sem: int) -> void:
 	var t := b.terreno
 	var campo := Vector2(b.larg, b.alt)
 	var lista := Chao.arvores_das_matas(t, sem)
+	Chao.arvores_da_terra(lista, b.terra)
 	var n_matas := lista.size()
 	lista.append_array(Chao.aderecos_dos_ecos(t, sem))
 	_n_arv = lista.size()
@@ -350,6 +353,8 @@ func _montar_cenario(sem: int) -> void:
 		_arv_some[j] = 1 if j < n_matas and r.size.y > 14.0 else 0
 		_sombras_fixas.append({"x": roundf(a.x), "y": roundf(a.y), "g": 2 if r.size.y > 30.0 else (1 if r.size.y > 14.0 else 0)})
 	var acamp := Chao.acampamentos(campo, sem)
+	if t.muralha:
+		acamp = acamp.filter(func(a0: Dictionary) -> bool: return (float(a0["y"]) > t.rio_pts[0].y) == (t.muro_dono == 1))
 	_acamp = acamp
 	var clareiras: Array[Rect2] = []
 	for lado in 2:
@@ -521,13 +526,14 @@ func _pintar_muralha(ci: CanvasItem) -> void:
 	var sorte := RandomNumberGenerator.new()
 	sorte.seed = absi(String(cen["id"]).hash())
 	# casas e distritos lá atrás, por filas
-	var fila := -250.0
-	while fila < 235.0:
+	var tua := b.terreno.muro_dono == 0
+	var fila := 690.0 if tua else -250.0
+	while fila < (1190.0 if tua else 235.0):
 		var x := -300.0 + sorte.randf() * 30.0
 		while x < b.larg + 300.0:
-			if absf(x - 900.0) > 44.0 and (fila < 165.0 or absf(x - 900.0) > 470.0):
+			if absf(x - 900.0) > 44.0 and ((fila > 935.0 if tua else fila < 165.0) or absf(x - 900.0) > (620.0 if tua else 470.0)):
 				var pc := o + sorte.randi() % 32
-				if fila < 40.0 and sorte.randf() < 0.05:
+				if (fila > 960.0 if tua else fila < 40.0) and sorte.randf() < 0.05:
 					pc = o + Pecas.DISTRITOS + [0, 1, 3, 7][sorte.randi() % 4]
 					Mapa._peca_cidade(ci, pc, _p(x + 40.0, fila))
 					x += 74.0
@@ -606,6 +612,12 @@ func _construir_muralha() -> void:
 
 
 func _pintar_bloco(ci: CanvasItem, d: Dictionary) -> void:
+	if d.has("oleo"):
+		_pintar_caldeirao(ci, d["oleo"])
+		return
+	if d.has("fera"):
+		_pintar_fera(ci)
+		return
 	var r: Array = PecasCidade.CERCO[int(d["k"])]
 	var a := Vector2(roundf(d["x"]), roundf(float(d["py"]) if d.has("py") else float(d["y"]) * KY))
 	var de := maxf(0.0, float(d.get("de", -999.0)) + float(r[4]))
@@ -620,7 +632,10 @@ func _pintar_bloco(ci: CanvasItem, d: Dictionary) -> void:
 ## As máquinas deste instante, prontas a entrar na fila de quem se desenha.
 func _maquinas_ja() -> Array[Dictionary]:
 	var l: Array[Dictionary] = []
+	var cima := b.terreno.muro_dono == 0
 	for q in b.maquinas:
+		if q.get("fase", "") == "arde" and float(q.get("t", 0.0)) > 7.0:
+			continue
 		var x := float(q["x"])
 		var y := float(q["y"])
 		var anda: bool = q.get("fase", "anda") == "anda" and b.comecou and not pausa
@@ -639,12 +654,39 @@ func _maquinas_ja() -> Array[Dictionary]:
 			"escada":
 				for ld: float in [-19.0, 19.0]:
 					l.append({"x": x + ld, "y": y, "k": PecasCidade.MAQUINAS + 9, "alfa": 1.0, "py": y * KY - (6.0 if anda else 0.0)})
+	for c in b.oleo:
+		l.append({"x": c["x"], "y": _muro_y + (6.5 if not cima else 7.5), "alfa": 1.0, "oleo": c})
 	return l
+
+
+## Um caldeirão de ferro em cima da muralha, e o óleo a cair quando o vertem.
+func _pintar_caldeirao(ci: CanvasItem, c: Dictionary) -> void:
+	var a := Vector2(roundf(float(c["x"]) + 24.0), roundf(_muro_y * KY - _sobe - 5.0))
+	var ha := b.tempo - float(c["verteu"])
+	var tomba := ha < 1.6
+	ci.draw_rect(Rect2(a + Vector2(-9, 3), Vector2(18, 2)), Color("3a2a1c"))
+	ci.draw_rect(Rect2(a + Vector2(-8, 0), Vector2(2, 5)), Color("5a4028"))
+	ci.draw_rect(Rect2(a + Vector2(6, 0), Vector2(2, 5)), Color("5a4028"))
+	var o := a + (Vector2(-3, 1) if tomba else Vector2.ZERO)
+	ci.draw_rect(Rect2(o + Vector2(-7, -8), Vector2(14, 10)), Color("14120f"))
+	ci.draw_rect(Rect2(o + Vector2(-6, -7), Vector2(12, 8)), Color("3b3a3e"))
+	ci.draw_rect(Rect2(o + Vector2(-6, -7), Vector2(3, 7)), Color("626168"))
+	if int(c["cargas"]) > 0:
+		ci.draw_rect(Rect2(o + Vector2(-6, -9), Vector2(12, 2)), Color("e8a33a") if b.tempo >= float(c["pronto"]) else Color("7a5a2c"))
+	if tomba:
+		var fim := (float(c["x"]) + 0.0)
+		var chao_y := (_muro_y + (22.0 if b.terreno.muro_dono == 1 else -22.0)) * KY
+		for k in 26:
+			var f := fposmod(k / 26.0 + b.tempo * 1.7, 1.0)
+			var px := lerpf(o.x - 7.0, fim + sin(k * 4.1) * 17.0, minf(1.0, f * 1.4))
+			var py := lerpf(o.y - 5.0, chao_y, f * f)
+			ci.draw_rect(Rect2(roundf(px), roundf(py), 2, 5), Color("f2b04a") if k % 3 else Color("ffe08a"))
 
 
 ## Onde se vê alguém que está perto da muralha: em cima dela, a trepar, a passar a porta. Devolve (x, quanto sobe, y de ordem).
 func _no_muro(u: Unidade, wx: float, wy: float) -> Vector3:
-	var d := wy - _muro_y
+	var dono := b.terreno.muro_dono
+	var d := (wy - _muro_y) * (1.0 if dono == 1 else -1.0)      # d > 0: do lado de fora
 	if absf(d) > 175.0:
 		return Vector3(wx, 0.0, wy)
 	for v in b.terreno.vaus:
@@ -661,12 +703,124 @@ func _no_muro(u: Unidade, wx: float, wy: float) -> Vector3:
 			if como == "escada":
 				nx = cx + lerpf(-19.0 if dx < 0.0 else 19.0, dx, aperta)
 			var alto := clampf((30.0 - d) / 24.0, 0.0, 1.0) if d > 0.0 else clampf((70.0 + d) / 45.0, 0.0, 1.0)
-			return Vector3(nx, alto * _sobe - minf(0.0, d) * KY * alto * 0.0, _muro_y + 24.0 if d > -40.0 and alto > 0.05 else wy)
-	if u.lado == 1 and u.atira and d < 0.0 and u.estado == Unidade.OK:
+			return Vector3(nx, alto * _sobe, (_muro_y + 24.0 if dono == 1 else (_muro_y - 3.0 if d > 10.0 else _muro_y + 8.0)) if d > -40.0 and alto > 0.05 else wy)
+	if u.lado == dono and u.atira and d < 0.0 and u.estado == Unidade.OK:
 		var k := clampf((150.0 + d) / 35.0, 0.0, 1.0)
-		var no_cimo := _muro_y * KY - _sobe + clampf(d / 110.0, -1.0, 0.0) * 9.0 + 3.0
-		return Vector3(wx, lerpf(0.0, wy * KY - no_cimo, k), _muro_y + 1.0 if k > 0.5 else wy)
+		var no_cimo := _muro_y * KY - _sobe + (clampf(d / 110.0, -1.0, 0.0) * 9.0 if dono == 1 else -9.0 - clampf(d / 110.0, -1.0, 0.0) * 9.0) + 3.0
+		return Vector3(wx, lerpf(0.0, wy * KY - no_cimo, k), (_muro_y + 1.0 if dono == 1 else _muro_y + 5.0 - d * 0.02) if k > 0.5 else wy)
 	return Vector3(wx, 0.0, wy)
+
+
+# ---------- o dragão ----------
+
+var _chamas: Array[Dictionary] = []
+var _setas: Array[Dictionary] = []
+
+
+## Escolhe a imagem do dragão: "a" é para onde vai (radianos). Devolve [peça, virar ao contrário].
+static func peca_da_fera(a: Vector2, quadro: int) -> Array:
+	var virar := a.x < -0.01
+	var g := atan2(a.y, absf(a.x))
+	var d := 0
+	if g > 1.15:
+		d = 2
+	elif g > 0.42:
+		d = 1
+	elif g < -1.15:
+		d = 4
+	elif g < -0.42:
+		d = 3
+	return [d * 4 + quadro, virar]
+
+
+static func desenhar_fera(ci: CanvasItem, k: int, p: Vector2, virar: bool, cor: Color = Color.WHITE, esc: float = 1.0) -> void:
+	var r: Array = PecasCidade.FERA[k]
+	ci.draw_set_transform(p.round(), 0.0, Vector2(-esc if virar else esc, esc))
+	ci.draw_texture_rect_region(Mapa.tex("fera"), Rect2(-float(r[4]), -float(r[5]), r[2], r[3]), Rect2(r[0], r[1], r[2], r[3]), cor)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _pintar_fera(ci: CanvasItem) -> void:
+	var d := b.fera
+	var chao: bool = float(d["z"]) < 12.0
+	var p := Vector2(float(d["x"]), float(d["y"]) * KY - maxf(0.0, float(d["z"]) - 30.0) * 0.55)
+	var k := 0
+	var vira: bool = float(d["dir"]) < 0.0
+	if d["fase"] == "morta":
+		k = 22 if chao else 2
+	elif chao:
+		k = 21 if fmod(b.tempo, 2.6) < 0.7 else 20
+	else:
+		var v := Vector2(d["dx"], d["dy"])
+		if d["fase"] in ["ronda", "foge"]:
+			v = Vector2(-sin(float(d["ang"])) * 560.0, cos(float(d["ang"])) * 300.0) if d["fase"] == "ronda" else Vector2(0, -1)
+		var pf := peca_da_fera(Vector2(v.x, v.y * KY), int(b.tempo * (6.5 if d["fase"] != "cospe" else 4.0)) % 4)
+		k = pf[0]
+		vira = pf[1]
+	desenhar_fera(ci, k, p, vira)
+	# o jorro de fogo
+	if float(d["fogo"]) > 0.0 and d["fase"] == "cospe":
+		var u := Vector2(d["dx"], d["dy"])
+		var boca := p + Vector2(u.x * 90.0, u.y * 90.0 * KY - 76.0)
+		var al := Vector2(float(d["x"]) + u.x * 100.0, (float(d["y"]) + u.y * 100.0) * KY)
+		for i in 34:
+			var f := fposmod(i / 34.0 + b.tempo * 2.3, 1.0)
+			var q := boca.lerp(al, f) + Vector2(sin(i * 7.3), cos(i * 5.1)) * (3.0 + 15.0 * f)
+			var t := 3.0 + 6.0 * f
+			ci.draw_rect(Rect2((q - Vector2(t, t) / 2.0).round(), Vector2(t, t).round()), [Color("fff2b0"), Color("ffc04a"), Color("f2752a"), Color("b8341c")][mini(3, int(f * 3.0 + _acaso(i) * 1.4))])
+
+
+func _pintar_chamas(ci: CanvasItem) -> void:
+	var dt := get_process_delta_time() * (0.0 if pausa else velocidade)
+	var i := _chamas.size() - 1
+	while i >= 0:
+		var c := _chamas[i]
+		c["t"] = float(c["t"]) + dt
+		var f := float(c["t"]) / float(c["dur"])
+		if f >= 1.0:
+			_chamas.remove_at(i)
+		elif f > 0.0:
+			var p := _p(c["x"], c["y"]).round()
+			var h := roundf((9.0 + 4.0 * sin(_t * 11.0 + i * 2.0)) * (1.0 - f * f))
+			ci.draw_rect(Rect2(p + Vector2(-3, -h * 0.55), Vector2(6, h * 0.55)), Color("d9481f"))
+			ci.draw_rect(Rect2(p + Vector2(-2, -h * 0.8), Vector2(4, h * 0.7)), Color("f59a2e"))
+			ci.draw_rect(Rect2(p + Vector2(-1, -h), Vector2(2, h * 0.7)), Color("ffe28a"))
+		i -= 1
+	i = _setas.size() - 1
+	while i >= 0:
+		var s := _setas[i]
+		s["t"] = float(s["t"]) + dt
+		if float(s["t"]) > 0.6 or b.fera.is_empty():
+			_setas.remove_at(i)
+		else:
+			var g := float(s["t"]) / 0.6
+			var de := _p(s["x0"], s["y0"])
+			var pa := Vector2(float(b.fera["x"]), float(b.fera["y"]) * KY - maxf(18.0, float(b.fera["z"]) * 0.6))
+			for q in 6:
+				var o := Vector2(sin(q * 2.4 + i) * 22.0, cos(q * 3.1) * 7.0)
+				var a0 := de.lerp(pa, g) + o * (1.0 - g * 0.5) - Vector2(0, sin(PI * g) * 34.0)
+				ci.draw_line(a0, a0 + (pa - de).normalized() * 6.0, Color("d8cdb4"), 1.0)
+		i -= 1
+
+
+## Verte o caldeirão que está debaixo do rato (ou o que apanhar mais gente, com "k" a -1).
+func verter_oleo(k: int = -1) -> void:
+	if b.oleo.is_empty() or b.terreno.muro_dono != 0:
+		return
+	if k < 0:
+		k = Maquinas.melhor_caldeirao(b)
+	if k < 0 or not Maquinas.verter(b, k):
+		aviso.emit(Lingua.t("Não há ninguém debaixo dos caldeirões, ou ainda estão a aquecer."), -1)
+
+
+func _caldeirao_em(pos: Vector2) -> int:
+	if b.oleo.is_empty() or b.terreno.muro_dono != 0:
+		return -1
+	for k in b.oleo.size():
+		var a := Vector2(float(b.oleo[k]["x"]) + 24.0, _muro_y * KY - _sobe - 8.0)
+		if arte_para_ecra(a).distance_to(pos) < 15.0 * zoom:
+			return k
+	return -1
 
 
 ## A muralha fica meio transparente onde há gente tua do lado de lá.
@@ -674,7 +828,7 @@ func _ver_muralha(delta: float) -> void:
 	for bl in _blocos:
 		var alvo := 1.0
 		for u in b.unidades:
-			if u.estado != Unidade.FORA and u.lado_muro < 0 and u.y > _muro_y - 150.0 and absf(u.x - float(bl["x"])) < 95.0 + u.meia_larg and (u.lado == 0 or not u.contactos.is_empty()):
+			if u.estado != Unidade.FORA and u.y < _muro_y - 4.0 and u.y > _muro_y - 150.0 and absf(u.x - float(bl["x"])) < 95.0 + u.meia_larg and ((u.lado == 0) == (b.terreno.muro_dono == 1) or not u.contactos.is_empty()):
 				alvo = 0.58
 		bl["alfa"] = move_toward(float(bl["alfa"]), alvo, delta * 2.5)
 
@@ -979,6 +1133,42 @@ func _ler_eventos() -> void:
 					_tremor = 0.45
 					for _k3 in 26:
 						_puf(ex + _rng.randf_range(-60.0, 60.0), ey + _rng.randf_range(-20.0, 26.0), 1.6)
+			"oleo":
+				som.emit("flechas_caem", ex, ey, 1.0)
+				som.emit("fuga", ex, ey, 0.6)
+				_dizer(ex, ey, Lingua.t("Óleo a ferver!"), "bom" if meu else "mau")
+				for _k5 in 16:
+					_puf(ex + _rng.randf_range(-34.0, 34.0), ey + _rng.randf_range(-14.0, 18.0), 1.8)
+			"ardeu":
+				_dizer(ex, ey, Lingua.t("A máquina arde!"), "bom" if meu else "mau")
+				som.emit("brado", ex, ey, 0.7)
+			"fera":
+				match String(e["o"]):
+					"desce":
+						_dizer(ex, ey, Lingua.t("O dragão desce!"), "mau")
+						som.emit("trompa_longe", ex, ey, 0.7)
+					"fogo":
+						som.emit("carga", ex, ey, 1.0)
+						_tremor = maxf(_tremor, 0.3)
+					"chama":
+						for _k6 in 9:
+							_chamas.append({"x": ex + _rng.randf_range(-44.0, 44.0), "y": ey + _rng.randf_range(-34.0, 34.0), "t": _rng.randf_range(-0.2, 0.0), "dur": _rng.randf_range(1.2, 3.4)})
+						_puf(ex, ey, 1.6)
+					"pousa":
+						_dizer(ex, ey, Lingua.t("Pousou! Agora!"), "grande")
+						_tremor = 0.4
+						som.emit("pancada_2", ex, ey, 1.0)
+						for _k7 in 20:
+							_puf(ex + _rng.randf_range(-70.0, 70.0), ey + _rng.randf_range(-20.0, 30.0), 1.6)
+					"seta":
+						_setas.append({"x0": ex, "y0": ey, "t": 0.0})
+					"morre":
+						_dizer(ex, ey, Lingua.t("O dragão caiu!"), "grande")
+						aviso.emit(Lingua.t("O dragão caiu!"), 0)
+						som.emit("brado", centro.x, centro.y / KY, 1.0)
+						_tremor = 0.7
+					"foge":
+						aviso.emit(Lingua.t("O dragão fugiu, ferido."), 0)
 			"trabuco":
 				som.emit("salva", ex, ey, 0.8)
 			"pedra":
@@ -1487,9 +1677,12 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	ordem.sort()
 	var branco := Color.WHITE
 	var grandes: Array[Dictionary] = []
-	if muro:
-		grandes = _maquinas_ja()
-		grandes.append_array(_blocos)
+	if muro or not b.fera.is_empty():
+		if muro:
+			grandes = _maquinas_ja()
+			grandes.append_array(_blocos)
+		if not b.fera.is_empty():
+			grandes.append({"x": b.fera["x"], "y": float(b.fera["y"]) + (30.0 if float(b.fera["z"]) < 12.0 else 90.0), "fera": true})
 		grandes.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return float(p["y"]) < float(q["y"]) if p["y"] != q["y"] else float(p["x"]) < float(q["x"]))
 	var ig := 0
 	for chave in ordem:
@@ -1546,6 +1739,7 @@ func _pintar_ar(ci: CanvasItem) -> void:
 	var atlas := Figuras.atlas
 	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
 	var vis := _vis.grow(8.0)
+	_pintar_chamas(ci)
 	# pedras dos trabucos
 	for pd in b.pedras:
 		var tp := float(pd["t"]) / float(pd["dur"])
@@ -1703,6 +1897,27 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2(barra.position.x + 1.0, barra.position.y + 1.0, maxf(1.0, (pw - 2.0) * frac), 2.0), cor_b)
 			if u.descontrolo > 0.0 and u.estado == Unidade.OK:
 				ci.draw_string(Tema.texto_extra, rect.position + Vector2(pw + 3.0, ph - 4.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Tema.MAU_VIVO)
+	# caldeirões: quantas cargas têm, e se vale a pena
+	if not montra and b.terreno.muro_dono == 0:
+		for ko in b.oleo.size():
+			var oc := b.oleo[ko]
+			var po := arte_para_ecra(Vector2(float(oc["x"]) + 24.0, _muro_y * KY - _sobe - 20.0)).round()
+			var pronto := Maquinas.pode_verter(b, ko)
+			var ha := Maquinas.debaixo(b, ko) if pronto else 0
+			var ro := Rect2(po - Vector2(24, 26), Vector2(48, 24))
+			ci.draw_style_box(Tema.caixa(Color("8c3326") if ha > 0 else Color(0.09, 0.11, 0.14, 0.92), Color("ffd77a") if ha > 0 else Color(0.6, 0.52, 0.36, 0.8), 5), ro)
+			Ui.desenhar_icone(ci, "cauldron", Rect2(ro.position + Vector2(4, 3), Vector2(18, 18)), Color("ffe2a0") if pronto else Color("6f7680"))
+			ci.draw_string(Tema.texto_forte, ro.position + Vector2(27, 17), str(int(oc["cargas"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Tema.OSSO if pronto else Tema.CINZA)
+			if ha > 0 and fmod(_t, 0.8) < 0.5:
+				ci.draw_string(Tema.texto_forte, ro.position + Vector2(18, -5), "G", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd77a"))
+	if not montra and not b.fera.is_empty():
+		var lb := 420.0
+		var rb := Rect2(roundf((jan.x - lb) / 2.0), 78, lb, 12)
+		ci.draw_string_outline(Tema.pixel, rb.position + Vector2(0, -6), Lingua.t("O dragão de Vharn"), HORIZONTAL_ALIGNMENT_CENTER, lb, 16, 5, Color(0.04, 0.05, 0.07, 0.9))
+		ci.draw_string(Tema.pixel, rb.position + Vector2(0, -6), Lingua.t("O dragão de Vharn"), HORIZONTAL_ALIGNMENT_CENTER, lb, 16, Color("ffb27a"))
+		ci.draw_rect(rb, Color("0b0e12"))
+		ci.draw_rect(Rect2(rb.position + Vector2(2, 2), Vector2((lb - 4.0) * clampf(float(b.fera["vida"]) / 100.0, 0.0, 1.0), 8)), Color("d9502e"))
+		ci.draw_rect(rb, Color("b08a4c"), false, 1.0)
 	# textos que sobem
 	for f in _flutuantes:
 		var k := float(f["t"]) / float(f["dur"])
@@ -1748,6 +1963,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 					_esq_duplo = mb.double_click
 				elif _esq:
 					_esq = false
+					var cal := _caldeirao_em(mb.position)
+					if cal >= 0 and _esq_ini.distance_to(mb.position) < 8.0:
+						verter_oleo(cal)
+						return
 					_largar_esquerdo(mb.position, mb.shift_pressed)
 			MOUSE_BUTTON_RIGHT:
 				if mb.pressed:
@@ -1779,6 +1998,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				por_velocidade(2.0)
 			KEY_4:
 				por_velocidade(4.0)
+			KEY_G:
+				verter_oleo()
 			KEY_H:
 				pediu.emit("ajuda")
 			KEY_L:

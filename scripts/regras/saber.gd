@@ -65,7 +65,7 @@ static func ef(m: Mundo, chave: String) -> float:
 		if n.has("forma") and m.governo != id:
 			continue
 		s += float((n["ef"] as Dictionary).get(chave, 0.0))
-	return s + Herois.ef(m, chave) + Maravilhas.ef(m, chave)
+	return s + Herois.ef(m, chave) + Maravilhas.ef(m, chave) + Missoes.ef(m, chave) + Dinastia.ef(m, chave)
 
 
 static func custo(id: String) -> int:

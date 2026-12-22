@@ -869,6 +869,7 @@ func _process(delta: float) -> void:
 
 const MINI := Vector2i(288, 216)
 var _korvath := -1
+var painel: PainelMapa                   ## para saber onde ficam as histórias em curso
 var _treme := 0.0                        ## segundos de terramoto que faltam
 var _sismo_visto := -INF
 var _lava := 0.0
@@ -1270,6 +1271,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(pa, Vector2(1, 1)), cb)
 		ci.draw_rect(Rect2(pa + Vector2(-2, -1 if bate == 0 else (0 if bate == 1 else 1)), Vector2(2, 1)), cb)
 		ci.draw_rect(Rect2(pa + Vector2(1, -1 if bate == 0 else (0 if bate == 1 else 1)), Vector2(2, 1)), cb)
+	_pintar_dragao(ci)
 	# fumo das aldeias saqueadas
 	for f in _fumos:
 		var tt := float(f["t"])
@@ -1283,6 +1285,44 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 				ci.draw_rect(Rect2(pp - Vector2(tam, tam) * 0.5, Vector2(tam, tam)), Color(0.86, 0.86, 0.90, 0.30 * al))
 				continue
 			ci.draw_rect(Rect2(pp - Vector2(tam, tam) * 0.5, Vector2(tam, tam)), Color(0.24, 0.22, 0.22, 0.5 * al))
+
+
+## O dragão de Vharn no mapa: pousado no covil ou a voar por cima das terras.
+func _pintar_dragao(ci: CanvasItem) -> void:
+	if not Dragao.acordado(m):
+		return
+	var d := m.dragao
+	var q := Vector2(d["x"], d["y"])
+	if not m.conhecido(q.x, q.y):
+		return
+	var p := _p(q.x, q.y)
+	if d["fase"] == "pousa":
+		Campo.desenhar_fera(ci, 20 if fmod(_t, 5.0) > 0.8 else 21, _p(q.x + 90.0, q.y + 40.0), false)
+		return
+	var al := Dragao.COVIL if int(d["alvo"]) < 0 else m.porta(int(d["alvo"]))
+	var v := (al - q).normalized()
+	var pf := Campo.peca_da_fera(Vector2(v.x, v.y * KY), int(_t * 5.5) % 4)
+	Campo.desenhar_fera(ci, pf[0], p + Vector2(0, sin(_t * 1.7) * 3.0), pf[1])
+
+
+## As setas de ouro das histórias dos companheiros. Se o sítio estiver fora do ecrã, aponta-se da borda.
+func _pintar_missoes(ci: CanvasItem, jan: Vector2, pm: PainelMapa) -> void:
+	for id: String in m.herois:
+		var s := pm.sitio_da_missao(m, id)
+		if s == Vector2.INF:
+			continue
+		var e := arte_para_ecra(_p(s.x, s.y) + Vector2(0, -26))
+		var dentro := Rect2(Vector2(90, 90), jan - Vector2(120, 130)).has_point(e)
+		var a := e.clamp(Vector2(100, 100), jan - Vector2(60, 60)).round()
+		var y := roundf(sin(_t * 3.0) * 4.0) if dentro else 0.0
+		ci.draw_circle(a + Vector2(0, y), 17.0, Color(0.07, 0.08, 0.10, 0.92))
+		ci.draw_arc(a + Vector2(0, y), 17.0, 0, TAU, 32, Color("f0cd84"), 2.0)
+		if dentro:
+			ci.draw_colored_polygon(PackedVector2Array([a + Vector2(-7, y + 16), a + Vector2(7, y + 16), a + Vector2(0, y + 27)]), Color("f0cd84"))
+		else:
+			var u := (e - a).normalized()
+			ci.draw_colored_polygon(PackedVector2Array([a + u.orthogonal() * 7.0 + u * 17.0, a - u.orthogonal() * 7.0 + u * 17.0, a + u * 28.0]), Color("f0cd84"))
+		Ui.desenhar_icone(ci, Herois.H[id]["ic"], Rect2(a + Vector2(-11, y - 11), Vector2(22, 22)), Color("ffe2a0"))
 
 
 func _pintar_batedor(ci: CanvasItem, atlas: Texture2D, b: Dictionary) -> void:
@@ -1472,6 +1512,8 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		ci.draw_string(ft, cx2.position + Vector2(6, 15), txt2, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.97, 0.94, 0.86))
 		if h.descanso > 0.0:
 			ci.draw_string(ft, cx2.position + Vector2(6, 34), Lingua.t("a refazer-se"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Tema.AVISO_VIVO)
+	if painel != null:
+		_pintar_missoes(ci, jan, painel)
 	if a_mandar_batedor:
 		var rt := get_viewport().get_mouse_position()
 		ci.draw_arc(rt, float(Mundo.VISAO["batedor"]) * zoom, 0.0, TAU, 72, Color(0.62, 0.86, 1.0, 0.35), 2.0)

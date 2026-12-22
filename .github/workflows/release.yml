@@ -1,0 +1,119 @@
+# Runs only on pushes to main, which only the owner can do. Pull requests and forks never trigger it.
+# The job that runs project code has a read-only token. Only the last job can write, and it runs no project code.
+name: Test and release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GODOT: "4.7.2"
+  SHA_GODOT: "9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65"
+  SHA_TEMPLATES: "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Read the version number
+        id: version
+        run: |
+          V="$(sed -n 's/^config\/version="\([0-9]\+\.[0-9]\+\.[0-9]\+\)"$/\1/p' project.godot)"
+          test -n "$V"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Download Godot and check it is the official one
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          B="https://github.com/godotengine/godot/releases/download/${GODOT}-stable"
+          curl -fsSL -o godot.zip "$B/Godot_v${GODOT}-stable_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$B/Godot_v${GODOT}-stable_export_templates.tpz"
+          echo "$SHA_GODOT  godot.zip" | sha512sum -c -
+          echo "$SHA_TEMPLATES  templates.tpz" | sha512sum -c -
+          unzip -q godot.zip && mv "Godot_v${GODOT}-stable_linux.x86_64" godot
+          T=~/.local/share/godot/export_templates/${GODOT}.stable
+          mkdir -p "$T"
+          unzip -q -j templates.tpz templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe templates/linux_release.x86_64 templates/version.txt -d "$T"
+          rm godot.zip templates.tpz
+
+      - name: Import the project
+        run: ~/godot/godot --headless --path . --import
+
+      - name: Test the rules
+        run: |
+          ~/godot/godot --headless --path . -s res://scripts/testes/simular.gd -- 0 2>&1 | tee rules.txt
+          for t in mapa guardar naval cerco vida historia; do
+            ~/godot/godot --headless --path . -s "res://scripts/testes/${t}_teste.gd" 2>&1 | tee -a rules.txt
+          done
+          if grep -E "SCRIPT ERROR|Parse Error" rules.txt; then exit 1; fi
+
+      - name: Build for Windows and Linux
+        run: |
+          mkdir -p out/win out/linux dist
+          ~/godot/godot --headless --path . --export-release "Windows Desktop" "out/win/Echoes of Battle.exe"
+          ~/godot/godot --headless --path . --export-release "Linux" "out/linux/EchoesOfBattle.x86_64"
+          test -s "out/win/Echoes of Battle.exe"
+          test -s out/linux/EchoesOfBattle.x86_64
+          chmod +x out/linux/EchoesOfBattle.x86_64
+          cp LICENSE.md out/win/LICENSE.txt && cp CREDITS.md out/win/CREDITS.txt
+          cp LICENSE.md out/linux/LICENSE.txt && cp CREDITS.md out/linux/CREDITS.txt
+          mkdir -p out/win/fonts out/linux/fonts
+          cp fontes/OFL-*.txt out/win/fonts/ && cp fontes/OFL-*.txt out/linux/fonts/
+          (cd out/win && zip -q -9 -r ../../dist/Echoes-of-Battle-Windows.zip .)
+          (cd out/linux && zip -q -9 -r ../../dist/Echoes-of-Battle-Linux.zip .)
+          (cd dist && sha256sum *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish, unless this version is already out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if gh api "repos/$REPO/releases/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already published. Nothing to do."
+            exit 0
+          fi
+          printf '%s\n' \
+            "**Windows:** download \`Echoes-of-Battle-Windows.zip\`, extract it and open \`Echoes of Battle.exe\`. If Windows warns you, click *More info* and then *Run anyway*." \
+            "" \
+            "**Linux:** download \`Echoes-of-Battle-Linux.zip\`, extract it and run \`EchoesOfBattle.x86_64\`." \
+            "" \
+            "\`SHA256SUMS.txt\` lets you check that your download is the original." > notes.md
+          gh release create "v$VERSION" dist/Echoes-of-Battle-Windows.zip dist/Echoes-of-Battle-Linux.zip dist/SHA256SUMS.txt \
+            --repo "$REPO" --target "$COMMIT" --title "Echoes of Battle $VERSION" --notes-file notes.md --latest

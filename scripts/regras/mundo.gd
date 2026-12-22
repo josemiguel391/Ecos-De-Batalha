@@ -117,6 +117,12 @@ var eleicao := {}
 var corso := {}
 var vulcao := {}
 var sismo := {}
+var familia := {}                        ## par, filhos, herdeiro e feridas (ver dinastia.gd)
+var gloria := {}                         ## como vai a campanha: mandatos, vitória, guia (ver vitoria.gd e guia.gd)
+var espia := {}                          ## o ofício em que a Xica anda, ou vazio (ver espias.gd)
+var espiado := {}                        ## cidade -> até que hora tem a porta comprada
+var dragao := {}                         ## ver dragao.gd
+var defesa := {}                         ## a hoste que junta a guarnição e a companhia quando defendes uma muralha
 var vaga := {}                           ## a vaga de frio
 var zonas: Array[Dictionary] = []        ## contas das zonas de comércio (refazem-se todos os dias)
 var em_batalha := false                  ## está a meio de uma batalha (só conta em Marechal: sair a meio é recuar)
@@ -264,6 +270,8 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 	m.pontos = {"tec": 0.0, "cul": 0.0, "gov": 0.0}
 	Politica.nova(m)
 	Desastres.comecar(m)
+	m.familia = Dinastia.nova()
+	m.dragao = Dragao.novo(m)
 	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Vai a Vale Fundo (clique direito) arranjar gente e trabalho.")})
 	return m
 
@@ -271,12 +279,12 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
 const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos", "vida", "marav", "obra_m"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 5, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 6, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -291,12 +299,14 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) != 5 or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) not in [5, 6] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
-	if not d.has_all(_GUARDAR):
+	if int(d["versao"]) == 6 and not d.has_all(_GUARDAR):
 		return null
 	var m := _base()
 	for k: String in _GUARDAR:
+		if not d.has(k):
+			continue                 # campanha da versão 5: o que é novo começa do princípio
 		if m.get(k) is Array:
 			(m.get(k) as Array).assign(d[k])
 		else:
@@ -313,6 +323,11 @@ static func de_dic(d: Dictionary) -> Mundo:
 	Cidades.contas_do_comercio(m)
 	m.rng.seed = d["rng"][0]
 	m.rng.state = d["rng"][1]
+	if m.familia.is_empty():
+		m.familia = Dinastia.nova()
+	if m.dragao.is_empty():
+		m.dragao = Dragao.novo(m)
+		m.dragao["prox"] = m.hora + 24.0 * 20.0
 	m._ver(0.0)
 	return m
 
@@ -947,6 +962,10 @@ func passo(dt: float) -> void:
 	if _relogio <= 0.0:
 		Cidades.andar_cerco(self, 0.25)
 		Desastres.hora(self)
+		Dragao.hora(self, 0.25)
+		Espias.hora(self)
+		if eu0 != null:
+			Missoes.hora(self, eu0)
 		_ef_vista = Saber.ef(self, "vista")
 		_ef_marcha = Saber.ef(self, "marcha")
 		_ef_mar = Saber.ef(self, "mar")
@@ -1069,6 +1088,10 @@ func _dia_novo() -> void:
 		renda += trocas + Vida.dia(self) + Politica.dia(self)
 		Maravilhas.dia(self)
 		Saber.dia(self)
+		Missoes.dia(self)
+		Dinastia.dia(self)
+		Espias.dia(self)
+		Vitoria.dia(self)
 		Herois.dia(self, eu.ouro + renda - paga >= 0)
 		Herois.viu(self, "ouro", 1.0 if renda > paga else -0.5)
 		if jurado > 0:
@@ -1111,6 +1134,7 @@ func _dia_novo() -> void:
 		_mudar_guerras()
 
 
+const FIXAS := ["guarnicao", "missao", "dragao", "defesa"]      ## hostes que não andam nem se metem com as outras
 const VIZINHOS := [[1, 6], [1, 2], [3, 6], [4, 5], [3, 7], [4, 7], [5, 7], [2, 6], [1, 7], [3, 4]]
 
 
@@ -1137,7 +1161,7 @@ func _saques(dt: float) -> void:
 			if float(p["saque"]) <= 0.0 and conhecido(p["x"], p["y"]):
 				_ev({"tipo": "refeita", "texto": Lingua.t("%s voltou a erguer-se.") % Lingua.t(String(p["nome"])), "nome": String(p["nome"])})
 			continue
-		if p["tipo"] == "cidade" or (not cerco.is_empty() and int(cerco["pov"]) == i):
+		if (p["tipo"] == "cidade" and int(p["lado"]) != 0) or (not cerco.is_empty() and int(cerco["pov"]) == i):
 			continue
 		var quem: Hoste = null
 		for h in hostes:
@@ -1162,7 +1186,12 @@ func _saques(dt: float) -> void:
 			quem.ouro += 60
 			quem.ia_alvo = -1
 			_ev({"tipo": "saque", "lado": 1, "longe": not conhecido(p["x"], p["y"]), "texto": Lingua.t("%s foi saqueada por %s.") % [Lingua.t(String(p["nome"])), Lingua.t(quem.nome)], "nome": String(p["nome"])})
-		elif p["tipo"] == "vila" and float(p["cerco"]) > Cidades.aguenta(self, i):
+		elif p["tipo"] != "aldeia" and float(p["cerco"]) > Cidades.aguenta(self, i):
+			if meu and not defesa.get("nao", false):
+				# as escadas estão postas: decides tu como se defende
+				Cidades.defender(self, i, quem)
+				return
+			defesa = {}
 			p["cerco"] = 0.0
 			quem.ia_alvo = -1
 			if quem.forca() * rng.randf_range(0.8, 1.2) > float(p["guarda"]) * 1.7:
@@ -1197,10 +1226,10 @@ func _lutas_do_mundo() -> void:
 		if i >= hostes.size():
 			continue
 		var a := hostes[i]
-		if a.lado == 0 or a.descanso > 0.0 or a.em_pov >= 0 or a.classe == "guarnicao":
+		if a.lado == 0 or a.descanso > 0.0 or a.em_pov >= 0 or a.classe in FIXAS:
 			continue
 		for b in hostes:
-			if b == a or b.lado == 0 or b.no_mar != a.no_mar or b.descanso > 0.0 or b.em_pov >= 0 or absf(a.x - b.x) > ENCONTRO or absf(a.y - b.y) > ENCONTRO or not em_guerra(a.lado, b.lado):
+			if b == a or b.lado == 0 or b.classe in FIXAS or b.no_mar != a.no_mar or b.descanso > 0.0 or b.em_pov >= 0 or absf(a.x - b.x) > ENCONTRO or absf(a.y - b.y) > ENCONTRO or not em_guerra(a.lado, b.lado):
 				continue
 			if eu != null and (eu.alvo_hoste == a.id or eu.alvo_hoste == b.id) and Vector2(eu.x, eu.y).distance_to(Vector2(a.x, a.y)) < 160.0:
 				continue
@@ -1245,6 +1274,8 @@ func _limpar(h: Hoste) -> void:
 
 func _pensar(h: Hoste, dt: float) -> void:
 	h.ia_espera -= dt
+	if h.classe in FIXAS:
+		return                       # ficam onde estão, à espera
 	match h.classe:
 		"caravana", "mercante":
 			_pensar_mercador(h)
@@ -1324,7 +1355,7 @@ func _pensar_senhor(h: Hoste) -> void:
 		var melhor: Hoste = null
 		var dm := VISTA_IA
 		for o in hostes:
-			if o.no_mar or o.em_pov >= 0 or not em_guerra(h.lado, o.lado) or not o.viva():
+			if o.no_mar or o.em_pov >= 0 or o.classe in FIXAS or not em_guerra(h.lado, o.lado) or not o.viva():
 				continue
 			var d := aqui.distance_to(Vector2(o.x, o.y)) * (2.2 if o.lado == 0 and Cidades.abencoado(self, "fumo") else 1.0)
 			if d < dm:
@@ -1365,9 +1396,9 @@ func _pensar_senhor(h: Hoste) -> void:
 		var da := 4200.0
 		for i in pov.size():
 			var p := pov[i]
-			if p["tipo"] == "cidade" or int(p["lado"]) == PIRATAS or float(p["saque"]) > 0.0 or not em_guerra(h.lado, int(p["lado"])) or massa_da_pov(i) != ms:
+			if (p["tipo"] == "cidade" and int(p["lado"]) != 0) or int(p["lado"]) == PIRATAS or float(p["saque"]) > 0.0 or not em_guerra(h.lado, int(p["lado"])) or massa_da_pov(i) != ms:
 				continue
-			if p["tipo"] == "vila" and f < float(p["guarda"]) * 1.7:
+			if p["tipo"] != "aldeia" and f < float(p["guarda"]) * 1.7:
 				continue
 			var d2 := aqui.distance_to(porta(i)) * rng.randf_range(0.7, 1.3)
 			if d2 < da:
@@ -1427,6 +1458,11 @@ func deixar_ir() -> void:
 func recuar(pesado: bool = false) -> void:
 	var eu := hoste(int(encontro["a"]))
 	var eles := hoste(int(encontro["b"]))
+	if encontro.has("defesa"):
+		encontro = {}
+		if eu != null and eles != null:
+			Cidades.depois_da_defesa(self, eu, eles, false)
+		return
 	encontro = {}
 	if eu == null:
 		return
@@ -1474,7 +1510,13 @@ func resolver_sem_batalha() -> bool:
 	var eles := hoste(int(encontro["b"]))
 	var fa := eu.forca() * rng.randf_range(0.8, 1.2)
 	var fb := eles.forca() * rng.randf_range(0.8, 1.2)
+	if encontro.has("defesa"):
+		fa *= 1.45                   # quem está em cima da muralha tem vantagem
+	if Dragao.e_covil(self, eles):
+		fb = fb * 1.5 + 260.0
 	var ganhou := fa >= fb
+	if Dragao.e_covil(self, eles):
+		encontro["dragao"] = float(dragao["vida"]) - (45.0 if ganhou else 12.0) - rng.randf_range(0.0, 20.0)
 	var razao := minf(fa, fb) / maxf(fa, fb)
 	_aplicar_perdas_simples(eu, (0.08 + 0.25 * razao) if ganhou else (0.35 + 0.25 * razao))
 	_aplicar_perdas_simples(eles, (0.35 + 0.25 * razao) if ganhou else (0.08 + 0.25 * razao))
@@ -1489,9 +1531,20 @@ func depois_da_batalha(vencedor: int) -> void:
 	var eles := hoste(int(encontro["b"]))
 	var atacaste: bool = int(encontro["quem"]) == 0
 	var assalto := encontro.has("assalto")
+	var vida_dragao := float(encontro.get("dragao", dragao.get("vida", 100.0)))
+	if encontro.has("defesa"):
+		encontro = {}
+		if eu != null and eles != null:
+			Cidades.depois_da_defesa(self, eu, eles, vencedor == 0)
+		return
 	encontro = {}
 	if eu == null or eles == null:
 		return
+	if vencedor != 0 and not eu.no_mar:
+		for ug in eu.unidades:
+			if ug["tipo"] == "general" and int(ug["homens"]) < int(ug["max"]) * 0.5:
+				Dinastia.ferir(self)
+				break
 	var inocente := not em_guerra(0, eles.lado) and not Politica.corso_contra(self, eles.lado)
 	Herois.depois_da_luta(self, vencedor == 0, clampf(eles.forca() / maxf(1.0, eu.forca()), 0.0, 1.0))
 	Saber.juntar(self, "tec", 2.0)
@@ -1550,6 +1603,15 @@ func depois_da_batalha(vencedor: int) -> void:
 				feitos_por_reino += 1
 				mudar_relacao(jurado, 4.0 if eles.lado < PIRATAS else 2.0)
 				_dar_feudo()
+		if Dragao.e_covil(self, eles):
+			hostes.erase(eles)
+			Dragao.depois(self, true, vida_dragao)
+			_limpar(eu)
+			return
+		if Missoes.venceu(self, eles):
+			hostes.erase(eles)
+			_limpar(eu)
+			return
 		if not trabalho.is_empty() and trabalho["tipo"] == "caca" and int(trabalho["hoste"]) == eles.id:
 			trabalho["feito"] = true
 			_ev({"tipo": "trabalho", "texto": Lingua.t("Trabalho feito. Volta a %s para receber.") % Lingua.t(String(pov[int(trabalho["de"])]["nome"]))})
@@ -1563,6 +1625,8 @@ func depois_da_batalha(vencedor: int) -> void:
 			if casa >= 0:
 				mandar_para_povoacao(eles, casa)
 	else:
+		if Dragao.e_covil(self, eles):
+			Dragao.depois(self, false, maxf(8.0, vida_dragao))
 		derrotas += 1
 		eles.vitorias += 1
 		eles.descanso = 5.0
