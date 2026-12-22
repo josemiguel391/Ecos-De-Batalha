@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { NADA, PEDRA, ROCHA, AZUL, TELHA, REBOCO, MADEIRA, OURO, AGUA, RELVA, COPA, CALCADA, VIDRO, LUZ, COBRE, NEVE, ESCURO, BRANCO, COLMO, CIPRESTE, SERRA, NMAT };
+enum { NADA, PEDRA, ROCHA, AZUL, TELHA, REBOCO, MADEIRA, OURO, AGUA, RELVA, COPA, CALCADA, VIDRO, LUZ, COBRE, NEVE, ESCURO, BRANCO, COLMO, CIPRESTE, SERRA, NEGRO, CARMIM, MARMORE, AREIA, FLOR, LAVA, JADE, OSSO, ARDOSIA, RUNA, FOLHA, TDOURO, NMAT };
 static const uint32_t PAL[NMAT][5] = {
 	{0,0,0,0,0},
 	{0x4b4552,0x746b6e,0x9d928b,0xc6baa6,0xe9dfc9},
@@ -30,8 +30,24 @@ static const uint32_t PAL[NMAT][5] = {
 	{0x5c4427,0x856736,0xae8d4b,0xd0b266,0xecd694},
 	{0x122a2c,0x183d33,0x235239,0x36703f,0x5a9349},
 	{0x2f2f42,0x4a4858,0x6a6470,0x8f8584,0xb9aa9c},
+	{0x16141c,0x25222c,0x38343f,0x514b56,0x766c74},
+	{0x2e0f17,0x54161d,0x842626,0xb0392f,0xdc6a4c},
+	{0x6e7390,0x9ea3b8,0xcccdd6,0xebe8e2,0xffffff},
+	{0x6b4a35,0x9a7048,0xc89a5e,0xe6c081,0xf9e3ae},
+	{0x7a3658,0xb0557c,0xdc83a2,0xf4b0c2,0xffe0e4},
+	{0xa82a14,0xe0531a,0xff8a26,0xffc04a,0xfff0a0},
+	{0x123b34,0x1c5f4c,0x2f8a66,0x57b98a,0xa6e6bd},
+	{0x5e5348,0x94876f,0xc4b799,0xe6dcc0,0xfbf6e4},
+	{0x1b2230,0x2b3547,0x3f4d63,0x5a6b84,0x8698ae},
+	{0x1d5f8a,0x2f9ac4,0x5cd0ea,0xa2f0fa,0xe6ffff},
+	{0x3c4a1e,0x5c6e28,0x82923a,0xa9b454,0xd2d684},
+	{0x5f3617,0x91571d,0xc08129,0xe0a63a,0xf7d374},
 };
 
+/* na terra queimada a relva é cinza e as árvores estão chamuscadas */
+static int cinza=0;
+static const uint32_t PAL_CINZA[2][5]={{0x29262d,0x3a3539,0x474143,0x57504d,0x6e6259},{0x17151a,0x211e23,0x2f2a2e,0x423b3c,0x5b5150}};
+static uint32_t tom(int m,int L){ if(cinza&&m==RELVA)return PAL_CINZA[0][L]; if(cinza&&(m==COPA||m==CIPRESTE))return PAL_CINZA[1][L]; return PAL[m][L]; }
 static int W, D, H;
 static uint8_t *V;
 #define IX(x,y,z) (((size_t)(z)*D+(y))*W+(x))
@@ -53,16 +69,17 @@ static void elips(float cx,float cy,float cz,float a,float b,float c,int m){
 		float q=(x-cx)*(x-cx)/(a*a)+(y-cy)*(y-cy)/(b*b)+(z-cz)*(z-cz)/(c*c); if(q<=1)poe(x,y,z,m);} }
 /* telhado de duas águas; eixo 0: cumeeira ao longo de x (vê-se a água da frente); 1: ao longo de y (vê-se a empena) */
 static void telhado(int x0,int y0,int x1,int y1,int z,float incl,int eixo,int m,int empena){
-	int vao=eixo?(x1-x0):(y1-y0); float meio=vao/2.0f; int alt=(int)(meio*incl)+1;
+	int vao=eixo?(x1-x0):(y1-y0); float meio=vao/2.0f; int alt=(int)(meio*incl)+1, gr=(int)ceilf(1/incl)+1; if(gr<2)gr=2;
 	for(int k=0;k<=alt;k++){ int rec=(int)(k/incl);
-		if(eixo){ for(int y=y0-1;y<y1+1;y++)for(int x=x0-1+rec;x<x1+1-rec;x++){ int borda=(x<x0-1+rec+2||x>=x1+1-rec-2||k>=alt-1); poe(x,y,z+k,borda?m:((y<y0||y>=y1)?NADA:empena)); } }
-		else { for(int y=y0-1+rec;y<y1+1-rec;y++)for(int x=x0-1;x<x1+1;x++){ int borda=(y<y0-1+rec+2||y>=y1+1-rec-2||k>=alt-1); poe(x,y,z+k,borda?m:((x<x0||x>=x1)?NADA:empena)); } } } }
+		if(eixo){ for(int y=y0-1;y<y1+1;y++)for(int x=x0-1+rec;x<x1+1-rec;x++){ int borda=(x<x0-1+rec+gr||x>=x1+1-rec-gr||k>=alt-1); poe(x,y,z+k,borda?m:((y<y0||y>=y1)?NADA:empena)); } }
+		else { for(int y=y0-1+rec;y<y1+1-rec;y++)for(int x=x0-1;x<x1+1;x++){ int borda=(y<y0-1+rec+gr||y>=y1+1-rec-gr||k>=alt-1); poe(x,y,z+k,borda?m:((x<x0||x>=x1)?NADA:empena)); } } } }
 static void piramide(int x0,int y0,int x1,int y1,int z,int alt,int m){ float mx=(x1-x0)/2.0f,my=(y1-y0)/2.0f;
 	for(int k=0;k<alt;k++){ float f=k/(float)alt; caixa(x0+mx*f,y0+my*f,z+k,ceilf(x1-mx*f),ceilf(y1-my*f),z+k+1,m);} }
 
 /* janela na face virada a sul de um volume cuja última linha é y */
 static void janela(int x,int y,int z,int w,int h,int acesa){ for(int k=0;k<h;k++)for(int i=0;i<w;i++){ if(w>2&&k==h-1&&(i==0||i==w-1))continue; poe(x+i,y,z+k,acesa?LUZ:VIDRO);} }
 
+static float rs2(float x,float y,int s){ int i=floorf(x),j=floorf(y); float f=x-i,g=y-j; f=f*f*(3-2*f); g=g*g*(3-2*g); return (hf(i,j,s)*(1-f)+hf(i+1,j,s)*f)*(1-g)+(hf(i,j+1,s)*(1-f)+hf(i+1,j+1,s)*f)*g; }
 /* ---- fotografia ---- */
 typedef struct { uint8_t *cor,*luz; int w,h; } Foto;
 static float LX=-0.62f,LY=0.42f,LZ=0.66f;
@@ -85,19 +102,19 @@ static Foto fotografar(int oy,int alt){
 		int frente=ny>nz;
 		/* texturas */
 		float t=0;
-		if(m==PEDRA||m==ROCHA){ if(frente){ int fi=hz/5; if(hz%5==0)t-=0.09f; else if((hx+fi*5)%10==0)t-=0.08f; if(hf(( hx+fi*5)/10,fi,hy/9)>0.8f)t+=0.07f; else if(hf((hx+fi*5)/10,fi,hy/9)<0.13f)t-=0.07f; }
+		if(m==PEDRA||m==ROCHA||m==NEGRO||m==AREIA||m==MARMORE){ if(m==MARMORE){ t-=0.03f; if(frente){ if(hz%6==0)t-=0.07f; else if((hx+(hz/6)*5)%11==0)t-=0.05f; if(hf((hx+(hz/6)*5)/11,hz/6,hy/9)<0.2f)t-=0.09f; } } else  if(frente){ int fi=hz/5; if(hz%5==0)t-=0.09f; else if((hx+fi*5)%10==0)t-=0.08f; if(hf(( hx+fi*5)/10,fi,hy/9)>0.8f)t+=0.07f; else if(hf((hx+fi*5)/10,fi,hy/9)<0.13f)t-=0.07f; }
 			if(m==ROCHA){ t+=(hf(hx/5,hy/6,hz/4)-0.5f)*0.24f; } }
 		else if(m==SERRA){ t+=(hf(hx/4,hy/5,hz/3)-0.5f)*0.18f-0.07f; if((hz+(int)(hf(hx/6,3,3)*6))%11<2)t-=0.08f; if(hf(hx/9,hy/9,hz/7)>0.82f)t-=0.1f; }
-		else if(m==AZUL||m==TELHA||m==COLMO){ if(hz%3==0)t-=0.10f; else if((hx+(hz/3)*2)%4==0)t-=0.05f; if(hf(hx/3,hz/3,hy/12)>0.88f)t+=0.09f; }
+		else if(m==AZUL||m==TELHA||m==COLMO||m==CARMIM||m==ARDOSIA||m==JADE||m==TDOURO){ if(hz%3==0)t-=0.10f; else if((hx+(hz/3)*2)%4==0)t-=0.05f; if(hf(hx/3,hz/3,hy/12)>0.88f)t+=0.09f; }
 		else if(m==CALCADA){ if((hy/4+hx/5)%2)t-=0.03f; if(hf(hx/3,hy/4,7)>0.86f)t+=0.07f; if(hf(hx/3,hy/4,9)>0.9f)t-=0.08f; }
-		else if(m==COPA||m==CIPRESTE){ t+=(hf(hx/2,hy/3,hz/2)-0.5f)*0.30f; }
+		else if(m==COPA||m==CIPRESTE||m==FLOR||m==FOLHA){ t+=(hf(hx/2,hy/3,hz/2)-0.5f)*0.30f; }
 		else if(m==RELVA){ t+=(hf(hx/2,hy/3,1)-0.5f)*0.14f-0.17f; }
 		else if(m==AGUA){ float q=hf(hx/9+(hy/3)%3,hy/3,3); t+=q>0.86f?0.30f:(q>0.7f?0.10f:0); I=0.30f+(s?-0.14f:0.06f); }
 		else if(m==NEVE||m==BRANCO){ t+=0.05f; }
-		else if(m==LUZ){ I=0.62f; }
-		int L=(int)floorf((I+t)*5.15f); if(m==AZUL&&L>3)L=hf(hx/4,hz/3,hy/9)>0.72f?4:3; if(m==BRANCO&&L>3)L=3; if(L<0)L=0; if(L>4)L=4;
-		uint32_t c=PAL[m][L]; uint8_t*o=f.cor+p*4; o[0]=c>>16;o[1]=c>>8;o[2]=c;o[3]=255; prof[p]=hy; mt[p]=m; nv[p]=L;
-		if(m==LUZ){ uint8_t*g=f.luz+p*4; g[0]=255;g[1]=196;g[2]=104;g[3]=255; }
+		else if(m==LUZ||m==RUNA||m==LAVA){ I=0.62f; if(m==LAVA)t+=(hf(hx/4,hy/5,hz/4)-0.6f)*0.7f; }
+		int L=(int)floorf((I+t)*5.15f); if(m==AZUL&&L>3)L=hf(hx/4,hz/3,hy/9)>0.72f?4:3; if((m==BRANCO||m==MARMORE&&!frente&&hf(hx/3,hy/4,2)>0.3f)&&L>3)L=3; if((m==JADE||m==TDOURO||m==CARMIM)&&L>3&&hf(hx/4,hz/3,hy/9)<0.6f)L=3; if(L<0)L=0; if(L>4)L=4;
+		uint32_t c=tom(m,L); uint8_t*o=f.cor+p*4; o[0]=c>>16;o[1]=c>>8;o[2]=c;o[3]=255; prof[p]=hy; mt[p]=m; nv[p]=L;
+		if(m==LUZ||m==RUNA||m==LAVA){ uint8_t*g=f.luz+p*4; g[0]=m==RUNA?90:255;g[1]=m==LUZ?196:(m==RUNA?210:96);g[2]=m==LUZ?104:(m==RUNA?255:36);g[3]=255; }
 	}
 	/* contornos: à volta de tudo o que está à frente de outra coisa */
 	uint8_t *cp=malloc((size_t)W*alt*4); memcpy(cp,f.cor,(size_t)W*alt*4);
@@ -105,8 +122,8 @@ static Foto fotografar(int oy,int alt){
 		const int dx[4]={1,-1,0,0},dy[4]={0,0,1,-1};
 		for(int k=0;k<4;k++){ int a=x+dx[k],b=y+dy[k]; if(a<0||b<0||a>=W||b>=alt)continue; size_t q=(size_t)b*W+a; if(!mt[q])continue; viz=1; if(prof[q]>mais){mais=prof[q];fm=mt[q];} }
 		if(!viz)continue; uint8_t*o=cp+p*4;
-		if(!mt[p]){ if(fm!=RELVA&&fm!=AGUA&&fm!=CALCADA){o[0]=0x23;o[1]=0x1c;o[2]=0x24;o[3]=255;} continue; }
-		if(mais-prof[p]>9){ int m=mt[p],L=nv[p]-2; if(L<0)L=0; uint32_t c=PAL[m][L]; float g=mais-prof[p]>30?0.55f:0.8f; o[0]=(c>>16)*g;o[1]=((c>>8)&255)*g;o[2]=(c&255)*g; }
+		if(!mt[p]){ if(fm!=RELVA&&fm!=AGUA&&fm!=CALCADA&&fm!=NEVE&&fm!=AREIA){o[0]=0x23;o[1]=0x1c;o[2]=0x24;o[3]=255;} continue; }
+		if(mais-prof[p]>9){ int m=mt[p],L=nv[p]-2; if(L<0)L=0; uint32_t c=tom(m,L); float g=mais-prof[p]>30?0.55f:0.8f; o[0]=(c>>16)*g;o[1]=((c>>8)&255)*g;o[2]=(c&255)*g; }
 	}
 	memcpy(f.cor,cp,(size_t)W*alt*4); free(cp);free(prof);free(mt);free(nv); return f; }
 static void gravar(const char*nome,uint8_t*d,int w,int h){ FILE*f=fopen(nome,"wb"); fprintf(f,"P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n",w,h); fwrite(d,4,(size_t)w*h,f); fclose(f); }

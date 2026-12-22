@@ -1,9 +1,14 @@
 shader_type canvas_item;
 render_mode unshaded;
 // O nevoeiro de guerra por cima do mapa: bruma fechada onde nunca se foi, sombra onde agora ninguém vê.
-// TEXTURE tem um ponto por cada quadradinho do mundo: r = já explorado, g = a ser visto agora.
+// Cada textura tem um ponto (0 ou 255) por cada quadradinho do mundo; "antes" e "agora" misturam-se para o nevoeiro abrir devagar.
 
-uniform sampler2D vista : filter_linear, repeat_disable;
+uniform sampler2D exp_a : filter_linear, repeat_disable;
+uniform sampler2D exp_b : filter_linear, repeat_disable;
+uniform sampler2D vis_a : filter_linear, repeat_disable;
+uniform sampler2D vis_b : filter_linear, repeat_disable;
+uniform float passa = 1.0;
+uniform float simples = 0.0;               // 1 = para o mapa pequeno: sem nuvens
 uniform vec2 origem;
 uniform vec2 tamanho;
 uniform vec2 mundo;
@@ -32,7 +37,8 @@ float trama(vec2 a) {
 void fragment() {
 	vec2 a = floor(UV * tamanho) + vec2(0.5) + origem;
 	vec2 w = vec2(a.x, a.y / ky);
-	vec2 v = texture(vista, clamp(w / mundo, vec2(0.004), vec2(0.996))).rg;
+	vec2 uv = clamp(simples > 0.5 ? UV : w / mundo, vec2(0.004), vec2(0.996));
+	vec2 v = (mix(vec2(texture(exp_a, uv).r, texture(vis_a, uv).r), vec2(texture(exp_b, uv).r, texture(vis_b, uv).r), passa));
 	float d = trama(a) - 0.5;
 	// nuvens que se mexem devagar, em três tons
 	float n = ruido(vec2(a.x / 70.0 + tempo * 0.05, a.y / 30.0)) * 0.6 + ruido(vec2(a.x / 24.0 - tempo * 0.08, a.y / 11.0 + 9.0)) * 0.4;
@@ -43,5 +49,8 @@ void fragment() {
 	float alfa = clamp(fechado * 1.25 + d * 0.55 * step(0.01, fechado) * step(fechado, 0.99), 0.0, 1.0);
 	alfa = floor(alfa * 4.0 + 0.5) / 4.0 * 0.96;
 	float esc = 0.34 * step(0.5, sombra + d * 0.7);
+	if (simples > 0.5) {
+		COLOR = v.r < 0.5 ? vec4(0.36, 0.38, 0.45, 0.94) : vec4(0.05, 0.07, 0.13, v.g > 0.5 ? 0.0 : 0.36);
+	} else
 	COLOR = mix(vec4(0.055, 0.075, 0.140, esc), vec4(bruma, alfa), step(esc, alfa));
 }

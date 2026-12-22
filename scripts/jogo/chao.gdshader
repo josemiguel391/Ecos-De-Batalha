@@ -20,9 +20,9 @@ uniform vec2 colina_rot[24];               // (cos, sen)
 uniform float colina_h[24];
 
 uniform int n_florestas = 0;
-uniform vec2 floresta_pos[24];
-uniform vec2 floresta_raio[24];
-uniform vec2 floresta_rot[24];
+uniform vec2 floresta_pos[40];
+uniform vec2 floresta_raio[40];
+uniform vec2 floresta_rot[40];
 
 uniform int n_rio = 0;
 uniform vec2 rio[64];
@@ -36,11 +36,17 @@ uniform int n_clareiras = 0;
 uniform vec4 clareira[2];                  // x, y, largura, altura (no campo): acampamentos, sem mata
 
 uniform int n_lavouras = 0;
-uniform vec4 lavoura[24];                  // x, y, raio x, raio y: campos lavrados à volta das aldeias
+uniform vec4 lavoura[40];                  // x, y, raio x, raio y: campos lavrados à volta das aldeias
 
 uniform int n_estrada = 0;
-uniform vec2 estrada[160];                // várias estradas: um ponto com x < -9000 separa uma da outra
+uniform vec2 estrada[400];                // várias estradas: um ponto com x < -9000 separa uma da outra
 uniform float estrada_larg = 12.0;
+
+// só no mapa do mundo: regiões (neve, cinza, areia, jardim, terra seca) e o mar a poente
+uniform int n_regioes = 0;
+uniform vec4 regiao[8];                    // x, y, raio x, raio y
+uniform float regiao_tipo[8];
+uniform float ha_mar = 0.0;
 
 uniform int n_ecos = 0;
 uniform vec2 eco_pos[8];
@@ -161,6 +167,24 @@ vec3 tom_palha(int n) {
 	return vec3(0.541, 0.647, 0.294);
 }
 
+vec3 tom5(int n, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e) {
+	return n <= 0 ? a : (n == 1 ? b : (n == 2 ? c : (n == 3 ? d : e)));
+}
+
+// o chão de cada região, nos mesmos cinco tons da erva
+vec3 tom_chao(int t, int n) {
+	if (t == 1) return tom5(n, vec3(0.455, 0.560, 0.710), vec3(0.630, 0.730, 0.840), vec3(0.770, 0.850, 0.920), vec3(0.870, 0.920, 0.965), vec3(0.965, 0.985, 1.0));
+	if (t == 2) return tom5(n, vec3(0.160, 0.150, 0.175), vec3(0.235, 0.215, 0.230), vec3(0.300, 0.272, 0.275), vec3(0.365, 0.325, 0.312), vec3(0.480, 0.415, 0.365));
+	if (t == 3) return tom5(n, vec3(0.600, 0.430, 0.285), vec3(0.765, 0.585, 0.365), vec3(0.860, 0.690, 0.440), vec3(0.920, 0.775, 0.520), vec3(0.975, 0.880, 0.660));
+	if (t == 4) return tom5(n, vec3(0.180, 0.380, 0.260), vec3(0.265, 0.520, 0.290), vec3(0.345, 0.600, 0.315), vec3(0.440, 0.675, 0.350), vec3(0.610, 0.790, 0.430));
+	if (t == 5) return tom5(n, vec3(0.355, 0.375, 0.205), vec3(0.500, 0.500, 0.260), vec3(0.610, 0.585, 0.310), vec3(0.700, 0.660, 0.375), vec3(0.830, 0.785, 0.520));
+	return tom_erva(n);
+}
+
+float costa(float y) {
+	return 330.0 + 110.0 * sin(y / 520.0) + 60.0 * sin(y / 190.0 + 1.0);
+}
+
 // em que socalco fica esta altura: 0 em baixo, 1 a partir de onde o terreno já conta como alto, 2 no cimo
 float socalco(float h, float torto) {
 	float q = h + torto;
@@ -184,9 +208,25 @@ void fragment() {
 	float n2 = ruido(w / 24.0 + semente * 1.7 + 11.0);
 	float n3 = ruido(w / 9.0 + 3.0);
 
+	int terra = 0;
+	float melhor_t = 0.0;
+	for (int i = 0; i < n_regioes; i++) {
+		vec2 q = (w - regiao[i].xy) / regiao[i].zw;
+		float fi = float(i) * 17.0;
+		float de = 1.0 - dot(q, q) + (ruido(w / 150.0 + fi) - 0.5) * 0.20 + (ruido(w / 46.0 + fi) - 0.5) * 0.09 + (d - 0.5) * 0.05;
+		if (de > melhor_t) {
+			melhor_t = de;
+			terra = int(regiao_tipo[i] + 0.5);
+		}
+	}
+	float mar = ha_mar > 0.5 ? costa(w.y) - w.x + (n3 - 0.5) * 9.0 : -999.0;
+
 	float fora = max(max(-w.x, w.x - campo.x), max(-w.y, w.y - campo.y));
 	float borda = clamp(fora / 110.0, 0.0, 1.0);
 	float m = mata_em(w);
+	if (mar > -20.0 || terra == 3) {
+		borda = 0.0;
+	}
 	bool mata = m > 0.03 + (n2 - 0.5) * 0.22 + (n3 - 0.5) * 0.1;
 	float acamp = 0.0;
 	for (int i = 0; i < n_clareiras; i++) {
@@ -217,11 +257,32 @@ void fragment() {
 	int nivel = int(floor(clamp(tom, 0.0, 0.999) * 5.0 + (d - 0.5) * 1.0));
 	nivel = clamp(nivel, 0, 4);
 	float seco = ruido(w / 80.0 + 31.0 + semente * 0.7) + (n3 - 0.5) * 0.10;
-	bool palha = !mata && (seco + (d - 0.5) * 0.10 > 0.70 || acamp + (n2 - 0.5) * 0.4 + (d - 0.5) * 0.2 > 0.35);
+	bool palha = terra == 0 && !mata && (seco + (d - 0.5) * 0.10 > 0.70 || acamp + (n2 - 0.5) * 0.4 + (d - 0.5) * 0.2 > 0.35);
 	if (acamp > 0.0) {
 		borda *= 0.3;
 	}
-	vec3 cor = mata ? tom_mata(nivel) : (palha ? tom_palha(nivel) : tom_erva(nivel));
+	vec3 cor = mata ? tom_mata(nivel) : (palha ? tom_palha(nivel) : tom_chao(terra, nivel));
+	if (mata && terra > 0) {
+		cor = mix(cor, tom_chao(terra, max(nivel - 1, 0)), terra == 4 ? 0.3 : 0.62);
+	}
+	if (terra == 3 && !mata) {
+		// dunas: cristas compridas a brilhar do lado do sol
+		float du = sin(w.x * 0.021 + w.y * 0.062 + (n1 - 0.5) * 9.0);
+		cor = tom_chao(3, clamp(nivel + (du > 0.86 ? 1 : (du < -0.80 ? -1 : 0)), 0, 4));
+	}
+	if (terra == 2 && !mata && h21(pa + vec2(5.0, 71.0)) > 0.9975) {
+		cor = vec3(0.900, 0.360, 0.130);
+	}
+	if (terra == 2 && !mata) {
+		// fendas de lava, finas e aos bocados
+		float fe = abs(ruido(w / 70.0 + 31.0) - 0.5);
+		float on = ruido(w / 260.0 + 77.0);
+		if (on > 0.60 && fe < 0.022) {
+			cor = fe < 0.009 ? vec3(0.960, 0.520, 0.170) : vec3(0.560, 0.190, 0.110);
+		} else if (on > 0.58 && fe < 0.050) {
+			cor *= 0.70;
+		}
+	}
 
 	// campos lavrados: leiras em riscas, umas de trigo maduro, outras de terra ou de erva tenra
 	bool lavrado = false;
@@ -240,7 +301,7 @@ void fragment() {
 				// sebes entre parcelas
 				vec2 dentro = fract((w - lavoura[i].xy) / vec2(46.0, 30.0));
 				if (dentro.x < 0.035 || dentro.y < 0.05) {
-					cor = tom_erva(1);
+					cor = tom_chao(terra, 1);
 				}
 				lavrado = true;
 			}
@@ -254,31 +315,31 @@ void fragment() {
 			cor = vec3(0.447, 0.427, 0.396);
 		}
 	} else if (aqui > este) {
-		cor = mata ? tom_mata(max(nivel - 2, 0)) : tom_erva(max(nivel - 2, 0));
+		cor = mata ? tom_mata(max(nivel - 2, 0)) : tom_chao(terra, max(nivel - 2, 0));
 	} else
 	// tufos de erva, pedrinhas e flores
 	if (!mata && !lavrado) {
 		// tufos de erva: em cada quadradinho de 7 pixels pode nascer um, com três folhas
 		vec2 cel = floor(pa / 7.0);
 		float sorte = h21(cel + vec2(7.0, 113.0) + semente);
-		if (sorte > 0.52) {
+		if (sorte > (terra == 1 || terra == 3 ? 0.9 : 0.52)) {
 			vec2 raiz = cel * 7.0 + 1.0 + floor(vec2(h21(cel + 3.0), h21(cel + 9.0)) * 5.0);
 			vec2 l = pa - raiz;
 			bool ponta = (l == vec2(0.0, -2.0)) || (l == vec2(-1.0, -1.0)) || (l == vec2(1.0, -1.0));
 			bool pe_tufo = (l == vec2(0.0, 0.0)) || (l == vec2(0.0, -1.0));
 			if (sorte > 0.8) {
 				// tufo claro
-				if (ponta) cor = palha ? tom_palha(min(nivel + 2, 4)) : tom_erva(min(nivel + 2, 4));
-				if (pe_tufo) cor = palha ? tom_palha(min(nivel + 1, 4)) : tom_erva(min(nivel + 1, 4));
+				if (ponta) cor = palha ? tom_palha(min(nivel + 2, 4)) : tom_chao(terra, min(nivel + 2, 4));
+				if (pe_tufo) cor = palha ? tom_palha(min(nivel + 1, 4)) : tom_chao(terra, min(nivel + 1, 4));
 			} else if (ponta || l == vec2(0.0, 0.0)) {
 				// tufo escuro, mais discreto
-				cor = palha ? tom_palha(max(nivel - 1, 0)) : tom_erva(max(nivel - 1, 0));
+				cor = palha ? tom_palha(max(nivel - 1, 0)) : tom_chao(terra, max(nivel - 1, 0));
 			}
 		}
 		// flores aos molhos: cada molho tem uma só cor
 		vec2 canteiro = floor(pa / 46.0);
 		float ha = h21(canteiro + vec2(53.0, 471.0) + semente);
-		if (ha > 0.62 && borda < 0.1) {
+		if (ha > (terra == 4 ? 0.35 : 0.62) && borda < 0.1 && terra != 1 && terra != 2 && terra != 3) {
 			vec2 meio = canteiro * 46.0 + 8.0 + vec2(h21(canteiro + 1.0), h21(canteiro + 2.0)) * 30.0;
 			vec2 dd = (pa - meio) * vec2(1.0, 1.6);
 			float longe = length(dd) / (5.0 + ha * 9.0);
@@ -325,8 +386,13 @@ void fragment() {
 		float de = estrada_em(w) + (n3 - 0.5) * 5.0 + (n2 - 0.5) * 3.0;
 		float meia = estrada_larg * 0.5;
 		if (de < meia + 2.5 && de + (d - 0.5) * 3.0 < meia) {
-			float terra = 0.5 + (n2 - 0.5) * 0.5 + luz * 0.3;
-			cor = terra + (d - 0.5) * 0.5 > 0.5 ? vec3(0.659, 0.561, 0.384) : vec3(0.565, 0.475, 0.325);
+			float barro = 0.5 + (n2 - 0.5) * 0.5 + luz * 0.3;
+			cor = barro + (d - 0.5) * 0.5 > 0.5 ? vec3(0.659, 0.561, 0.384) : vec3(0.565, 0.475, 0.325);
+			if (terra == 1) {
+				cor = mix(cor, vec3(0.62, 0.66, 0.74), 0.55);
+			} else if (terra == 2) {
+				cor *= 0.72;
+			}
 			if (abs(de - meia * 0.45) < 0.9 && h21(pa + vec2(77.0, 3.0)) > 0.25) {
 				cor = vec3(0.443, 0.369, 0.263);
 			}
@@ -334,7 +400,7 @@ void fragment() {
 				cor = vec3(0.737, 0.706, 0.639);
 			}
 		} else if (de < meia + 2.5 && !mata) {
-			cor = tom_palha(clamp(nivel, 1, 3));
+			cor = terra == 0 ? tom_palha(clamp(nivel, 1, 3)) : tom_chao(terra, clamp(nivel - 1, 1, 3));
 		}
 	}
 
@@ -355,6 +421,9 @@ void fragment() {
 		// o céu do fim da tarde espelhado: pêssego junto à margem de lá, lilás do lado de cá
 		if (risca > 0.60) {
 			float v = ag.y + (risca2 - 0.5) * 0.5;
+			if (n_regioes > 0) {
+				cor = v < 0.4 ? vec3(0.420, 0.700, 0.770) : vec3(0.255, 0.520, 0.640);
+			} else
 			cor = v < 0.34 ? vec3(0.949, 0.698, 0.478) : (v < 0.66 ? vec3(0.878, 0.502, 0.541) : vec3(0.561, 0.455, 0.690));
 		} else if (risca > 0.54) {
 			cor = media;
@@ -395,8 +464,34 @@ void fragment() {
 		}
 	}
 
+	// o mar: fundo ao longe, turquesa junto à costa, linhas de espuma e uma praia
+	if (mar > 0.0) {
+		float on = ruido(vec2(a.x / 30.0, a.y / 3.0) + 9.0);
+		float on2 = ruido(vec2(a.x / 9.0 + 50.0, a.y / 1.6));
+		float pr = mar + (d - 0.5) * 34.0 + (n2 - 0.5) * 40.0;
+		cor = pr > 190.0 ? vec3(0.090, 0.215, 0.345) : (pr > 100.0 ? vec3(0.115, 0.290, 0.425) : (pr > 44.0 ? vec3(0.165, 0.410, 0.525) : (pr > 14.0 ? vec3(0.255, 0.560, 0.610) : vec3(0.440, 0.720, 0.700))));
+		if (on > 0.66) {
+			cor = mix(cor, vec3(0.62, 0.80, 0.88), on2 > 0.62 ? 0.65 : 0.22);
+		}
+		float espuma = mar + (n2 - 0.5) * 16.0;
+		if (abs(espuma - 5.0) < 1.9 || (abs(espuma - 17.0) < 1.1 && on2 > 0.42) || (abs(espuma - 31.0) < 0.9 && on2 > 0.6)) {
+			cor = vec3(0.900, 0.965, 0.960);
+		}
+		if (terra == 1 && h21(floor(pa / vec2(13.0, 6.0))) > 0.93 && n3 > 0.42) {
+			cor = n3 > 0.7 ? vec3(1.0) : vec3(0.800, 0.890, 0.950);
+		}
+	} else if (mar > -24.0 && ag.x <= 0.0) {
+		float f = -mar + (d - 0.5) * 9.0;
+		if (f < 20.0) {
+			cor = f < 5.0 ? vec3(0.660, 0.560, 0.390) : (n3 > 0.55 ? vec3(0.900, 0.810, 0.590) : vec3(0.830, 0.725, 0.500));
+			if (terra == 1) {
+				cor = mix(cor, vec3(0.80, 0.86, 0.93), 0.6);
+			}
+		}
+	}
+
 	// limite do campo: um risco discreto
-	if (abs(fora) < 0.75 && fract((a.x + a.y) / 6.0) < 0.5 && ag.x <= 0.0) {
+	if (abs(fora) < 0.75 && fract((a.x + a.y) / 6.0) < 0.5 && ag.x <= 0.0 && mar < 0.0) {
 		cor *= 0.78;
 	}
 	COLOR = vec4(cor, 1.0);

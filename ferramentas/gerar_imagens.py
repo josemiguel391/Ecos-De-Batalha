@@ -11,16 +11,46 @@ def pam(p):
     d = dict(l.split(b' ', 1) for l in cab.split(b'\n') if b' ' in l)
     return Image.frombytes('RGBA', (int(d[b'WIDTH']), int(d[b'HEIGHT'])), dados)
 
-def fazer(prog, nomes, *args):
-    with tempfile.TemporaryDirectory() as t:
-        exe = os.path.join(t, prog + '.exe')
-        subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-w', '-o', exe, os.path.join(aqui, prog + '.c'), '-lm'], check=True)
-        subprocess.run([exe] + [os.path.join(t, n) for n in nomes] + list(args), check=True)
-        for n in nomes:
-            pam(os.path.join(t, n)).save(os.path.join(fora, n + '.png'))
+CIDADES = ['korvath', 'skjoldheim', 'helara', 'nefaris', 'shenhai', 'vila_0', 'vila_1', 'vila_2', 'mirtos', 'kharun', 'kiyomi'] + ['aldeia_%d' % i for i in range(9)]
+PAISAGEM = ['arvore_mae', 'colosso', 'dragao', 'farol', 'circulo', 'vulcao', 'picos', 'mesas'] + ['copas_%d' % i for i in range(1, 6)]
+modelos = {}
 
-quais = sys.argv[1:] or ['capital', 'serras']
-if 'capital' in quais:
-    fazer('capital', ['capital', 'capital_luzes'])
-if 'serras' in quais:
-    fazer('serras', ['serra_0', 'serra_1', 'serra_2', 'serra_3'])
+def compilar(prog, t):
+    exe = os.path.join(t, prog + '.exe')
+    subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-w', '-o', exe, os.path.join(aqui, prog + '.c'), '-lm'], check=True)
+    return exe
+
+def gravar_png(pasta, nome):
+    im = pam(os.path.join(pasta, nome)); im.save(os.path.join(fora, nome + '.png')); return im
+
+with tempfile.TemporaryDirectory() as t:
+    exe = compilar('capital', t)
+    a, l = os.path.join(t, 'capital'), os.path.join(t, 'capital_luzes')
+    modelos['capital'] = subprocess.run([exe, a, l], check=True, capture_output=True, text=True).stdout.split()
+    gravar_png(t, 'capital'); gravar_png(t, 'capital_luzes')
+    for prog, nomes in (('cidades', CIDADES), ('monumentos', PAISAGEM)):
+        exe = compilar(prog, t)
+        for n in nomes:
+            a, l = os.path.join(t, n), os.path.join(t, n + '_luzes')
+            modelos[n] = subprocess.run([exe, n, a, l], check=True, capture_output=True, text=True).stdout.split()
+            gravar_png(t, n)
+            if pam(l).getbbox():
+                gravar_png(t, n + '_luzes'); modelos[n].append('luzes')
+            print(n)
+    modelos['capital'].append('luzes')
+    exe = compilar('serras', t)
+    nomes = ['serra_%d' % i for i in range(9)]
+    subprocess.run([exe] + [os.path.join(t, n) for n in nomes], check=True)
+    for n in nomes:
+        gravar_png(t, n)
+FORMAS = [((133, 159), (125, 85)), ((103, 127), (95, 65)), ((158, 173), (150, 95)), ((73, 98), (65, 50)), ((158, 181), (150, 95)), ((103, 123), (95, 65))]
+for i, (pe, raio) in enumerate(FORMAS + [FORMAS[2], FORMAS[0], FORMAS[3]]):
+    modelos['serra_%d' % i] = [pe[0], pe[1], 0, 0, raio[0], raio[1]]
+
+# o jogo precisa de saber onde cada imagem assenta e quanto chão ocupa
+with open(os.path.join(aqui, '..', 'scripts', 'regras', 'modelos.gd'), 'w') as f:
+    f.write('class_name Modelos\nextends RefCounted\n## Onde assenta cada imagem do mapa ("pe", em pixels) e o chão que ocupa ("meio" e "raio", em passos, a contar do pé).\n## Gerado por ferramentas/gerar_imagens.py: não mexer à mão.\n\nconst M := {\n')
+    for n, m in modelos.items():
+        v = [float(x) for x in m[:6]]
+        f.write('\t"%s": {"pe": Vector2(%g, %g), "meio": Vector2(%g, %g), "raio": Vector2(%g, %g), "luzes": %s},\n' % (n, *v, 'true' if 'luzes' in m else 'false'))
+    f.write('}\n')

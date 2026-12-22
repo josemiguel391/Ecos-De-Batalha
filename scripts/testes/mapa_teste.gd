@@ -8,7 +8,7 @@ func _init() -> void:
 	print("povoações: %d · hostes: %d" % [m.pov.size(), m.hostes.size()])
 	var eu := m.jogador()
 	# caminhos: da capital a Korvath (tem de atravessar o rio por uma ponte ou um vau)
-	var c := m.caminho(Vector2(eu.x, eu.y), Vector2(2300, 520))
+	var c := m.caminho(Vector2(eu.x, eu.y), Vector2(4300, 1520))
 	print("caminho até Korvath: %d pontos" % c.size())
 	var cruza := false
 	for p in c:
@@ -20,7 +20,7 @@ func _init() -> void:
 	for p2 in m.pov:
 		if m.caminho(Vector2(eu.x, eu.y), Vector2(float(p2["x"]), float(p2["y"]) + 30.0)).is_empty():
 			push_error("SCRIPT ERROR: sem caminho para %s" % p2["nome"])
-	assert(m.mandar_batedor(Vector2(2300, 900)))
+	assert(m.mandar_batedor(Vector2(4300, 2000)))
 	# deixa correr três dias sem fazer nada: os bandos devem saquear alguma coisa
 	var t0 := Time.get_ticks_msec()
 	var saques := 0
@@ -72,7 +72,7 @@ func _init() -> void:
 	print("saques: %d · encontros: %d · tempo: %d ms" % [saques, encontros, Time.get_ticks_msec() - t0])
 	var vis := 0
 	for v in m.explorado:
-		vis += v
+		vis += 1 if v > 0 else 0
 	print("explorado: %d%% · batedores livres %d" % [roundi(100.0 * vis / m.explorado.size()), m.batedores_livres()])
 	for h in m.hostes:
 		print("  %s · lado %d · %d/%d homens · (%.0f, %.0f) · %s" % [h.nome, h.lado, h.homens(), h.homens_max(), h.x, h.y, h.ia_estado])

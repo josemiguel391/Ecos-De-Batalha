@@ -5,69 +5,107 @@ extends RefCounted
 ## Só regras, nada de desenho (isso é scripts/jogo/mapa.gd). O tempo conta-se em horas de jogo;
 ## a 1× passa uma hora por segundo. Medidas em "passos", como na batalha, mas o mapa é muito maior.
 
-const LARG := 4400.0
-const ALT := 3000.0
+const LARG := 8000.0
+const ALT := 5000.0
 const CEL := 40.0                        ## tamanho de cada quadrado da grelha dos caminhos
 const ENCONTRO := 46.0                   ## a esta distância duas hostes inimigas encontram-se
 const VISTA_IA := 520.0                  ## até onde uma hoste do computador repara na tua
 
-const NOMES_LADO := ["Aldermar", "Korvath"]
+const NOMES_LADO := ["Aldermar", "Korvath", "Skjold", "Helara", "Rio Dourado", "Harmonia Eterna"]
+## Os reinos do mundo. Por agora só Aldermar (tu) e Korvath andam em guerra; os outros estão em paz com toda a gente.
+const REINOS := [
+	{"nome": "Reino de Aldermar", "clara": Color("8cbcec"), "escura": Color("1a3a62")},
+	{"nome": "Domínio de Korvath", "clara": Color("ee9478"), "escura": Color("5f1d1a")},
+	{"nome": "Confederação de Skjold", "clara": Color("c4ecf4"), "escura": Color("24505e")},
+	{"nome": "Liga de Helara", "clara": Color("f2f0ff"), "escura": Color("3f4a80")},
+	{"nome": "Dinastia do Rio Dourado", "clara": Color("ffd766"), "escura": Color("6b4519")},
+	{"nome": "Corte da Harmonia Eterna", "clara": Color("8fe0b4"), "escura": Color("1c5f4c")},
+]
 
 const POVOACOES := [
-	{"nome": "Torre de Aldermar", "tipo": "cidade", "lado": 0, "x": 2150.0, "y": 2560.0, "capital": true},
-	{"nome": "Guarda do Vale", "tipo": "castelo", "lado": 0, "x": 850.0, "y": 2060.0},
-	{"nome": "Atalaia de Ribamar", "tipo": "castelo", "lado": 0, "x": 3420.0, "y": 1930.0},
-	{"nome": "Vale Fundo", "tipo": "aldeia", "lado": 0, "x": 1500.0, "y": 2360.0},
-	{"nome": "Ribeira", "tipo": "aldeia", "lado": 0, "x": 2430.0, "y": 1840.0},
-	{"nome": "Pedra Alta", "tipo": "aldeia", "lado": 0, "x": 3950.0, "y": 2460.0},
-	{"nome": "Ponte Velha", "tipo": "aldeia", "lado": 0, "x": 1180.0, "y": 1720.0},
-	{"nome": "Korvath", "tipo": "cidade", "lado": 1, "x": 2300.0, "y": 430.0},
-	{"nome": "Cinzal", "tipo": "castelo", "lado": 1, "x": 3560.0, "y": 760.0},
-	{"nome": "Charneca", "tipo": "aldeia", "lado": 1, "x": 1150.0, "y": 760.0},
-	{"nome": "Norte Velho", "tipo": "aldeia", "lado": 1, "x": 640.0, "y": 1230.0},
-	{"nome": "Gralha", "tipo": "aldeia", "lado": 1, "x": 2900.0, "y": 1160.0},
-	{"nome": "Fojo", "tipo": "aldeia", "lado": 1, "x": 4020.0, "y": 1260.0},
+	{"nome": "Torre de Aldermar", "tipo": "cidade", "lado": 0, "x": 4150.0, "y": 3560.0, "capital": true, "modelo": "capital"},
+	{"nome": "Guarda do Vale", "tipo": "vila", "lado": 0, "x": 2850.0, "y": 3060.0, "modelo": "vila_0"},
+	{"nome": "Atalaia de Ribamar", "tipo": "vila", "lado": 0, "x": 5420.0, "y": 2930.0, "modelo": "vila_0"},
+	{"nome": "Vale Fundo", "tipo": "aldeia", "lado": 0, "x": 3500.0, "y": 3360.0, "modelo": "aldeia_0"},
+	{"nome": "Ribeira", "tipo": "aldeia", "lado": 0, "x": 4430.0, "y": 2840.0, "modelo": "aldeia_0"},
+	{"nome": "Pedra Alta", "tipo": "aldeia", "lado": 0, "x": 5950.0, "y": 3460.0, "modelo": "aldeia_0"},
+	{"nome": "Ponte Velha", "tipo": "aldeia", "lado": 0, "x": 3180.0, "y": 2720.0, "modelo": "aldeia_0"},
+	{"nome": "Korvath", "tipo": "cidade", "lado": 1, "x": 4300.0, "y": 1430.0, "modelo": "korvath"},
+	{"nome": "Cinzal", "tipo": "vila", "lado": 1, "x": 5560.0, "y": 1760.0, "modelo": "vila_1"},
+	{"nome": "Charneca", "tipo": "aldeia", "lado": 1, "x": 3150.0, "y": 1760.0, "modelo": "aldeia_1"},
+	{"nome": "Norte Velho", "tipo": "aldeia", "lado": 1, "x": 2640.0, "y": 2230.0, "modelo": "aldeia_1"},
+	{"nome": "Gralha", "tipo": "aldeia", "lado": 1, "x": 4900.0, "y": 2160.0, "modelo": "aldeia_1"},
+	{"nome": "Fojo", "tipo": "aldeia", "lado": 1, "x": 6020.0, "y": 2260.0, "modelo": "aldeia_1"},
+	{"nome": "Skjoldheim", "tipo": "cidade", "lado": 2, "x": 1450.0, "y": 1180.0, "modelo": "skjoldheim"},
+	{"nome": "Ravnfjord", "tipo": "vila", "lado": 2, "x": 2950.0, "y": 640.0, "modelo": "vila_2"},
+	{"nome": "Ulvdal", "tipo": "aldeia", "lado": 2, "x": 2150.0, "y": 900.0, "modelo": "aldeia_2"},
+	{"nome": "Helara", "tipo": "cidade", "lado": 3, "x": 1300.0, "y": 3700.0, "modelo": "helara"},
+	{"nome": "Porto Mirtos", "tipo": "vila", "lado": 3, "x": 900.0, "y": 4640.0, "modelo": "mirtos"},
+	{"nome": "Olival", "tipo": "aldeia", "lado": 3, "x": 1950.0, "y": 4500.0, "modelo": "aldeia_3"},
+	{"nome": "Nefaris", "tipo": "cidade", "lado": 4, "x": 7150.0, "y": 3850.0, "modelo": "nefaris"},
+	{"nome": "Kharun", "tipo": "vila", "lado": 4, "x": 6650.0, "y": 4720.0, "modelo": "kharun"},
+	{"nome": "Palmeiral", "tipo": "aldeia", "lado": 4, "x": 7550.0, "y": 3050.0, "modelo": "aldeia_4"},
+	{"nome": "Shenhai", "tipo": "cidade", "lado": 5, "x": 7150.0, "y": 1450.0, "modelo": "shenhai"},
+	{"nome": "Kiyomi", "tipo": "vila", "lado": 5, "x": 6450.0, "y": 640.0, "modelo": "kiyomi"},
+	{"nome": "Arrozal", "tipo": "aldeia", "lado": 5, "x": 7600.0, "y": 2050.0, "modelo": "aldeia_5"},
 ]
 
 ## O terreno do mapa, no mesmo formato dos campos de batalha (ver cenarios.gd).
 const TERRENO := {
 	"colinas": [
-		{"x": 3900.0, "y": 1050.0, "rx": 240.0, "ry": 150.0, "rot": 0.0, "h": 0.9},
-		{"x": 2300.0, "y": 500.0, "rx": 250.0, "ry": 140.0, "rot": 0.0, "h": 0.7},
-		{"x": 500.0, "y": 2420.0, "rx": 220.0, "ry": 140.0, "rot": 0.1, "h": 0.7},
-		{"x": 1710.0, "y": 2040.0, "rx": 230.0, "ry": 140.0, "rot": -0.2, "h": 0.8, "nome": "Outeiro da Gralha"},
-		{"x": 3820.0, "y": 2120.0, "rx": 220.0, "ry": 130.0, "rot": 0.0, "h": 0.7},
-		{"x": 1250.0, "y": 1950.0, "rx": 200.0, "ry": 110.0, "rot": 0.3, "h": 0.6},
-		{"x": 4150.0, "y": 2750.0, "rx": 200.0, "ry": 120.0, "rot": 0.0, "h": 0.6},
-		{"x": 2700.0, "y": 1350.0, "rx": 180.0, "ry": 100.0, "rot": 0.0, "h": 0.5},
+		{"x": 5900.0, "y": 2050.0, "rx": 240.0, "ry": 150.0, "rot": 0.0, "h": 0.9},
+		{"x": 2500.0, "y": 3420.0, "rx": 220.0, "ry": 140.0, "rot": 0.1, "h": 0.7},
+		{"x": 3710.0, "y": 3040.0, "rx": 230.0, "ry": 140.0, "rot": -0.2, "h": 0.8, "nome": "Outeiro da Gralha"},
+		{"x": 5820.0, "y": 3120.0, "rx": 220.0, "ry": 130.0, "rot": 0.0, "h": 0.7},
+		{"x": 3250.0, "y": 2950.0, "rx": 200.0, "ry": 110.0, "rot": 0.3, "h": 0.6},
+		{"x": 6150.0, "y": 3750.0, "rx": 200.0, "ry": 120.0, "rot": 0.0, "h": 0.6},
+		{"x": 4700.0, "y": 2350.0, "rx": 180.0, "ry": 100.0, "rot": 0.0, "h": 0.5},
 	],
 	"florestas": [
-		{"x": 300.0, "y": 1080.0, "rx": 240.0, "ry": 170.0, "rot": 0.1, "nome": "Mata Negra"},
-		{"x": 1450.0, "y": 300.0, "rx": 320.0, "ry": 160.0, "rot": 0.0, "nome": "Floresta de Korvath"},
-		{"x": 2050.0, "y": 1250.0, "rx": 230.0, "ry": 130.0, "rot": 0.2},
-		{"x": 3330.0, "y": 1100.0, "rx": 250.0, "ry": 140.0, "rot": -0.1, "nome": "Bosque do Corvo"},
-		{"x": 4220.0, "y": 600.0, "rx": 210.0, "ry": 190.0, "rot": 0.0},
-		{"x": 880.0, "y": 1370.0, "rx": 190.0, "ry": 100.0, "rot": 0.2},
-		{"x": 700.0, "y": 2720.0, "rx": 260.0, "ry": 140.0, "rot": 0.0, "nome": "Bosque Velho"},
-		{"x": 1650.0, "y": 2760.0, "rx": 240.0, "ry": 120.0, "rot": 0.1},
-		{"x": 2650.0, "y": 2150.0, "rx": 240.0, "ry": 140.0, "rot": -0.2, "nome": "Mata do Lobo"},
-		{"x": 3500.0, "y": 2680.0, "rx": 220.0, "ry": 130.0, "rot": 0.0},
-		{"x": 4250.0, "y": 1880.0, "rx": 190.0, "ry": 220.0, "rot": 0.0},
-		{"x": 3050.0, "y": 1850.0, "rx": 170.0, "ry": 100.0, "rot": 0.3},
-		{"x": 2750.0, "y": 280.0, "rx": 180.0, "ry": 110.0, "rot": 0.0},
-		{"x": 160.0, "y": 2000.0, "rx": 190.0, "ry": 240.0, "rot": 0.0},
-		{"x": 3820.0, "y": 340.0, "rx": 200.0, "ry": 120.0, "rot": 0.1},
-		{"x": 1080.0, "y": 2330.0, "rx": 140.0, "ry": 90.0, "rot": 0.0},
+		{"x": 2300.0, "y": 2080.0, "rx": 240.0, "ry": 170.0, "rot": 0.1, "nome": "Mata Negra"},
+		{"x": 3450.0, "y": 1300.0, "rx": 320.0, "ry": 160.0, "rot": 0.0, "nome": "Floresta de Korvath"},
+		{"x": 4050.0, "y": 2250.0, "rx": 230.0, "ry": 130.0, "rot": 0.2},
+		{"x": 5330.0, "y": 2100.0, "rx": 250.0, "ry": 140.0, "rot": -0.1, "nome": "Bosque do Corvo"},
+		{"x": 6220.0, "y": 1600.0, "rx": 210.0, "ry": 190.0, "rot": 0.0},
+		{"x": 2880.0, "y": 2370.0, "rx": 190.0, "ry": 100.0, "rot": 0.2},
+		{"x": 2700.0, "y": 3720.0, "rx": 260.0, "ry": 140.0, "rot": 0.0, "nome": "Bosque Velho"},
+		{"x": 3650.0, "y": 3760.0, "rx": 240.0, "ry": 120.0, "rot": 0.1},
+		{"x": 4650.0, "y": 3150.0, "rx": 240.0, "ry": 140.0, "rot": -0.2, "nome": "Mata do Lobo"},
+		{"x": 5500.0, "y": 3680.0, "rx": 220.0, "ry": 130.0, "rot": 0.0},
+		{"x": 6250.0, "y": 2880.0, "rx": 190.0, "ry": 220.0, "rot": 0.0},
+		{"x": 5050.0, "y": 2850.0, "rx": 170.0, "ry": 100.0, "rot": 0.3},
+		{"x": 4750.0, "y": 1280.0, "rx": 180.0, "ry": 110.0, "rot": 0.0},
+		{"x": 2160.0, "y": 3000.0, "rx": 190.0, "ry": 240.0, "rot": 0.0},
+		{"x": 5820.0, "y": 1340.0, "rx": 200.0, "ry": 120.0, "rot": 0.1},
+		{"x": 3080.0, "y": 3330.0, "rx": 140.0, "ry": 90.0, "rot": 0.0},
+		{"x": 800.0, "y": 1270.0, "rx": 220.0, "ry": 140.0, "rot": 0.1, "nome": "Mata das Runas"},
+		{"x": 2000.0, "y": 1370.0, "rx": 250.0, "ry": 140.0, "rot": 0.1},
+		{"x": 2560.0, "y": 560.0, "rx": 190.0, "ry": 110.0, "rot": 0.1},
+		{"x": 1330.0, "y": 1830.0, "rx": 230.0, "ry": 130.0, "rot": 0.1},
+		{"x": 1700.0, "y": 4180.0, "rx": 190.0, "ry": 120.0, "rot": 0.1},
+		{"x": 720.0, "y": 3330.0, "rx": 170.0, "ry": 140.0, "rot": 0.1, "nome": "Ciprestal"},
+		{"x": 1480.0, "y": 4780.0, "rx": 210.0, "ry": 100.0, "rot": 0.1},
+		{"x": 7260.0, "y": 4790.0, "rx": 170.0, "ry": 90.0, "rot": 0.1, "nome": "Oásis de Sal"},
+		{"x": 6900.0, "y": 3260.0, "rx": 150.0, "ry": 80.0, "rot": 0.1},
+		{"x": 6760.0, "y": 1920.0, "rx": 230.0, "ry": 140.0, "rot": 0.1, "nome": "Bosque das Mil Flores"},
+		{"x": 7730.0, "y": 1700.0, "rx": 140.0, "ry": 110.0, "rot": 0.1},
+		{"x": 6950.0, "y": 380.0, "rx": 240.0, "ry": 110.0, "rot": 0.1},
+		{"x": 7560.0, "y": 480.0, "rx": 200.0, "ry": 120.0, "rot": 0.1},
+		{"x": 3900.0, "y": 4480.0, "rx": 240.0, "ry": 120.0, "rot": 0.1},
+		{"x": 5560.0, "y": 4230.0, "rx": 250.0, "ry": 140.0, "rot": 0.1, "nome": "Mata da Coruja"},
+		{"x": 5500.0, "y": 4760.0, "rx": 220.0, "ry": 100.0, "rot": 0.1},
 	],
 	"rio": {
 		"largura": 70.0, "nome": "Rio Corvo",
-		"pontos": [Vector2(-120, 1560), Vector2(400, 1500), Vector2(800, 1585), Vector2(1180, 1525), Vector2(1500, 1450),
-			Vector2(1900, 1500), Vector2(2300, 1590), Vector2(2650, 1545), Vector2(3000, 1450), Vector2(3400, 1480),
-			Vector2(3760, 1565), Vector2(4100, 1500), Vector2(4520, 1460)],
+		"pontos": [Vector2(150, 2760), Vector2(620, 2700), Vector2(1100, 2630), Vector2(1500, 2660), Vector2(1880, 2560), Vector2(2400, 2500), Vector2(2800, 2585), Vector2(3180, 2525), Vector2(3500, 2450),
+			Vector2(3900, 2500), Vector2(4300, 2590), Vector2(4650, 2545), Vector2(5000, 2450), Vector2(5400, 2480),
+			Vector2(5760, 2565), Vector2(6100, 2500), Vector2(6520, 2460), Vector2(6900, 2560), Vector2(7250, 2500), Vector2(7650, 2430), Vector2(8150, 2500)],
 		"vaus": [
-			{"x": 1180.0, "y": 1525.0, "r": 46.0, "nome": "Ponte Velha", "ponte": true},
-			{"x": 2650.0, "y": 1545.0, "r": 64.0, "nome": "Vau do Corvo"},
-			{"x": 3760.0, "y": 1565.0, "r": 64.0, "nome": "Vau dos Afogados"},
+			{"x": 3180.0, "y": 2525.0, "r": 46.0, "nome": "Ponte Velha", "ponte": true},
+			{"x": 4650.0, "y": 2545.0, "r": 64.0, "nome": "Vau do Corvo"},
+			{"x": 5760.0, "y": 2565.0, "r": 64.0, "nome": "Vau dos Afogados"},
+			{"x": 1100.0, "y": 2630.0, "r": 46.0, "nome": "Ponte das Runas", "ponte": true},
+			{"x": 7250.0, "y": 2500.0, "r": 46.0, "nome": "Ponte Dourada", "ponte": true},
 		],
 	},
 	"ecos": [],
@@ -75,42 +113,90 @@ const TERRENO := {
 
 ## Estradas: cada uma é uma linha de pontos. Só servem para andar mais depressa (e para a vista).
 const ESTRADAS := [
-	[Vector2(2150, 2575), Vector2(2070, 2640), Vector2(1840, 2560), Vector2(1500, 2360), Vector2(1200, 2210), Vector2(850, 2060)],
-	[Vector2(1500, 2360), Vector2(1330, 2030), Vector2(1180, 1720), Vector2(1180, 1525), Vector2(1170, 1200), Vector2(1150, 760), Vector2(1700, 560), Vector2(2300, 430)],
-	[Vector2(2150, 2575), Vector2(2250, 2645), Vector2(2425, 2540), Vector2(2450, 2200), Vector2(2430, 1840), Vector2(2650, 1545), Vector2(2800, 1300), Vector2(2900, 1160), Vector2(2620, 800), Vector2(2300, 430)],
-	[Vector2(2430, 1840), Vector2(2980, 1960), Vector2(3420, 1930), Vector2(3700, 2220), Vector2(3950, 2460)],
-	[Vector2(2900, 1160), Vector2(3250, 920), Vector2(3560, 760), Vector2(3800, 1000), Vector2(4020, 1260)],
-	[Vector2(4020, 1260), Vector2(3820, 1400), Vector2(3760, 1565), Vector2(3600, 1760), Vector2(3420, 1930)],
-	[Vector2(1150, 760), Vector2(850, 1000), Vector2(640, 1230)],
+	[Vector2(4150, 3575), Vector2(4070, 3640), Vector2(3840, 3560), Vector2(3500, 3360), Vector2(3200, 3210), Vector2(2850, 3060)],
+	[Vector2(3500, 3360), Vector2(3330, 3030), Vector2(3180, 2720), Vector2(3180, 2525), Vector2(3170, 2200), Vector2(3150, 1760), Vector2(3700, 1560), Vector2(4300, 1450)],
+	[Vector2(4150, 3575), Vector2(4250, 3645), Vector2(4425, 3540), Vector2(4450, 3200), Vector2(4430, 2840), Vector2(4650, 2545), Vector2(4800, 2300), Vector2(4900, 2160), Vector2(4620, 1800), Vector2(4300, 1450)],
+	[Vector2(4430, 2840), Vector2(4980, 2960), Vector2(5420, 2930), Vector2(5700, 3220), Vector2(5950, 3460)],
+	[Vector2(4900, 2160), Vector2(5250, 1920), Vector2(5560, 1760), Vector2(5800, 2000), Vector2(6020, 2260)],
+	[Vector2(6020, 2260), Vector2(5820, 2400), Vector2(5760, 2565), Vector2(5630, 2790), Vector2(5570, 2950), Vector2(5420, 2945)],
+	[Vector2(3150, 1760), Vector2(2850, 2000), Vector2(2640, 2230)],
+	[Vector2(1450, 1200), Vector2(1900, 1190), Vector2(2150, 930), Vector2(2550, 790), Vector2(2950, 665)],
+	[Vector2(1450, 1200), Vector2(1420, 1500), Vector2(1250, 2100), Vector2(1100, 2630), Vector2(1130, 3050), Vector2(1010, 3300), Vector2(1020, 3640), Vector2(1300, 3725)],
+	[Vector2(1300, 3725), Vector2(1200, 4200), Vector2(1100, 4560), Vector2(900, 4665)],
+	[Vector2(1300, 3725), Vector2(1700, 3930), Vector2(2200, 3600), Vector2(2600, 3260), Vector2(2850, 3080)],
+	[Vector2(1700, 3930), Vector2(1880, 4200), Vector2(1950, 4520)],
+	[Vector2(2950, 665), Vector2(3150, 1000), Vector2(3170, 1400), Vector2(3150, 1760)],
+	[Vector2(7150, 1475), Vector2(6720, 1550), Vector2(6300, 1200), Vector2(6270, 850), Vector2(6450, 665)],
+	[Vector2(7150, 1475), Vector2(7350, 1750), Vector2(7600, 2070), Vector2(7400, 2300), Vector2(7250, 2500), Vector2(7350, 2800), Vector2(7550, 3070), Vector2(7490, 3500), Vector2(7440, 3880), Vector2(7150, 3875)],
+	[Vector2(6720, 1550), Vector2(6300, 1900), Vector2(6020, 2260)],
+	[Vector2(7150, 3875), Vector2(6860, 4250), Vector2(6850, 4600), Vector2(6650, 4745)],
+	[Vector2(7150, 3875), Vector2(6650, 3960), Vector2(6300, 3620), Vector2(5950, 3460)],
 ]
 
-## As serras não se atravessam. "n" diz qual das imagens (imagens/serra_n.png); rx, ry são meia largura e meio fundo.
-const SERRAS := [
-	{"n": 2, "x": 1690.0, "y": 960.0, "nome": "Montes de Cinza"},
-	{"n": 0, "x": 1930.0, "y": 850.0},
-	{"n": 3, "x": 1490.0, "y": 1080.0},
-	{"n": 2, "x": 520.0, "y": 560.0, "nome": "Dentes do Norte"},
-	{"n": 1, "x": 760.0, "y": 430.0},
-	{"n": 0, "x": 270.0, "y": 690.0},
-	{"n": 0, "x": 3130.0, "y": 480.0, "nome": "Serra do Corvo"},
-	{"n": 1, "x": 2960.0, "y": 620.0},
-	{"n": 3, "x": 3330.0, "y": 580.0},
-	{"n": 1, "x": 4230.0, "y": 1010.0},
-	{"n": 1, "x": 2930.0, "y": 2560.0, "nome": "Serra da Atalaia"},
-	{"n": 3, "x": 3080.0, "y": 2650.0},
-	{"n": 3, "x": 470.0, "y": 2420.0},
+## Serras e monumentos: não se atravessam. "m" é a imagem (ver modelos.gd).
+const PAISAGEM := [
+	{"m": "serra_6", "x": 3690.0, "y": 1960.0, "nome": "Montes de Cinza"},
+	{"m": "serra_7", "x": 3930.0, "y": 1850.0},
+	{"m": "serra_8", "x": 3490.0, "y": 2080.0},
+	{"m": "serra_2", "x": 2520.0, "y": 1560.0, "nome": "Dentes do Norte"},
+	{"m": "serra_1", "x": 2760.0, "y": 1430.0},
+	{"m": "serra_0", "x": 2270.0, "y": 1700.0},
+	{"m": "serra_7", "x": 5130.0, "y": 1480.0, "nome": "Serra do Corvo"},
+	{"m": "serra_8", "x": 4960.0, "y": 1620.0},
+	{"m": "serra_8", "x": 5320.0, "y": 1590.0},
+	{"m": "serra_1", "x": 6230.0, "y": 2030.0},
+	{"m": "serra_1", "x": 4930.0, "y": 3560.0, "nome": "Serra da Atalaia"},
+	{"m": "serra_3", "x": 5080.0, "y": 3650.0},
+	{"m": "serra_3", "x": 2470.0, "y": 3420.0},
+	{"m": "serra_4", "x": 760.0, "y": 760.0, "nome": "Espinha do Gigante"},
+	{"m": "serra_5", "x": 1010.0, "y": 560.0},
+	{"m": "serra_4", "x": 1950.0, "y": 560.0},
+	{"m": "serra_5", "x": 2230.0, "y": 450.0},
+	{"m": "serra_5", "x": 820.0, "y": 1620.0},
+	{"m": "serra_4", "x": 1800.0, "y": 1740.0, "nome": "Montes da Geada"},
+	{"m": "serra_5", "x": 480.0, "y": 1080.0},
+	{"m": "serra_2", "x": 1800.0, "y": 3010.0, "nome": "Serra da Fronteira"},
+	{"m": "serra_0", "x": 2130.0, "y": 3190.0},
+	{"m": "serra_1", "x": 1580.0, "y": 3190.0},
+	{"m": "serra_2", "x": 4350.0, "y": 4700.0, "nome": "Serra do Sul"},
+	{"m": "serra_0", "x": 4680.0, "y": 4780.0},
+	{"m": "serra_1", "x": 4080.0, "y": 4830.0},
+	{"m": "serra_1", "x": 2700.0, "y": 4730.0},
+	{"m": "serra_0", "x": 2950.0, "y": 4800.0},
+	{"m": "vulcao", "x": 4980.0, "y": 960.0, "nome": "Monte Brasa"},
+	{"m": "picos", "x": 7680.0, "y": 1240.0, "nome": "Pilares do Céu"},
+	{"m": "picos", "x": 7700.0, "y": 820.0},
+	{"m": "picos", "x": 6790.0, "y": 960.0},
+	{"m": "mesas", "x": 6220.0, "y": 4180.0, "nome": "Mesas Vermelhas"},
+	{"m": "mesas", "x": 7650.0, "y": 4430.0},
+	{"m": "mesas", "x": 6560.0, "y": 3380.0},
+	{"m": "mesas", "x": 7790.0, "y": 3620.0},
+	{"m": "arvore_mae", "x": 3260.0, "y": 4420.0, "nome": "Árvore-Mãe"},
+	{"m": "colosso", "x": 7130.0, "y": 4540.0, "nome": "Colosso Esquecido"},
+	{"m": "dragao", "x": 3660.0, "y": 720.0, "nome": "Ossos de Vharn"},
+	{"m": "circulo", "x": 5100.0, "y": 4230.0, "nome": "Pedras dos Juramentados"},
+	{"m": "farol", "x": 480.0, "y": 4250.0, "nome": "Farol de Mirtos"},
 ]
-const SERRA_RAIO := [Vector2(125, 85), Vector2(95, 65), Vector2(150, 95), Vector2(65, 50)]
-## A capital é tão grande que se anda à volta dela: meio e raios da elipse que ocupa, contados a partir da porta.
-const CAPITAL_MEIO := Vector2(0, -222)
-const CAPITAL_RAIO := Vector2(228, 200)
+## Vales e outras terras com nome, só para a vista.
+const LUGARES := [
+	{"x": 1560.0, "y": 2150.0, "nome": "Vale da Geada"}, {"x": 4150.0, "y": 2180.0, "nome": "Vale das Cinzas"}, {"x": 3650.0, "y": 4180.0, "nome": "Vale da Mãe"},
+	{"x": 6900.0, "y": 2900.0, "nome": "Mar de Dunas"}, {"x": 7300.0, "y": 2250.0, "nome": "Vale do Lótus"}, {"x": 700.0, "y": 3900.0, "nome": "Costa dos Mármores"}, {"x": 120.0, "y": 2300.0, "nome": "Mar de Bruma"},
+]
+## As regiões: elipses com o seu chão e as suas árvores. 1 neve, 2 cinza, 3 areia, 4 jardim, 5 terra seca. Fora delas, erva.
+const REGIOES := [
+	{"t": 1, "x": 1500.0, "y": 650.0, "rx": 2150.0, "ry": 1250.0},
+	{"t": 2, "x": 4500.0, "y": 1350.0, "rx": 1450.0, "ry": 950.0},
+	{"t": 3, "x": 7500.0, "y": 3950.0, "rx": 1500.0, "ry": 1420.0},
+	{"t": 4, "x": 7350.0, "y": 1150.0, "rx": 1500.0, "ry": 1330.0},
+	{"t": 5, "x": 900.0, "y": 4050.0, "rx": 1350.0, "ry": 1330.0},
+]
 
 ## O que se vê: até onde cada coisa tua enxerga, em passos.
-const VISAO := {"hoste": 430.0, "batedor": 560.0, "cidade": 620.0, "castelo": 500.0, "aldeia": 330.0}
+const VISAO := {"hoste": 430.0, "batedor": 560.0, "cidade": 620.0, "vila": 500.0, "aldeia": 330.0}
 const BATEDORES := 2                     ## quantos grupos de batedores tens
 const BAT_VEL := 170.0                   ## passos por hora
-const NX := 110                          ## o mapa do que já se viu: um quadradinho por cada CEL
-const NY := 75
+const NX := 200                          ## o mapa do que já se viu: um quadradinho por cada CEL
+const NY := 125
 
 ## O que muda com a dificuldade: tamanho das hostes de Korvath, quando sai a grande, de quanto em quanto há reforços.
 const DIF_MAPA := [{"homens": 0.78, "grande": 76.0, "reforco": 96.0}, {"homens": 1.0, "grande": 52.0, "reforco": 72.0}, {"homens": 1.14, "grande": 44.0, "reforco": 56.0}]
@@ -139,8 +225,8 @@ var derrotas := 0
 var dif := 1                             ## dificuldade da campanha
 var batedores: Array[Dictionary] = []    ## {"id", "x", "y", "caminho", "fase": "vai" | "fica" | "volta", "espera", "dir"}
 var bat_perdidos: Array[float] = []      ## horas que faltam para cada grupo perdido ser substituído
-var explorado := PackedByteArray()       ## 1 onde a tua gente já esteve ou já viu
-var visivel := PackedByteArray()         ## 1 onde a tua gente está a ver agora
+var explorado := PackedByteArray()       ## 255 onde a tua gente já esteve ou já viu
+var visivel := PackedByteArray()         ## 255 onde a tua gente está a ver agora
 var em_batalha := false                  ## está a meio de uma batalha (só conta em Marechal: sair a meio é recuar)
 var _fixa := PackedByteArray()           ## o que as povoações veem sozinhas
 var _prox_visao := 0.0
@@ -165,6 +251,7 @@ static func _base() -> Mundo:
 	m._fixa.resize(NX * NY)
 	for p2 in m.pov:
 		if int(p2["lado"]) == 0:
+			m._pintar_vista(m.explorado, float(p2["x"]), float(p2["y"]), float(VISAO[p2["tipo"]]))
 			m._pintar_vista(m._fixa, float(p2["x"]), float(p2["y"]), float(VISAO[p2["tipo"]]))
 	return m
 
@@ -175,25 +262,26 @@ static func criar(semente: int, dificuldade: int = 1) -> Mundo:
 	m.dif = dificuldade
 	m._prox_reforco = float(DIF_MAPA[dificuldade]["reforco"])
 	# a tua hoste, na Torre de Aldermar
-	m.nova_hoste(0, "Hoste de Aldermar", 2150.0, 2615.0,
+	m.nova_hoste(0, "Hoste de Aldermar", 4150.0, 3615.0,
 		[["lanceiros", 0], ["pesada", 0], ["lanceiros", 1], ["lanceiros", 2], ["arqueiros", 0], ["arqueiros", 1], ["cavalaria", 0], ["cavalaria", 1], ["general", 0]])
 	# a hoste grande de Korvath, à espera na cidade
-	var grande := m.nova_hoste(1, "Hoste de Korvath", 2300.0, 520.0,
+	var grande := m.nova_hoste(1, "Hoste de Korvath", 4300.0, 1520.0,
 		[["levas", 0], ["lanceiros", 0], ["pesada", 0], ["lanceiros", 1], ["levas", 1], ["arqueiros", 0], ["arqueiros", 1], ["cavalaria", 0], ["cavalaria", 1], ["general", 0]])
 	grande.ia_estado = "guarda"
 	grande.ia_espera = float(DIF_MAPA[dificuldade]["grande"])
 	# dois bandos a saquear as tuas terras
-	var bando := m.nova_hoste(1, "Saqueadores da Gralha", 2820.0, 1260.0, [["levas", 2], ["levas", 0], ["arqueiros", 1], ["cavalaria", 1], ["general", 1]])
+	var bando := m.nova_hoste(1, "Saqueadores da Gralha", 4820.0, 2260.0, [["levas", 2], ["levas", 0], ["arqueiros", 1], ["cavalaria", 1], ["general", 1]])
 	bando.ia_estado = "saque"
-	var lobos := m.nova_hoste(1, "Lobos do Norte", 3640.0, 900.0, [["cavalaria", 0], ["levas", 1], ["arqueiros", 0], ["general", 1]])
+	var lobos := m.nova_hoste(1, "Lobos do Norte", 5640.0, 1900.0, [["cavalaria", 0], ["levas", 1], ["arqueiros", 0], ["general", 1]])
 	lobos.ia_estado = "saque"
 	lobos.ia_espera = 10.0
 	# as tuas terras já as conheces
 	for gx in NX:
 		for gy in NY:
 			var wy := (gy + 0.5) * CEL
-			if wy > m.terreno.rio_y((gx + 0.5) * CEL) + 90.0:
-				m.explorado[gy * NX + gx] = 1
+			var wx := (gx + 0.5) * CEL
+			if wx > 2150.0 and wx < 6350.0 and wy > 2500.0 and wy > m.terreno.rio_y(wx) + 90.0:
+				m.explorado[gy * NX + gx] = 255
 	m._ver(0.0)
 	return m
 
@@ -204,7 +292,7 @@ const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "bat_perdi
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 1, "rng_seed": rng.seed, "rng_state": rng.state, "hostes": [], "pov": [], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 2, "rng_seed": rng.seed, "rng_state": rng.state, "hostes": [], "pov": [], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -216,7 +304,7 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) != 1 or not d.has_all(["hostes", "pov", "batedores", "rng_seed", "rng_state"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) != 2 or not d.has_all(["hostes", "pov", "batedores", "rng_seed", "rng_state"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
 	var m := _base()
 	for k: String in _GUARDAR:
@@ -256,7 +344,7 @@ func _pintar_vista(onde: PackedByteArray, x: float, y: float, raio: float) -> vo
 			var dx := (gx + 0.5) * CEL - x
 			var dy := (gy + 0.5) * CEL - y
 			if dx * dx + dy * dy < r2:
-				onde[gy * NX + gx] = 1
+				onde[gy * NX + gx] = 255
 
 
 ## Até onde uma hoste tua enxerga: mais de cima de um monte, menos dentro da mata.
@@ -288,7 +376,7 @@ func ve(x: float, y: float, escondido: bool = false) -> bool:
 func conhecido(x: float, y: float) -> bool:
 	var gx := int(x / CEL)
 	var gy := int(y / CEL)
-	return gx >= 0 and gy >= 0 and gx < NX and gy < NY and explorado[gy * NX + gx] == 1
+	return gx >= 0 and gy >= 0 and gx < NX and gy < NY and explorado[gy * NX + gx] > 0
 
 
 func _ver(dt: float) -> void:
@@ -311,12 +399,11 @@ func _ver(dt: float) -> void:
 	for h2 in hostes:
 		if h2.lado == 0:
 			_pintar_vista(v, h2.x, h2.y, visao_da_hoste(h2))
+			_pintar_vista(explorado, h2.x, h2.y, visao_da_hoste(h2))
 	for b in batedores:
 		_pintar_vista(v, b["x"], b["y"], VISAO["batedor"])
+		_pintar_vista(explorado, b["x"], b["y"], VISAO["batedor"])
 	visivel = v
-	for i in v.size():
-		if v[i] == 1:
-			explorado[i] = 1
 
 
 # ---------- batedores ----------
@@ -463,19 +550,45 @@ func na_estrada(x: float, y: float, folga: float = 16.0) -> bool:
 	return false
 
 
+## A linha da costa, a poente: a que x acaba o mar em cada altura do mapa (a mesma conta que faz o chao.gdshader).
+static func costa(y: float) -> float:
+	return 330.0 + 110.0 * sin(y / 520.0) + 60.0 * sin(y / 190.0 + 1.0)
+
+
+static func no_mar(x: float, y: float) -> bool:
+	return x < costa(y)
+
+
 static func na_serra(x: float, y: float, folga: float = 0.0) -> bool:
-	for s: Dictionary in SERRAS:
-		var r: Vector2 = SERRA_RAIO[s["n"]] + Vector2(folga, folga)
+	for s: Dictionary in PAISAGEM:
+		var r: Vector2 = Modelos.M[s["m"]]["raio"] + Vector2(folga, folga)
 		if ((Vector2(x, y) - Vector2(s["x"], s["y"])) / r).length_squared() < 1.0:
 			return true
 	return false
 
 
-static func na_capital(x: float, y: float, folga: float = 0.0) -> bool:
-	for p: Dictionary in POVOACOES:
-		if p.has("capital"):
-			return ((Vector2(x, y) - Vector2(p["x"], p["y"]) - CAPITAL_MEIO) / (CAPITAL_RAIO + Vector2(folga, folga))).length_squared() < 1.0
-	return false
+## Dentro das muralhas de uma cidade (ou vila): anda-se à volta delas. Devolve o índice da povoação, ou -1.
+static func na_cidade(x: float, y: float, folga: float = 0.0, aldeias: bool = false) -> int:
+	for i in POVOACOES.size():
+		var p: Dictionary = POVOACOES[i]
+		if p["tipo"] == "aldeia" and not aldeias:
+			continue
+		var mo: Dictionary = Modelos.M[p["modelo"]]
+		if ((Vector2(x, y) - Vector2(p["x"], p["y"]) - (mo["meio"] as Vector2)) / ((mo["raio"] as Vector2) + Vector2(folga, folga))).length_squared() < 1.0:
+			return i
+	return -1
+
+
+## Que terra é esta: 0 erva, 1 neve, 2 cinza, 3 areia, 4 jardim, 5 terra seca.
+static func regiao(x: float, y: float) -> int:
+	var t := 0
+	var melhor := 0.0
+	for g: Dictionary in REGIOES:
+		var d := 1.0 - Vector2((x - float(g["x"])) / float(g["rx"]), (y - float(g["y"])) / float(g["ry"])).length_squared()
+		if d > melhor:
+			melhor = d
+			t = g["t"]
+	return t
 
 
 ## Quanto custa andar por aqui (1 = estrada; mais é mais lento). -1 = não se passa.
@@ -483,7 +596,7 @@ func custo(x: float, y: float) -> float:
 	if x < 30.0 or y < 30.0 or x > LARG - 30.0 or y > ALT - 30.0:
 		return -1.0
 	var ag := terreno.agua(x, y)
-	if ag == 2 or na_serra(x, y) or na_capital(x, y):
+	if ag == 2 or no_mar(x, y) or na_serra(x, y) or na_cidade(x, y) >= 0:
 		return -1.0
 	if na_estrada(x, y, 24.0):
 		return 1.0
@@ -617,9 +730,10 @@ func mandar_para_povoacao(h: Hoste, i: int) -> void:
 
 
 func povoacao_em(x: float, y: float, raio: float = 70.0) -> int:
+	var dentro := na_cidade(x, y, 0.0, true)
+	if dentro >= 0:
+		return dentro
 	for i in pov.size():
-		if pov[i].has("capital") and na_capital(x, y):
-			return i
 		if Vector2(x, y).distance_to(Vector2(float(pov[i]["x"]), float(pov[i]["y"]))) < raio:
 			return i
 	return -1
@@ -706,6 +820,9 @@ func _descansar(h: Hoste, dt: float) -> void:
 	var por_hora := 0.03 if em_casa else 0.003
 	if em_casa and pov[h.em_pov]["tipo"] == "cidade":
 		por_hora = 0.05
+	# nos reinos em paz deixam-te descansar, mas poucos se juntam a ti
+	if h.em_pov >= 0 and int(pov[h.em_pov]["lado"]) > 1:
+		por_hora = 0.012
 	for u in h.unidades:
 		var mx := int(u["max"])
 		var n := float(u["homens"])
@@ -730,7 +847,7 @@ func _saques(dt: float) -> void:
 		if p["tipo"] != "aldeia":
 			continue
 		for h in hostes:
-			if h.lado == int(p["lado"]) or h.a_andar:
+			if h.lado == int(p["lado"]) or int(p["lado"]) > 1 or h.a_andar:
 				continue
 			if Vector2(h.x, h.y).distance_to(Vector2(float(p["x"]), float(p["y"]))) < 90.0:
 				p["cerco"] = float(p.get("cerco", 0.0)) + dt

@@ -12,7 +12,7 @@ signal mudou                               ## a escolha ou o que está debaixo d
 const KY := Chao.KY
 const ALT_PX := Chao.ALT_PX
 const ZOOM_MAX := 4
-const MARGEM := Vector2(220.0, 260.0)    ## à volta do mapa, para as árvores da orla e o céu
+const MARGEM := Vector2(90.0, 300.0)    ## à volta do mapa, para as árvores da orla e o céu
 
 var m: Mundo
 var pausa := false
@@ -48,10 +48,16 @@ var _ultimo_clique := 0
 var _rotulos: Array[Dictionary] = []
 var a_mandar_batedor := false            ## o próximo clique escolhe para onde vão os batedores
 var mini_tex: ImageTexture               ## o mapa inteiro em pequeno, para o canto do ecrã
-var mini_nevoa: ImageTexture
+var mini_mat := ShaderMaterial.new()      ## o mesmo nevoeiro, para o mapa pequeno
 var _nevoa: ColorRect
-var _vista_im: Image
-var _vista_tex: ImageTexture
+var _tex_exp: Array = []
+var _tex_vis: Array = []
+var _vis_ant := PackedByteArray()
+var _passa := 1.0
+var _tapa: Array[Dictionary] = []
+var _azulejo := -1                       ## que pedaço do chão se está a pintar (-1 = já está tudo)
+var _forno_r: ColorRect
+var _forno_t: Tela
 var _nuvens: Tela
 var _nuvem_tex: ImageTexture
 var _luzes: Tela
@@ -60,12 +66,20 @@ var _prox_nevoa := 0.0
 var _prox_brilho := 0.0
 var _brilhos: Array[Dictionary] = []
 
-const CAPITAL := preload("res://imagens/capital.png")
-const CAPITAL_LUZES := preload("res://imagens/capital_luzes.png")
-const CAPITAL_PE := Vector2(228, 442)
-const SERRAS := [preload("res://imagens/serra_0.png"), preload("res://imagens/serra_1.png"), preload("res://imagens/serra_2.png"), preload("res://imagens/serra_3.png")]
-const SERRAS_PE := [Vector2(133, 159), Vector2(103, 127), Vector2(158, 173), Vector2(73, 98)]
-const MOINHOS := [Vector2(1330, 2470), Vector2(2690, 1890), Vector2(4090, 2330), Vector2(1330, 700), Vector2(1990, 2790)]
+const MOINHOS := [Vector2(3330, 3470), Vector2(4690, 2890), Vector2(6090, 3330), Vector2(3990, 3790), Vector2(4560, 3930)]
+static var _tex := {}
+
+
+static func tex(nome: String) -> Texture2D:
+	if not _tex.has(nome):
+		_tex[nome] = load("res://imagens/%s.png" % nome)
+	return _tex[nome]
+
+
+static func pe(nome: String) -> Vector2:
+	return Modelos.M[nome]["pe"]
+
+
 ## Pontas dos telhados da capital onde há flâmulas ao vento, a contar da porta (em pixels).
 const FLAMULAS := [Vector2(0, -437), Vector2(-34, -142), Vector2(34, -142), Vector2(-180, -219), Vector2(180, -219), Vector2(-158, -251), Vector2(158, -251)]
 
@@ -94,6 +108,8 @@ func _ready() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scripts/jogo/nevoa.gdshader")
 	_nevoa.material = mat
+	mini_mat.shader = mat.shader
+	mini_mat.set_shader_parameter("simples", 1.0)
 	_mundo.add_child(_nevoa)
 	_vivos = Tela.new()
 	_vivos.pintor = _pintar_vivos
@@ -151,8 +167,9 @@ func preparar(mundo: Mundo) -> void:
 		_montar()
 		_cozer()
 		_ajustar_ecra()
-		_vista_im = null
 		mini_tex = null
+		_tex_exp = []
+		_tex_vis = []
 		_nevoa.position = arte_org
 		_nevoa.size = arte_tam
 		var mat := _nevoa.material as ShaderMaterial
@@ -169,27 +186,24 @@ func preparar(mundo: Mundo) -> void:
 	_ajustar_ecra()
 
 
-## Passa para a imagem do nevoeiro o que o mundo diz que se vê, a abrir e a fechar devagar.
+## Dá ao nevoeiro o que o mundo diz que se vê. Só muda quando o mundo muda; a passagem é feita no shader.
 func _atualizar_nevoa(peso: float) -> void:
-	if _vista_im == null:
-		_vista_im = Image.create(Mundo.NX, Mundo.NY, false, Image.FORMAT_RGBA8)
-		peso = 1.0
-	var mini := Image.create(Mundo.NX, Mundo.NY, false, Image.FORMAT_RGBA8)
-	for y in Mundo.NY:
-		for x in Mundo.NX:
-			var i := y * Mundo.NX + x
-			var c := _vista_im.get_pixel(x, y)
-			var e := float(m.explorado[i])
-			var v := float(m.visivel[i])
-			_vista_im.set_pixel(x, y, Color(lerpf(c.r, e, peso), lerpf(c.g, v, peso), 0.0, 1.0))
-			mini.set_pixel(x, y, Color(0.36, 0.38, 0.45, 0.94) if e < 0.5 else Color(0.05, 0.07, 0.13, 0.0 if v > 0.5 else 0.36))
-	if _vista_tex == null:
-		_vista_tex = ImageTexture.create_from_image(_vista_im)
-		(_nevoa.material as ShaderMaterial).set_shader_parameter("vista", _vista_tex)
-		mini_nevoa = ImageTexture.create_from_image(mini)
-	else:
-		_vista_tex.update(_vista_im)
-		mini_nevoa.update(mini)
+	var mat := _nevoa.material as ShaderMaterial
+	_passa = minf(1.0, _passa + peso)
+	if (_passa >= 1.0 and m.visivel != _vis_ant) or _tex_exp.is_empty():
+		_vis_ant = m.visivel.duplicate()
+		var e := ImageTexture.create_from_image(Image.create_from_data(Mundo.NX, Mundo.NY, false, Image.FORMAT_L8, m.explorado))
+		var v := ImageTexture.create_from_image(Image.create_from_data(Mundo.NX, Mundo.NY, false, Image.FORMAT_L8, m.visivel))
+		_tex_exp = [_tex_exp[1], e] if not _tex_exp.is_empty() else [e, e]
+		_tex_vis = [_tex_vis[1], v] if not _tex_vis.is_empty() else [v, v]
+		_passa = 0.0
+		for mt: ShaderMaterial in [mat, mini_mat]:
+			mt.set_shader_parameter("exp_a", _tex_exp[0])
+			mt.set_shader_parameter("exp_b", _tex_exp[1])
+			mt.set_shader_parameter("vis_a", _tex_vis[0])
+			mt.set_shader_parameter("vis_b", _tex_vis[1])
+	mat.set_shader_parameter("passa", _passa)
+	mini_mat.set_shader_parameter("passa", _passa)
 
 
 func _fazer_nuvens() -> void:
@@ -221,15 +235,21 @@ func _montar() -> void:
 	_arvores.clear()
 	for a in Chao.arvores_das_matas(t, sem):
 		if _livre_de_obras(float(a["x"]), float(a["y"]), 26.0):
-			_arvores.append(a)
-	_orla = Chao.arvores_da_orla(t, campo, arte_org, arte_tam, sem)
+			_arvores.append(_da_regiao(a))
+	_orla.clear()
+	for a2 in Chao.arvores_da_orla(t, campo, arte_org, arte_tam, sem):
+		var rg := Mundo.regiao(clampf(a2["x"], 0.0, Mundo.LARG), clampf(a2["y"], 0.0, Mundo.ALT))
+		if rg != 3 and not Mundo.no_mar(float(a2["x"]) - 26.0, a2["y"]):
+			_orla.append(_da_regiao(a2, rg))
 	var todas := PackedVector2Array()
 	for e in m.estradas:
 		if not todas.is_empty():
 			todas.append(Vector2(-99999, -99999))
 		todas.append_array(_alisar(e))
 	_enfeites.clear()
-	for d in Chao.enfeites(t, campo, PackedVector2Array(), sem):
+	for d in Chao.enfeites(t, campo, PackedVector2Array(), sem, 700):
+		if Mundo.regiao(d["x"], d["y"]) in [1, 3]:
+			continue
 		if _livre_de_obras(float(d["x"]), float(d["y"]), 20.0):
 			_enfeites.append(d)
 	_rotulos.clear()
@@ -239,25 +259,41 @@ func _montar() -> void:
 	for f in t.florestas:
 		if f.has("nome"):
 			_rotulos.append({"x": float(f["x"]), "y": float(f["y"]), "txt": String(f["nome"])})
-	for sr: Dictionary in Mundo.SERRAS:
+	for lu: Dictionary in Mundo.LUGARES:
+		_rotulos.append({"x": lu["x"], "y": lu["y"], "txt": lu["nome"], "vale": true})
+	for sr: Dictionary in Mundo.PAISAGEM:
 		if sr.has("nome"):
 			_rotulos.append({"x": sr["x"], "y": float(sr["y"]) + 60.0, "txt": sr["nome"]})
-	_rotulos.append({"x": 2050.0, "y": t.rio_y(2050.0) + 10.0, "txt": String(t.rio.get("nome", "Rio"))})
+	_tapa.clear()
+	for sr2: Dictionary in Mundo.PAISAGEM:
+		_tapa.append({"y": sr2["y"], "tex": tex(sr2["m"]), "o": (_p(sr2["x"], sr2["y"]) - pe(sr2["m"])).round()})
+	for pv in m.pov:
+		if pv["tipo"] != "aldeia":
+			_tapa.append({"y": float(pv["y"]) - 40.0, "tex": tex(pv["modelo"]), "o": (_p(pv["x"], pv["y"]) - pe(pv["modelo"])).round()})
+	_rotulos.append({"x": 4050.0, "y": t.rio_y(4050.0) + 10.0, "txt": String(t.rio.get("nome", "Rio"))})
 	for v in t.vaus:
 		if not v.get("ponte", false):
 			_rotulos.append({"x": float(v["x"]), "y": float(v["y"]) + 50.0, "txt": String(v["nome"])})
 	set_meta("estradas", todas)
 
 
+## Troca uma árvore pela que cresce naquela terra: pinheiros nevados, ramos secos, palmeiras, cerejeiras ou ciprestes.
+func _da_regiao(a: Dictionary, rg: int = -1) -> Dictionary:
+	if rg < 0:
+		rg = Mundo.regiao(a["x"], a["y"])
+	var s := absi(int(float(a["x"]) * 7.0 + float(a["y"]) * 3.0))
+	var copa: int = [0, 4, 5, 3, 2, 1][rg]
+	if copa > 0 and (s % 10 < 8 or rg in [1, 2, 3]):
+		a["copa"] = "copas_%d" % copa
+		a["col"] = s % 3
+	return a
+
+
 func _livre_de_obras(x: float, y: float, folga: float) -> bool:
-	if Mundo.na_serra(x, y, -14.0) or Mundo.na_capital(x, y, 22.0):
+	if Mundo.no_mar(x - 26.0, y) or Mundo.na_serra(x, y, -8.0) or Mundo.na_cidade(x, y, 24.0, true) >= 0:
 		return false
 	for mo: Vector2 in MOINHOS:
 		if mo.distance_to(Vector2(x, y)) < 40.0:
-			return false
-	for p in m.pov:
-		var raio := 150.0 if p["tipo"] == "cidade" else (110.0 if p["tipo"] == "castelo" else 95.0)
-		if Vector2(x, y - 30.0).distance_to(Vector2(float(p["x"]), float(p["y"]))) < raio:
 			return false
 	return not m.na_estrada(x, y, folga)
 
@@ -282,38 +318,74 @@ func _cozer() -> void:
 	_forno.size = Vector2i(arte_tam)
 	_forno.disable_3d = true
 	_forno.transparent_bg = false
-	_forno.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# pinta-se aos pedaços, um por imagem: o mapa inteiro de uma vez era demais para placas fracas
+	_forno.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+	_forno.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_forno.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	var r := ColorRect.new()
-	r.size = arte_tam
+	_forno_r = r
 	var lavouras: Array[Vector4] = []
 	for p in m.pov:
 		var px := float(p["x"])
 		var py := float(p["y"])
-		if p.has("capital"):
-			lavouras.append(Vector4(px - 330.0, py + 60.0, 190.0, 120.0))
-			lavouras.append(Vector4(px + 360.0, py + 70.0, 170.0, 120.0))
-			lavouras.append(Vector4(px + 40.0, py + 230.0, 220.0, 100.0))
-			continue
+		var rg := Mundo.regiao(px, py)
+		if rg == 1 or rg == 2:
+			continue            # na neve e na cinza não se lavra
 		match String(p["tipo"]):
 			"cidade":
-				lavouras.append(Vector4(px - 260.0, py + 40.0, 170.0, 110.0))
-				lavouras.append(Vector4(px + 260.0, py + 30.0, 170.0, 110.0))
-			"castelo":
-				lavouras.append(Vector4(px + 170.0, py + 30.0, 120.0, 80.0))
+				lavouras.append(Vector4(px - 330.0, py + 60.0, 190.0, 120.0))
+				lavouras.append(Vector4(px + 360.0, py + 70.0, 170.0, 120.0))
+				lavouras.append(Vector4(px + 40.0, py + 230.0, 220.0, 100.0))
+			"vila":
+				lavouras.append(Vector4(px + 230.0, py + 40.0, 130.0, 90.0))
 			_:
-				lavouras.append(Vector4(px + (110.0 if int(p["x"]) % 2 == 0 else -110.0), py + 50.0, 150.0, 95.0))
+				lavouras.append(Vector4(px + (110.0 if int(p["x"]) % 20 == 0 else -110.0), py + 50.0, 150.0, 95.0))
 	var estradas: PackedVector2Array = get_meta("estradas")
-	r.material = Chao.material(m.terreno, arte_org, arte_tam, Vector2(Mundo.LARG, Mundo.ALT), 7.0, estradas, 14.0, [], lavouras)
+	r.material = Chao.material(m.terreno, arte_org, arte_tam, Vector2(Mundo.LARG, Mundo.ALT), 7.0, estradas, 14.0, [], lavouras, Mundo.REGIOES)
 	_forno.add_child(r)
 	var t := Tela.new()
 	t.position = -arte_org
 	t.pintor = _pintar_fixos
+	t.visible = false
+	_forno_t = t
+	_azulejo = 0
 	_forno.add_child(t)
 	add_child(_forno)
-	_cozido_em = Engine.get_process_frames()
 	_chao.texture = _forno.get_texture()
 	_chao.position = arte_org
+
+
+const PEDACO := Vector2(1024, 512)
+
+
+## Pinta o pedaço seguinte do chão; no fim, as árvores e as cidades por cima.
+func _cozer_mais() -> void:
+	if _azulejo < 0:
+		return
+	var nx := ceili(arte_tam.x / PEDACO.x)
+	var ny := ceili(arte_tam.y / PEDACO.y)
+	_forno.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if _azulejo > 0:
+		_forno.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+	if _azulejo < nx * ny:
+		@warning_ignore("integer_division")
+		var o := Vector2(_azulejo % nx, _azulejo / nx) * PEDACO
+		_forno_r.position = o
+		_forno_r.size = PEDACO.min(arte_tam - o)
+		var mt := _forno_r.material as ShaderMaterial
+		mt.set_shader_parameter("origem", arte_org + o)
+		mt.set_shader_parameter("tamanho", _forno_r.size)
+		_azulejo += 1
+	else:
+		_forno_r.visible = false
+		_forno_t.visible = true
+		_forno_t.queue_redraw()
+		_azulejo = -1
+		_cozido_em = Engine.get_process_frames()
+
+
+func a_cozer() -> bool:
+	return _azulejo >= 0 or mini_tex == null
 
 
 func _pintar_fixos(ci: CanvasItem) -> void:
@@ -337,13 +409,17 @@ func _pintar_fixos(ci: CanvasItem) -> void:
 		coisas.append({"y": float(a3["y"]), "arv": a3})
 	for i in m.pov.size():
 		coisas.append({"y": float(m.pov[i]["y"]), "pov": i})
-	for sr: Dictionary in Mundo.SERRAS:
-		coisas.append({"y": float(sr["y"]) + (Mundo.SERRA_RAIO[sr["n"]] as Vector2).y * 0.4, "serra": sr})
+	for sr: Dictionary in Mundo.PAISAGEM:
+		coisas.append({"y": float(sr["y"]) + (Modelos.M[sr["m"]]["raio"] as Vector2).y * 0.4, "serra": sr})
 	coisas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
 	var sombra: Dictionary = Figuras.pecas["sombra_g"]
 	for c in coisas:
 		if c.has("arv"):
 			var d: Dictionary = c["arv"]
+			if d.has("copa"):
+				var ac := _p(d["x"], d["y"])
+				ci.draw_texture_rect_region(tex(d["copa"]), Rect2((ac - pe(d["copa"])).round(), Vector2(42, 62)), Rect2(int(d["col"]) * 42, 0, 42, 62))
+				continue
 			var peca: Dictionary = Figuras.pecas[d["peca"]]
 			var r: Rect2 = peca["r"]
 			var a4 := _p(d["x"], d["y"])
@@ -353,19 +429,11 @@ func _pintar_fixos(ci: CanvasItem) -> void:
 			ci.draw_texture_rect_region(atlas, Rect2((a4 - peca["pe"]).round(), r.size), r)
 		elif c.has("serra"):
 			var se: Dictionary = c["serra"]
-			ci.draw_texture(SERRAS[se["n"]], (_p(se["x"], se["y"]) - SERRAS_PE[se["n"]]).round())
+			ci.draw_texture(tex(se["m"]), (_p(se["x"], se["y"]) - pe(se["m"])).round())
 		else:
 			var i2: int = c["pov"]
 			var p: Dictionary = m.pov[i2]
-			if p.has("capital"):
-				ci.draw_texture(CAPITAL, (_p(float(p["x"]), float(p["y"])) - CAPITAL_PE).round())
-				continue
-			var ed := Edificios.de(String(p["tipo"]), int(p["lado"]), i2 * 31 + 5)
-			var a5 := _p(float(p["x"]), float(p["y"]))
-			var tex: Texture2D = ed["tex"]
-			# sombra comprida para a direita (o sol está a poente)
-			ci.draw_texture_rect(tex, Rect2((a5 - (ed["pe"] as Vector2)).round() + Vector2(6, 4), tex.get_size()), false, Color(0, 0, 0, 0.18))
-			ci.draw_texture(tex, (a5 - (ed["pe"] as Vector2)).round())
+			ci.draw_texture(tex(p["modelo"]), (_p(float(p["x"]), float(p["y"])) - pe(p["modelo"])).round())
 
 
 # ---------- câmara ----------
@@ -453,7 +521,7 @@ func _process(delta: float) -> void:
 		_centro_alvo += d.normalized() * 700.0 * delta / zoom
 	centro = centro.lerp(_centro_alvo, 1.0 - exp(-12.0 * delta))
 	_posicionar()
-	if not pausa and m.encontro.is_empty():
+	if not pausa and m.encontro.is_empty() and not a_cozer():
 		m.passo(minf(delta, 0.1) * velocidade)
 	_atualizar_fumos(delta)
 	_prox_nevoa -= delta
@@ -461,7 +529,8 @@ func _process(delta: float) -> void:
 		_prox_nevoa = 0.12
 		_atualizar_nevoa(0.35)
 	(_nevoa.material as ShaderMaterial).set_shader_parameter("tempo", _t)
-	if mini_tex == null and _forno != null and Engine.get_process_frames() > _cozido_em + 3:
+	_cozer_mais()
+	if mini_tex == null and _azulejo < 0 and Engine.get_process_frames() > _cozido_em + 3:
 		var im := _forno.get_texture().get_image()
 		im.convert(Image.FORMAT_RGB8)
 		im = im.get_region(Rect2i(Vector2i(-arte_org), Vector2i(int(Mundo.LARG), int(Mundo.ALT * KY))))
@@ -478,7 +547,7 @@ func _process(delta: float) -> void:
 	_sobre.queue_redraw()
 
 
-const MINI := Vector2i(264, 90)
+const MINI := Vector2i(288, 90)
 var _cozido_em := 0
 var _forca_noite := 1.0
 
@@ -520,23 +589,40 @@ func _pintar_luzes(ci: CanvasItem) -> void:
 	var n := noite(m.hora_do_dia()) * _forca_noite
 	if n <= 0.01:
 		return
+	var vis := Rect2(-_mundo.position, Vector2(_vista.size)).grow(420.0)
 	for i in m.pov.size():
 		var p := m.pov[i]
 		if float(p["saque"]) > 0.0 or not m.conhecido(p["x"], p["y"]):
 			continue
 		var a := _p(p["x"], p["y"])
 		var treme := 0.94 + 0.06 * sin(_t * 5.0 + i * 2.0)
+		if not vis.has_point(a):
+			continue
+		var mo: Dictionary = Modelos.M[p["modelo"]]
+		if mo["luzes"]:
+			ci.draw_texture(tex(String(p["modelo"]) + "_luzes"), (a - pe(p["modelo"])).round(), Color(1, 1, 1, 0.62 * n))
 		if p.has("capital"):
-			ci.draw_texture(CAPITAL_LUZES, (a - CAPITAL_PE).round(), Color(1, 1, 1, 0.62 * n))
 			_clarao(ci, a + Vector2(0, -300), 78.0, 0.42 * n * treme)
 			_clarao(ci, a + Vector2(0, -196), 90.0, 0.20 * n)
 			for q: Vector2 in [Vector2(-140, -110), Vector2(140, -110), Vector2(-85, -75), Vector2(85, -75), Vector2(0, -58)]:
 				_clarao(ci, a + q, 60.0, 0.22 * n * treme)
+		elif p["tipo"] == "aldeia":
+			_clarao(ci, a + Vector2(0, -26), 60.0, 0.24 * n * treme)
 		else:
-			_clarao(ci, a + Vector2(-22, -22), 40.0, 0.26 * n * treme)
-			_clarao(ci, a + Vector2(24, -14), 40.0, 0.24 * n)
-			if p["tipo"] != "aldeia":
-				_clarao(ci, a + Vector2(0, -44), 66.0, 0.26 * n)
+			var ra: Vector2 = mo["raio"]
+			for q2: Vector2 in [Vector2(-0.6, -0.55), Vector2(0.6, -0.55), Vector2(0, -0.3), Vector2(0, -1.3)]:
+				_clarao(ci, a + Vector2(ra.x * q2.x, ra.y * q2.y), ra.x * 0.42, 0.22 * n * treme)
+	for sr: Dictionary in Mundo.PAISAGEM:
+		if Modelos.M[sr["m"]]["luzes"] and m.conhecido(sr["x"], sr["y"]):
+			var a7 := _p(sr["x"], sr["y"])
+			if vis.has_point(a7):
+				ci.draw_texture(tex(String(sr["m"]) + "_luzes"), (a7 - pe(sr["m"])).round(), Color(1, 1, 1, 0.75 * n))
+				if sr["m"] == "farol":
+					_clarao(ci, a7 + Vector2(0, -127), 130.0, 0.6 * n)
+				elif sr["m"] == "arvore_mae":
+					_clarao(ci, a7 + Vector2(0, -150), 120.0, 0.12 * n)
+				elif sr["m"] == "vulcao":
+					_clarao(ci, a7 + Vector2(0, -95), 100.0, 0.5 * n * (0.85 + 0.15 * sin(_t * 3.0)))
 	for h in m.hostes:
 		if h.a_vista:
 			_clarao(ci, _p(h.x, h.y) + Vector2(0, -6), 34.0, 0.34 * n * (0.9 + 0.1 * sin(_t * 9.0 + h.id)))
@@ -560,6 +646,11 @@ func _atualizar_fumos(delta: float) -> void:
 		if float(_brilhos[kb]["t"]) > 1.1:
 			_brilhos.remove_at(kb)
 		kb -= 1
+	# o vulcão e as forjas de Korvath deitam fumo escuro
+	if _rng.randf() < delta * 5.0:
+		var fonte := _rng.randi_range(0, 2)
+		var o := _p(4980, 960) + Vector2(_rng.randf_range(-16, 16), -118) if fonte == 0 else _p(4300, 1430) + Vector2((-82.0 if fonte == 1 else 82.0) + _rng.randf_range(-9, 9), -218)
+		_fumos.append({"p": o, "t": 0.0, "v": Vector2(_rng.randf_range(4, 9), -_rng.randf_range(12, 18)), "fogo": _rng.randf() < 0.2})
 	# lareiras acesas na capital
 	if _rng.randf() < delta * 2.2:
 		var cp := m.pov[0]
@@ -753,12 +844,8 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			ordem.append({"y": h.y, "x": h.x, "h": h})
 	for bt2 in m.batedores:
 		ordem.append({"y": bt2["y"], "x": bt2["x"], "b": bt2})
-	var tapa: Array[Dictionary] = []
-	for sr: Dictionary in Mundo.SERRAS:
-		tapa.append({"y": sr["y"], "tex": SERRAS[sr["n"]], "o": (_p(sr["x"], sr["y"]) - SERRAS_PE[sr["n"]]).round()})
 	var cp := m.pov[0]
-	tapa.append({"y": float(cp["y"]) - 60.0, "tex": CAPITAL, "o": (_p(cp["x"], cp["y"]) - CAPITAL_PE).round()})
-	for tp in tapa:
+	for tp in _tapa:
 		for q3 in ordem:
 			if q3.has("tex") or float(q3["y"]) >= float(tp["y"]):
 				continue
@@ -912,6 +999,8 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 	for r in _rotulos:
 		if not m.conhecido(r["x"], r["y"]):
 			continue
+		if zoom > 3 and r.has("vale"):
+			continue
 		var e := arte_para_ecra(_p(float(r["x"]), float(r["y"])))
 		if Rect2(Vector2(-200, -50), jan + Vector2(400, 100)).has_point(e):
 			var txt := Lingua.t(String(r["txt"]))
@@ -923,13 +1012,13 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		var p: Dictionary = m.pov[i]
 		if not m.conhecido(p["x"], p["y"]):
 			continue
-		var e2 := arte_para_ecra(_p(float(p["x"]), float(p["y"])) + Vector2(0, 46 if p.has("capital") else 8))
+		var e2 := arte_para_ecra(_p(float(p["x"]), float(p["y"])) + Vector2(0, 46 if p["tipo"] == "cidade" else (34 if p["tipo"] == "vila" else 10)))
 		if not Rect2(Vector2(-200, -50), jan + Vector2(400, 100)).has_point(e2):
 			continue
 		var nome := Lingua.t(String(p["nome"]))
-		var tam2 := 15 if p["tipo"] == "aldeia" else (27 if p.has("capital") else 19)
+		var tam2 := 15 if p["tipo"] == "aldeia" else (27 if p["tipo"] == "cidade" else 19)
 		var w2 := f.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2).x
-		var cor: Color = (Tema.EQUIPAS[int(p["lado"])]["clara"] as Color).lightened(0.35)
+		var cor: Color = (Mundo.REINOS[int(p["lado"])]["clara"] as Color).lightened(0.35 if int(p["lado"]) < 2 else 0.1)
 		var caixa := Rect2(e2 + Vector2(-w2 / 2.0 - 8, 2), Vector2(w2 + 16, tam2 + 8))
 		ci.draw_rect(caixa, Color(0.06, 0.05, 0.05, 0.72))
 		ci.draw_rect(caixa, Color(cor, 0.7), false, 1.0)
@@ -964,3 +1053,8 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		var rt := get_viewport().get_mouse_position()
 		ci.draw_arc(rt, float(Mundo.VISAO["batedor"]) * zoom, 0.0, TAU, 72, Color(0.62, 0.86, 1.0, 0.35), 2.0)
 		ci.draw_arc(rt, 12.0, 0.0, TAU, 24, Color(0.62, 0.86, 1.0, 0.95), 2.0)
+	if a_cozer():
+		var tc := Lingua.t("A desenhar o mundo...")
+		var wc := f.get_string_size(tc, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+		ci.draw_rect(Rect2(Vector2.ZERO, jan), Color(0.07, 0.07, 0.09))
+		ci.draw_string(f, Vector2((jan.x - wc) / 2.0, jan.y / 2.0), tc, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color(0.93, 0.85, 0.62))

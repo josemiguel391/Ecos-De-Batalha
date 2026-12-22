@@ -33,7 +33,7 @@ static func estrada_de(cen: Dictionary) -> PackedVector2Array:
 	return pts
 
 
-static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0, clareiras: Array[Rect2] = [], lavouras: Array[Vector4] = []) -> ShaderMaterial:
+static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0, clareiras: Array[Rect2] = [], lavouras: Array[Vector4] = [], regioes: Array = []) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	var cl := [Vector4.ZERO, Vector4.ZERO]
 	for i in mini(2, clareiras.size()):
@@ -47,12 +47,22 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 	m.set_shader_parameter("ky", KY)
 	m.set_shader_parameter("alt_px", ALT_PX)
 	m.set_shader_parameter("semente", semente)
-	m.set_shader_parameter("n_estrada", mini(160, estrada.size()))
-	m.set_shader_parameter("estrada", _encher2(estrada, 160))
+	# regiões e mar: só o mapa do mundo as tem
+	m.set_shader_parameter("n_regioes", mini(8, regioes.size()))
+	m.set_shader_parameter("ha_mar", 1.0 if not regioes.is_empty() else 0.0)
+	var rg: Array[Vector4] = []
+	var rt := PackedFloat32Array()
+	for i2 in 8:
+		rg.append(Vector4(regioes[i2]["x"], regioes[i2]["y"], regioes[i2]["rx"], regioes[i2]["ry"]) if i2 < regioes.size() else Vector4(0, 0, 1, 1))
+		rt.append(float(regioes[i2]["t"]) if i2 < regioes.size() else 0.0)
+	m.set_shader_parameter("regiao", rg)
+	m.set_shader_parameter("regiao_tipo", rt)
+	m.set_shader_parameter("n_estrada", mini(400, estrada.size()))
+	m.set_shader_parameter("estrada", _encher2(estrada, 400))
 	var lv: Array[Vector4] = []
-	for i in 24:
+	for i in 40:
 		lv.append(lavouras[i] if i < lavouras.size() else Vector4(0, 0, 1, 1))
-	m.set_shader_parameter("n_lavouras", mini(24, lavouras.size()))
+	m.set_shader_parameter("n_lavouras", mini(40, lavouras.size()))
 	m.set_shader_parameter("lavoura", lv)
 	m.set_shader_parameter("estrada_larg", estrada_larg)
 
@@ -78,10 +88,10 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 		pos.append(Vector2(f["x"], f["y"]))
 		raio.append(Vector2(f["rx"], f["ry"]))
 		rot.append(Vector2(f["c"], f["s"]))
-	m.set_shader_parameter("n_florestas", mini(24, pos.size()))
-	m.set_shader_parameter("floresta_pos", _encher2(pos, 24))
-	m.set_shader_parameter("floresta_raio", _encher2(raio, 24, Vector2.ONE))
-	m.set_shader_parameter("floresta_rot", _encher2(rot, 24, Vector2(1, 0)))
+	m.set_shader_parameter("n_florestas", mini(40, pos.size()))
+	m.set_shader_parameter("floresta_pos", _encher2(pos, 40))
+	m.set_shader_parameter("floresta_raio", _encher2(raio, 40, Vector2.ONE))
+	m.set_shader_parameter("floresta_rot", _encher2(rot, 40, Vector2(1, 0)))
 
 	if t.tem_rio:
 		var leito := leito_longo(t)
@@ -277,13 +287,13 @@ static func arvores_da_orla(t: Terreno, campo: Vector2, org: Vector2, tam: Vecto
 
 
 ## Coisas pequenas espalhadas pelo chão (rochas, tocos, fetos, tufos altos). Ficam pintadas no chão.
-static func enfeites(t: Terreno, campo: Vector2, estrada: PackedVector2Array, semente: int) -> Array[Dictionary]:
+static func enfeites(t: Terreno, campo: Vector2, estrada: PackedVector2Array, semente: int, quantos: int = 230) -> Array[Dictionary]:
 	var r := RandomNumberGenerator.new()
 	r.seed = semente + 2024
 	var leito := leito_longo(t)
 	var out: Array[Dictionary] = []
 	var tentativas := 0
-	while out.size() < 230 and tentativas < 2000:
+	while out.size() < quantos and tentativas < quantos * 9:
 		tentativas += 1
 		var p := Vector2(r.randf_range(-40.0, campo.x + 40.0), r.randf_range(-30.0, campo.y + 40.0))
 		if not leito.is_empty() and _dist_leito(leito, p) < t.rio_larg * 0.5 + 6.0:

@@ -1,31 +1,7 @@
 /* A Torre de Aldermar: a capital, construída em cubinhos. Ver ferramentas/gerar_imagens.py */
-#include "voxel.h"
+#include "obra.h"
 #define N1 24      /* altura do 1.º patamar (bairro alto) */
 #define N2 62      /* altura do rochedo da cidadela */
-static uint8_t ocup[520][520];
-static int chao(int x,int y){ for(int z=H-1;z>0;z--)if(em(x,y,z-1))return z; return 0; }
-static float poli(const float(*p)[2],int n,float x,float y){ /* distância com sinal: >0 dentro */
-	float d=1e9; int dentro=0; for(int i=0,j=n-1;i<n;j=i++){ float ax=p[j][0],ay=p[j][1],bx=p[i][0],by=p[i][1],ex=bx-ax,ey=by-ay;
-		float t=((x-ax)*ex+(y-ay)*ey)/(ex*ex+ey*ey); t=t<0?0:t>1?1:t; float qx=x-ax-ex*t,qy=y-ay-ey*t,q=sqrtf(qx*qx+qy*qy); if(q<d)d=q;
-		if((ay>y)!=(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)dentro=!dentro; } return dentro?d:-d; }
-static void ameias_circ(float cx,float cy,int z,float r,int m){ for(int y=cy-r-1;y<=cy+r+1;y++)for(int x=cx-r-1;x<=cx+r+1;x++){ float q=sqrtf((x-cx)*(x-cx)+(y-cy)*(y-cy)); if(q<=r&&q>r-2.6f){ poe(x,y,z,m);poe(x,y,z+1,m); int s=(int)floorf((atan2f(y-cy,x-cx)+3.15f)*r/2.6f); if(s%2==0){poe(x,y,z+2,m);poe(x,y,z+3,m);poe(x,y,z+4,m);} } } }
-static void remate(float cx,float cy,int z){ cilindro(cx,cy,z,z+3,1.4f,1.4f,OURO); cilindro(cx,cy,z+3,z+9,0.6f,0.4f,OURO); }
-/* torre redonda com coroa saída, ameias e cone azul */
-static void torre(float cx,float cy,int z0,int h,float r,int cone){
-	cilindro(cx,cy,z0,z0+6,r+1.6f,r+0.6f,PEDRA); cilindro(cx,cy,z0,z0+h,r,r,PEDRA);
-	cilindro(cx,cy,z0+h-5,z0+h,r+0.4f,r+2.4f,PEDRA); ameias_circ(cx,cy,z0+h,r+2.4f,PEDRA);
-	int y=(int)(cy+r); janela(cx-1,y-0,z0+h/2,2,5,rf()<0.6f); if(h>40)janela(cx-1,y,z0+h*3/4-1,2,5,rf()<0.6f);
-	if(cone){ cilindro(cx,cy,z0+h,z0+h+5,r-1.5f,r-1.5f,PEDRA); cilindro(cx,cy,z0+h+5,z0+h+5+cone,r+1.0f,0.4f,AZUL); remate(cx,cy,z0+h+5+cone-1); } }
-static void casa(int x,int y,int w,int d,int hp,int eixo,int tel){ int z=chao(x+w/2,y+d/2); caixa(x,y,z,x+w,y+d,z+hp,REBOCO);
-	/* vigas na frente */ int f=y+d-1; for(int i=0;i<w;i++){poe(x+i,f,z+hp-1,MADEIRA);poe(x+i,f,z+hp/2,MADEIRA);} for(int k=0;k<hp;k++){poe(x,f,z+k,MADEIRA);poe(x+w-1,f,z+k,MADEIRA);if(w>13)poe(x+w/2,f,z+k,MADEIRA);}
-	int px=x+2+rr(0,w/3); caixa(px,f,z,px+3,f+1,z+5,MADEIRA); poe(px+1,f,z+1,ESCURO);poe(px+1,f,z+2,ESCURO);poe(px+1,f,z+3,ESCURO);
-	janela(x+w-5,f,z+hp/2+2,2,3,rf()<0.55f); if(w>13)janela(x+3,f,z+hp/2+2,2,3,rf()<0.55f); if(px<x+w-9)janela(x+w-5,f,z+2,2,2,rf()<0.5f);
-	telhado(x,y,x+w,y+d,z+hp,0.95f,eixo,tel,REBOCO); if(eixo)janela(x+w/2-1,f,z+hp+1,2,3,rf()<0.5f);
-	if(rf()<0.55f){ int cx=x+rr(2,w-4),cy=y+d/3; int t=chao(cx,cy); caixa(cx,cy,t-3,cx+3,cy+3,t+5,PEDRA); caixa(cx+1,cy+1,t+4,cx+2,cy+2,t+5,ESCURO); } }
-static int livre(int x,int y,int w,int d,int folga){ for(int b=y-folga;b<y+d+folga;b++)for(int a=x-folga;a<x+w+folga;a++) if(a<0||b<0||a>=W||b>=D||ocup[b][a])return 0; return 1; }
-static void ocupa(int x,int y,int w,int d){ for(int b=y;b<y+d;b++)for(int a=x;a<x+w;a++) if(a>=0&&b>=0&&a<W&&b<D)ocup[b][a]=1; }
-static void arvore(int x,int y,int cip){ int z=chao(x,y); if(cip){ cilindro(x,y,z,z+3,0.8f,0.8f,MADEIRA); cilindro(x,y,z+2,z+20,3.2f,0.5f,CIPRESTE);} else { cilindro(x,y,z,z+5,1,1,MADEIRA); elips(x,y,z+9,5.2f,5.2f,5,COPA); elips(x-2,y+2,z+11,3.5f,3.5f,3,COPA);} }
-static void pendao(int x,int y,int z,int w,int h){ for(int k=0;k<h;k++)for(int i=0;i<w;i++){ if(k<2&&abs(2*i-w+1)>=w-2+2*k-1)continue; int cruz=(abs(2*i-w+1)<=1&&k>2)||(k>h-7&&k<h-4&&i>0&&i<w-1); poe(x+i,y,z+k,(i==0||i==w-1||k==h-1||cruz)?OURO:AZUL);} }
 /* os Guardiões: dois cavaleiros de pedra apoiados na espada, muito maiores do que faria sentido */
 static void guardiao(float x,float y,int z){
 	caixa(x-15,y-12,z,x+15,y+12,z+5,ROCHA); caixa(x-13,y-10,z+5,x+13,y+10,z+16,PEDRA); caixa(x-14,y-11,z+16,x+14,y+11,z+19,PEDRA); pendao(x-4,y+10,z+6,9,10);
@@ -123,4 +99,4 @@ int main(int c,char**v){
 	for(int i=0;i<9000;i++){ int x=rr(56,396),y=rr(50,325),w=rr(10,14),d=rr(10,12); if(livre(x,y,w,d,1)){ casa(x,y,w,d,rr(9,13),i&1,tel[rr(0,5)]); ocupa(x,y,w,d); nc++; } }
 	for(int i=0;i<900;i++){ int x=rr(60,396),y=rr(60,330); if(livre(x-4,y-4,8,8,0)&&chao(x,y)==5&&rf()<0.25f){ arvore(x,y,0); ocupa(x-7,y-7,14,14);} }
 	fprintf(stderr,"casas %d\n",nc);
-	int oy=N2+230-62; Foto f=fotografar(oy,oy+220); gravar(v[1],f.cor,f.w,f.h); gravar(v[2],f.luz,f.w,f.h); fprintf(stderr,"%dx%d oy=%d pe=(%g,%g)\n",f.w,f.h,oy,cx,oy+424*0.5); return 0; }
+	int oy=N2+230-62; Foto f=fotografar(oy,oy+220); gravar(v[1],f.cor,f.w,f.h); gravar(v[2],f.luz,f.w,f.h); printf("%d %d 0 -222 228 200\n",(int)cx,oy+212); return 0; }

@@ -34,6 +34,7 @@ var _placar: Label
 var _bt_bat: Button
 var _bt_chamar: Button
 var _mini: Quadro
+var _mini2: Quadro
 var _dica: PanelContainer
 var _dica_txt: Label
 var _enc: Control
@@ -63,7 +64,7 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	col.add_child(barra)
 	var hb := HBoxContainer.new()
 	barra.add_child(hb)
-	hb.add_child(ui._rotulo(Lingua.t("Terras de Aldermar e Korvath"), 25, Tema.OSSO, Tema.pixel))
+	hb.add_child(ui._rotulo(Lingua.t("Os Seis Reinos"), 25, Tema.OSSO, Tema.pixel))
 	hb.add_child(ui._espaco())
 	_placar = ui._rotulo("", 15, Tema.CLARO, Tema.texto_forte)
 	hb.add_child(_placar)
@@ -166,6 +167,16 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 		if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventMouseMotion and (ev.button_mask & MOUSE_BUTTON_MASK_LEFT)):
 			jogo.mapa.ir_para_mini((ev.position / _mini.size).clamp(Vector2.ZERO, Vector2.ONE)))
 	pm.add_child(_mini)
+	var nv := ColorRect.new()
+	nv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	nv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nv.material = jogo.mapa.mini_mat
+	_mini.add_child(nv)
+	_mini2 = Quadro.new()
+	_mini2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mini2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mini2.pintor = _pintar_mini2
+	_mini.add_child(_mini2)
 
 	# etiqueta que segue o rato
 	_dica = PanelContainer.new()
@@ -193,15 +204,23 @@ func _pintar_mini(ci: Control) -> void:
 	ci.draw_rect(r, Color("3e7a42"))
 	if mp.mini_tex != null:
 		ci.draw_texture_rect(mp.mini_tex, r, false, Mapa.cor_da_hora(m.hora_do_dia()))
-	if mp.mini_nevoa != null:
-		ci.draw_texture_rect(mp.mini_nevoa, r, false)
+
+
+## O que fica por cima do nevoeiro: povoações, hostes e o retângulo do ecrã.
+func _pintar_mini2(ci: Control) -> void:
+	var mp := jogo.mapa
+	var m := jogo.mundo
+	if m == null or mp.m != m:
+		return
+	var t := ci.size
+	var r := Rect2(Vector2.ZERO, t)
 	var esc := t / Vector2(Mundo.LARG, Mundo.ALT)
 	for p in m.pov:
 		if m.conhecido(p["x"], p["y"]):
 			var q := (Vector2(p["x"], p["y"]) * esc).round()
-			var lado := 7.0 if p.has("capital") else (5.0 if p["tipo"] != "aldeia" else 3.0)
+			var lado := 7.0 if p["tipo"] == "cidade" else (5.0 if p["tipo"] != "aldeia" else 3.0)
 			ci.draw_rect(Rect2(q - Vector2(lado, lado) / 2.0 - Vector2.ONE, Vector2(lado + 2, lado + 2)), Color("1a1418"))
-			ci.draw_rect(Rect2(q - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), Tema.EQUIPAS[int(p["lado"])]["clara"])
+			ci.draw_rect(Rect2(q - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), Mundo.REINOS[int(p["lado"])]["clara"])
 	for b in m.batedores:
 		ci.draw_circle(Vector2(b["x"], b["y"]) * esc, 2.0, Color(0.7, 0.9, 1.0))
 	for h in m.hostes:
@@ -418,13 +437,15 @@ func _process(delta: float) -> void:
 		elif pb.has("pov"):
 			var p: Dictionary = m.pov[int(pb["pov"])]
 			mostra = true
-			var tipo := {"cidade": Lingua.t("cidade"), "castelo": Lingua.t("castelo"), "aldeia": Lingua.t("aldeia")}[p["tipo"]] as String
-			var dono := Lingua.t(String(Mundo.NOMES_LADO[int(p["lado"])]))
+			var tipo := {"cidade": Lingua.t("cidade"), "vila": Lingua.t("cidade secundária"), "aldeia": Lingua.t("aldeia")}[p["tipo"]] as String
+			var dono := Lingua.t(String(Mundo.REINOS[int(p["lado"])]["nome"]))
 			_dica_txt.text = "%s · %s · %s" % [Lingua.t(String(p["nome"])), tipo, dono]
 			if float(p["saque"]) > 0.0:
 				_dica_txt.text += " · " + Lingua.t("saqueada")
 			elif int(p["lado"]) == 0:
 				_dica_txt.text += " · " + Lingua.t("aqui a tua hoste descansa e recruta")
+			elif int(p["lado"]) > 1:
+				_dica_txt.text += " · " + Lingua.t("em paz contigo: aqui descansas, mas recrutas devagar")
 	_dica.visible = mostra
 	if mostra:
 		var jan := ui.raiz.size
@@ -436,6 +457,7 @@ func _process(delta: float) -> void:
 		return
 	_prox = 0.2
 	_mini.queue_redraw()
+	_mini2.queue_redraw()
 	var livres := m.batedores_livres()
 	_bt_bat.text = Lingua.t("Escolhe o sítio...") if mapa.a_mandar_batedor else Lingua.t("Batedores (%d)") % livres
 	_bt_bat.disabled = livres <= 0

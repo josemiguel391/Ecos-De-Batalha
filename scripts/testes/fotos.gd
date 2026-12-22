@@ -28,6 +28,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _corpo()
 		"acampamento":
 			await _acampamento()
+		"mundo":
+			await _mundo()
 		"capital":
 			await _capital()
 		"mapa":
@@ -411,18 +413,49 @@ func _corpo() -> void:
 	await _foto("corpo_largo")
 
 
+## Passeio pelos reinos, com tudo descoberto.
+func _mundo() -> void:
+	Input.warp_mouse(Vector2(1300, 380))
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	var ui := jogo.interface.painel_mapa
+	while mp.a_cozer():
+		await _espera(0.2)
+	var im := mp._forno.get_texture().get_image()
+	im.convert(Image.FORMAT_RGB8)
+	im.resize(2400, int(2400.0 * im.get_height() / im.get_width()), Image.INTERPOLATE_LANCZOS)
+	im.save_png(pasta.path_join("mundo_inteiro.png"))
+	jogo.mundo.explorado.fill(255)
+	jogo.mundo._fixa.fill(255)
+	jogo.mundo._ver(0.0)
+	mp._tex_exp = []
+	mp.pausa = true
+	ui.tudo.visible = false
+	for c: Array in [["korvath", 4300, 1430, 10.0, 2, -200], ["korvath_noite", 4300, 1430, 22.5, 2, -200], ["skjoldheim", 1450, 1180, 11.0, 2, -160], ["helara", 1300, 3700, 15.0, 2, -190], ["nefaris", 7150, 3850, 14.0, 2, -160], ["shenhai", 7150, 1450, 12.0, 2, -190],
+			["guarda", 2850, 3060, 14.0, 2, -70], ["ravnfjord", 2950, 640, 14.0, 2, -70], ["mirtos", 800, 4500, 14.0, 2, -70], ["kharun", 6800, 4600, 14.0, 2, -70], ["kiyomi", 6500, 700, 14.0, 2, -70], ["cinzal", 5560, 1760, 14.0, 2, -70],
+			["arvore", 3260, 4420, 14.0, 2, -80], ["vulcao", 4980, 1000, 18.5, 2, -40], ["vale", 1500, 2050, 12.0, 1, 0], ["pilares", 7500, 1050, 14.0, 1, 0], ["dragao", 3660, 760, 14.0, 2, 0], ["deserto", 6900, 3900, 14.0, 1, 0], ["costa", 700, 4100, 18.4, 1, 0]]:
+		mp.m.hora = c[3]
+		mp.zoom = c[4]
+		mp._ajustar_ecra()
+		mp.centro = mp._p(c[1], c[2]) + Vector2(0, c[5])
+		mp._centro_alvo = mp.centro
+		await _espera(0.35)
+		await _foto(c[0])
+
+
 func _capital() -> void:
 	Input.warp_mouse(Vector2(1390, 300))
 	jogo.comecar_campanha()
 	var mp := jogo.mapa
 	var ui := jogo.interface.painel_mapa
 	mp.pausa = true
-	await _espera(1.5)
+	while mp.a_cozer():
+		await _espera(0.2)
 	for c: Array in [["capital_dia", 14.0, 2, -212.0], ["capital_tarde", 18.9, 2, -212.0], ["capital_noite", 22.5, 2, -212.0], ["capital_perto", 10.0, 3, -90.0], ["mapa_todo", 11.0, 1, -260.0]]:
 		mp.m.hora = c[1]
 		mp.zoom = c[2]
 		mp._ajustar_ecra()
-		mp.centro = mp._p(2150, 2560) + Vector2(0, c[3])
+		mp.centro = mp._p(4150, 3560) + Vector2(0, c[3])
 		mp._centro_alvo = mp.centro
 		ui.tudo.visible = c[2] == 1
 		await _espera(0.5)
@@ -430,15 +463,15 @@ func _capital() -> void:
 	ui.tudo.visible = true
 	mp.zoom = 2
 	mp._ajustar_ecra()
-	mp.centro = mp._p(2600, 1500)
+	mp.centro = mp._p(4600, 2500)
 	mp._centro_alvo = mp.centro
 	mp.pausa = false
 	mp.velocidade = 3.0
-	jogo.mundo.mandar_batedor(Vector2(2750, 1050))
-	jogo.mundo.mandar_batedor(Vector2(1500, 1250))
+	jogo.mundo.mandar_batedor(Vector2(4750, 2050))
+	jogo.mundo.mandar_batedor(Vector2(3500, 2250))
 	await _espera(3.2)
 	await _foto("batedores")
-	mp.centro = mp._p(1500, 1150)
+	mp.centro = mp._p(3500, 2150)
 	mp._centro_alvo = mp.centro
 	await _espera(0.5)
 	await _foto("serras")
@@ -447,21 +480,22 @@ func _capital() -> void:
 func _mapa() -> void:
 	jogo.comecar_campanha()
 	var mp := jogo.mapa
-	await _espera(1.5)
+	while mp.a_cozer():
+		await _espera(0.2)
 	await _foto("mapa_1_capital")
 	mp.zoom = 1
 	mp._ajustar_ecra()
-	mp.centro = mp._p(2200, 1500)
+	mp.centro = mp._p(4200, 2900)
 	mp._centro_alvo = mp.centro
 	await _espera(0.5)
 	await _foto("mapa_2_tudo")
 	mp.zoom = 2
 	mp._ajustar_ecra()
-	mp.centro = mp._p(2300, 700)
+	mp.centro = mp._p(4300, 1700)
 	mp._centro_alvo = mp.centro
 	await _espera(0.5)
 	await _foto("mapa_3_korvath")
-	mp.centro = mp._p(1180, 1600)
+	mp.centro = mp._p(3180, 2600)
 	mp._centro_alvo = mp.centro
 	await _espera(0.5)
 	await _foto("mapa_4_ponte")
