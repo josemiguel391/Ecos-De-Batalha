@@ -208,16 +208,10 @@ func _ready() -> void:
 	add_child(_sol)
 
 	_sobre = _camada(self, _pintar_sobre)
-	for lado in 2:
-		var eq: Dictionary = Tema.EQUIPAS[lado]
-		var escura: Color = eq["escura"]
-		var clara: Color = eq["clara"]
-		_cx_placa.append([
-			_caixa_placa(Color(escura, 0.9), Color(clara, 0.85), 1),
-			_caixa_placa(Color(escura.lightened(0.12), 0.96), COR_SEL, 2),
-			_caixa_placa(Color(escura.lightened(0.08), 0.94), Color(1, 1, 1, 0.95), 2),
-			_caixa_placa(Color(0.92, 0.9, 0.84, 0.85), Color(clara, 0.9), 1),
-		])
+	_fazer_placas()
+	_ceu = Ceu.new()
+	add_child(_ceu)
+	move_child(_ceu, _sobre.get_index())
 	get_viewport().size_changed.connect(_ajustar_ecra)
 
 
@@ -241,11 +235,32 @@ func _caixa_placa(fundo: Color, borda: Color, grossura: int) -> StyleBoxFlat:
 # ---------- começar uma batalha ----------
 
 ## Monta um campo. "opcoes" são as de Batalha.criar; "e_montra" é a batalha que passa atrás do menu.
+var _ceu: Ceu
+
+
+## As placas com as cores dos dois lados.
+func _fazer_placas() -> void:
+	_cx_placa.clear()
+	for lado in 2:
+		var eq: Dictionary = Tema.equipa(lado)
+		var escura: Color = eq["escura"]
+		var clara: Color = eq["clara"]
+		_cx_placa.append([
+			_caixa_placa(Color(escura, 0.9), Color(clara, 0.85), 1),
+			_caixa_placa(Color(escura.lightened(0.12), 0.96), COR_SEL, 2),
+			_caixa_placa(Color(escura.lightened(0.08), 0.94), Color(1, 1, 1, 0.95), 2),
+			_caixa_placa(Color(0.92, 0.9, 0.84, 0.85), Color(clara, 0.9), 1),
+		])
+
+
 func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	if b != null:
 		b.libertar()
 	cen = cenario
 	montra = e_montra
+	Tema.lados = cen.get("reinos", [0, 1])
+	Figuras.vestir(Tema.lados[0], Tema.lados[1])
+	_fazer_placas()
 	b = Batalha.criar(cenario, opcoes)
 	var semente := int(opcoes.get("semente", 1))
 	tropas.clear()
@@ -345,6 +360,9 @@ func _montar_cenario(sem: int) -> void:
 			clareiras.append(caixa)
 	_clareiras = clareiras
 	_orla = Chao.arvores_da_orla(t, campo, arte_org, arte_tam, sem, clareiras)
+	Chao.arvores_da_terra(_orla, b.terra)
+	if b.terra == 3:
+		_orla = _orla.filter(func(a: Dictionary) -> bool: return int(a["x"]) % 7 == 0)
 	_fogos.clear()
 	for d in acamp:
 		_orla.append(d)
@@ -412,7 +430,7 @@ func _cozer_chao(sem: int) -> void:
 	if not estrada.is_empty():
 		larg_estrada = float(((cen["terreno"] as Dictionary)["estrada"] as Dictionary).get("largura", 12.0))
 	_enfeites = Chao.enfeites(b.terreno, Vector2(b.larg, b.alt), estrada, sem)
-	r.material = Chao.material(b.terreno, arte_org, arte_tam, Vector2(b.larg, b.alt), float(sem % 89), estrada, larg_estrada, _clareiras)
+	r.material = Chao.material(b.terreno, arte_org, arte_tam, Vector2(b.larg, b.alt), float(sem % 89), estrada, larg_estrada, _clareiras, [], b.terra)
 	_forno.add_child(r)
 	var orla := Tela.new()
 	orla.position = -arte_org
@@ -600,6 +618,7 @@ func _process(delta: float) -> void:
 	if b == null:
 		return
 	_t += delta
+	_ceu.atualizar(b.ceu, zoom, _tl, 0.0 if pausa else delta, _t < 0.5)
 	var dt_jogo := 0.0
 	var t0 := Time.get_ticks_usec()
 	if not pausa and b.comecou:
@@ -733,7 +752,7 @@ func _ler_eventos() -> void:
 					aviso.emit(Lingua.t("%s ficaram sem flechas.") % u.nome, 0)
 			"colapso":
 				som.emit("trompa_longe", centro.x, centro.y / KY, 0.9)
-				aviso.emit(Lingua.t("A hoste de %s debandou.") % Lingua.t(String(Cenarios.LADOS[lado]["nome"])), lado)
+				aviso.emit(Lingua.t("A hoste de %s debandou.") % Lingua.t(String(cen["lados"][lado]["nome"])), lado)
 	b.eventos.clear()
 
 
@@ -793,7 +812,7 @@ func _comecar_quedas(t: Tropa) -> void:
 			vista = 1
 		var lado_q := signf(kx) if absf(kx) > 0.2 else (1.0 if _rng.randf() < 0.5 else -1.0)
 		_quedas.append({"x": wx, "y": wy, "kx": kx, "ky": ky, "t": 0.0, "lado": lado, "cav": t.cavalo,
-			"idx": (((lado * 6 + t.tipo_i) * Figuras.N_VAR + v) * 4 + vista) * 4, "rot": lado_q})
+			"idx": ((lado * Figuras.LADO_BASE + t.tipo_i * Figuras.N_VAR + v) * 4 + vista) * 4, "rot": lado_q})
 		# um salpico de sangue
 		if _rng.randf() < 0.8 and _salpicos.size() < 600:
 			var a := _p(wx, wy) + Vector2(0, -7.0 if not t.cavalo else -10.0)
@@ -1072,7 +1091,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		if ca.x < x0 - alcance or ca.x > x1 + alcance or ca.y < y0 - alcance or ca.y > y1 + alcance:
 			continue
 		var cav := t.cavalo
-		var base_i := (u.lado * 6 + t.tipo_i) * Figuras.N_VAR
+		var base_i := u.lado * Figuras.LADO_BASE + t.tipo_i * Figuras.N_VAR
 		var desde_tiro := tempo - u.t_tiro
 		var atira_agora := u.atira and desde_tiro < 0.8
 		var carga := cav and u.estado == Unidade.OK and (u.a_carregar or u.impeto > 0.0)
@@ -1201,7 +1220,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	var s_c: Rect2 = Figuras.pecas["sombra_c"]["r"]
 	var a_p: Rect2 = Figuras.pecas["anel_p"]["r"]
 	var a_c: Rect2 = Figuras.pecas["anel_c"]["r"]
-	var cor_anel: Array[Color] = [Color(Tema.EQUIPAS[0]["clara"], 0.55), Color(Tema.EQUIPAS[1]["clara"], 0.55)]
+	var cor_anel: Array[Color] = [Color(Tema.equipa(0)["clara"], 0.55), Color(Tema.equipa(1)["clara"], 0.55)]
 	for i in k:
 		var s0 := _dsomb[i]
 		if s0 == 0:
@@ -1404,7 +1423,7 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 					estilo = 3
 			var caixa: StyleBoxFlat = _cx_placa[u.lado][estilo]
 			ci.draw_style_box(caixa, rect)
-			var cor_icone := Tema.LUZ if estilo != 3 else Color(Tema.EQUIPAS[u.lado]["escura"])
+			var cor_icone := Tema.LUZ if estilo != 3 else Color(Tema.equipa(u.lado)["escura"])
 			var ie := 15.0 * esc / 24.0
 			Icones.desenhar(ci, u.tipo.chave, rect.position + Vector2((pw - 24.0 * ie) / 2.0, (ph - 24.0 * ie) / 2.0), ie, cor_icone)
 			# força (comprimento) e moral (cor)

@@ -45,9 +45,10 @@ static const uint32_t PAL[NMAT][5] = {
 };
 
 /* na terra queimada a relva é cinza e as árvores estão chamuscadas */
-static int cinza=0;
+static int cinza=0,pano=0; /* pano: nos navios, FLOR é vela lisa */
 static const uint32_t PAL_CINZA[2][5]={{0x29262d,0x3a3539,0x474143,0x57504d,0x6e6259},{0x17151a,0x211e23,0x2f2a2e,0x423b3c,0x5b5150}};
-static uint32_t tom(int m,int L){ if(cinza&&m==RELVA)return PAL_CINZA[0][L]; if(cinza&&(m==COPA||m==CIPRESTE))return PAL_CINZA[1][L]; return PAL[m][L]; }
+static const uint32_t PAL_SECA[3][5]={{0x8a6238,0xab7f48,0xc99b5c,0xdcb575,0xefd29a},{0x3c4426,0x55602f,0x6f7a3c,0x8c9450,0xb0b46e},{0x4d3328,0x704b38,0x94674a,0xb98a62,0xddb287}}; /* cinza=2: serras do deserto */
+static uint32_t tom(int m,int L){ if(cinza==2){ if(m==RELVA)return PAL_SECA[0][L]; if(m==COPA||m==CIPRESTE)return PAL_SECA[1][L]; if(m==SERRA||m==ROCHA)return PAL_SECA[2][L]; return PAL[m][L]; } if(cinza&&m==RELVA)return PAL_CINZA[0][L]; if(cinza&&(m==COPA||m==CIPRESTE))return PAL_CINZA[1][L]; return PAL[m][L]; }
 static int W, D, H;
 static uint8_t *V;
 #define IX(x,y,z) (((size_t)(z)*D+(y))*W+(x))
@@ -107,6 +108,7 @@ static Foto fotografar(int oy,int alt){
 		else if(m==SERRA){ t+=(hf(hx/4,hy/5,hz/3)-0.5f)*0.18f-0.07f; if((hz+(int)(hf(hx/6,3,3)*6))%11<2)t-=0.08f; if(hf(hx/9,hy/9,hz/7)>0.82f)t-=0.1f; }
 		else if(m==AZUL||m==TELHA||m==COLMO||m==CARMIM||m==ARDOSIA||m==JADE||m==TDOURO){ if(hz%3==0)t-=0.10f; else if((hx+(hz/3)*2)%4==0)t-=0.05f; if(hf(hx/3,hz/3,hy/12)>0.88f)t+=0.09f; }
 		else if(m==CALCADA){ if((hy/4+hx/5)%2)t-=0.03f; if(hf(hx/3,hy/4,7)>0.86f)t+=0.07f; if(hf(hx/3,hy/4,9)>0.9f)t-=0.08f; }
+		else if(m==FLOR&&pano){ t+=(hf(hx/5,hy/5,hz/4)-0.5f)*0.07f; }
 		else if(m==COPA||m==CIPRESTE||m==FLOR||m==FOLHA){ t+=(hf(hx/2,hy/3,hz/2)-0.5f)*0.30f; }
 		else if(m==RELVA){ t+=(hf(hx/2,hy/3,1)-0.5f)*0.14f-0.17f; }
 		else if(m==AGUA){ float q=hf(hx/9+(hy/3)%3,hy/3,3); t+=q>0.86f?0.30f:(q>0.7f?0.10f:0); I=0.30f+(s?-0.14f:0.06f); }

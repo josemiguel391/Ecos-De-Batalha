@@ -14,7 +14,9 @@ const CA := 36                   ## altura de uma célula
 const PE := Vector2(17, 34)      ## onde ficam os pés dentro da célula
 const COLUNAS := 32
 const N_VAR := 3                 ## variantes de cada tropa (tons de pele, cabelo, pelagens, chapéus)
-const TIPOS: Array[String] = ["lanceiros", "pesada", "levas", "arqueiros", "cavalaria", "general"]
+const TIPOS: Array[String] = ["lanceiros", "pesada", "levas", "arqueiros", "cavalaria", "general", "machados", "falange", "carros", "retentores", "arqcav", "besteiros", "corsarios"]
+const MONTADOS := ["cavalaria", "general", "carros", "arqcav"]
+const FOLHA_LINHAS := 20
 
 # para onde o boneco está virado
 const COSTAS := 0
@@ -29,8 +31,9 @@ const PASSO2 := 2
 const ATAQUE := 3
 
 const LARG := COLUNAS * CL
-const ALT_CELULAS := 18 * CA
-const ALT := 980
+const LADO_BASE := 40              ## as células do lado 1 começam 40 variantes (20 linhas) depois das do lado 0
+const ALT_CELULAS := FOLHA_LINHAS * 2 * CA
+const ALT := ALT_CELULAS + 480
 
 # O corpo de um peão tem 13 pixels de largo e 24 de alto (cabeça 8, tronco 10, pernas 6); o canto fica aqui.
 # O elmo e as armas podem sair para fora desta caixa.
@@ -51,7 +54,27 @@ const KITS := {
 	"arqueiros": {"elmo": ["bico", "bico", "bico"], "corpo": "gibao", "pernas": "calcas", "escudo": "", "arma": "arco"},
 	"cavalaria": {"elmo": ["ferro", "nasal", "nasal"], "corpo": "malha", "pernas": "calcas", "escudo": "", "arma": "lanca"},
 	"general": {"elmo": ["coroa", "coroa", "coroa"], "corpo": "placas", "pernas": "malha", "escudo": "", "arma": "lanca", "capa": true},
+	"machados": {"elmo": ["chifres", "nasal", "chifres"], "corpo": "malha", "pernas": "calcas", "escudo": "", "arma": "machadao"},
+	"falange": {"elmo": ["crista", "crista", "crista"], "corpo": "placas", "pernas": "calcas", "escudo": "grande", "arma": "lanca"},
+	"carros": {"elmo": ["nemes", "nemes", "nemes"], "corpo": "placas", "pernas": "calcas", "escudo": "", "arma": "lanca"},
+	"retentores": {"elmo": ["kabuto", "kabuto", "conico"], "corpo": "placas", "pernas": "malha", "escudo": "", "arma": "katana"},
+	"arqcav": {"elmo": ["kabuto", "conico", "kabuto"], "corpo": "gibao", "pernas": "calcas", "escudo": "", "arma": "arco"},
+	"besteiros": {"elmo": ["ferro", "ferro", "ferro"], "corpo": "gibao", "pernas": "calcas", "escudo": "", "arma": "besta"},
+	"corsarios": {"elmo": ["lenco", "chapeu", "lenco"], "corpo": "tunica", "pernas": "calcas", "escudo": "", "arma": ["alfange", "machado", "alfange"]},
 }
+
+## O que muda no equipamento comum de reino para reino.
+const KITS_REINO := {
+	1: {"general": {"elmo": "fechado"}, "lanceiros": {"elmo": ["fechado", "nasal", "ferro"]}},
+	2: {"general": {"elmo": "chifres"}, "pesada": {"elmo": "chifres", "escudo": "redondo", "arma": "machado"}, "arqueiros": {"elmo": "capuz"}},
+	3: {"general": {"elmo": "crista"}, "pesada": {"elmo": "crista", "escudo": "grande"}, "levas": {"elmo": ["", "palha", ""]}, "arqueiros": {"elmo": ""}, "lanceiros": {"elmo": "crista"}},
+	4: {"general": {"elmo": "nemes"}, "lanceiros": {"elmo": "nemes", "corpo": "tunica"}, "levas": {"elmo": ["", "nemes", ""]}, "arqueiros": {"elmo": "nemes"}, "pesada": {"elmo": "nemes"}},
+	5: {"general": {"elmo": "kabuto"}, "levas": {"elmo": "conico"}, "arqueiros": {"elmo": "conico"}, "lanceiros": {"elmo": ["conico", "kabuto", "conico"], "escudo": ""}, "pesada": {"elmo": "kabuto", "arma": "katana", "escudo": ""}},
+	7: {"general": {"elmo": "chapeu"}, "levas": {"elmo": ["", "lenco", ""]}},
+	8: {"general": {"elmo": "chapeu", "corpo": "tunica"}, "levas": {"elmo": ["lenco", "", "lenco"]}, "besteiros": {"elmo": "lenco"}},
+	9: {"general": {"elmo": "capuz", "corpo": "gibao"}, "lanceiros": {"elmo": ["capuz", "ferro", ""], "corpo": "gibao"}, "arqueiros": {"elmo": "capuz"}},
+}
+static var _reino := 0
 const BARBAS := ["barba", "", "bigode"]
 
 ## Cara: de costas, de frente, de lado (virado para a direita). 8 linhas.
@@ -102,6 +125,41 @@ const ELMOS := {
 		[-3, ["......c......", ".....hhh.....", "....hhhhh....", "....hhhhh....", "...hhhhhhh...", "..hhhhhhhhh..", "..hhhhhhhhh..", "..hhhhhhhhh..", "..hhhhhhhhh..", "..hhhhhhhhh..", "..HhhhhhhhH.."]],
 		[-3, ["......c......", ".....hhh.....", "....hhhhh....", "....hhhhh....", "...hhhhhhh...", "..hhH...Hhh..", "..hH.....Hh..", "..h.......h..", "..hh.....hh..", "..hhh...hhh..", "..HhhhhhhhH.."]],
 		[-3, ["...cc........", "....hh.......", "....hhh......", "....hhhhh....", "...hhhhhhh...", "..hhhhhH.....", "..hhhhH......", "..hhhhh......", "..hhhhh......", "..hhhhhh.....", "..HhhhhhhH..."]],
+	],
+	"chifres": [
+		[-4, ["..h.......h..", "..hh.....hh..", "...hhhhhhh...", "....hhhhh....", "...hhhhhhh...", "...HHHHHHH...", "...mmmmmmm...", "...mmmmmmm..."]],
+		[-4, ["..e.......e..", "..ee.....ee..", "...ehhhhhe...", "....hhhhh....", "...hhhhhhh...", "...HHHHHHH...", "......H......"]],
+		[-4, ["....e........", "....ee.......", ".....ehh.....", "...hhhhh.....", "...hhhhhhh...", "...HHHHHHHH..", "..........H.."]],
+	],
+	"crista": [
+		[-5, ["......c......", "......c......", ".....ccc.....", "....hcccH....", "...hhccchh...", "...hhccchh...", "...hhhchhh...", "...hhhhhhh...", "...hhhhhhh...", "....HHHHH...."]],
+		[-5, ["......c......", ".....ccc.....", ".....ccc.....", "....hhchh....", "...hhhhhhh...", "...hhhhhhh...", "...HkhHhkH...", "...hh.H.hh...", "...hh...hh...", "....H...H...."]],
+		[-5, ["..ccccccc....", ".cccccccccc..", ".ccchhhhcc...", ".cchhhhhhh...", ".c.hhhhhhh...", "...hhhhhhh...", "...hhhhkkH...", "...hhhhh.H...", "...hhhhh.....", "....HHH......"]],
+	],
+	"nemes": [
+		[-2, ["....ggggg....", "...ththtHt...", "..hthththth..", "..thththtth..", "..hthththth..", "..thththtth..", "..hthththth..", "...thththt...", "....ththt....", ".....tht....."]],
+		[-2, [".....ggg.....", "...hththth...", "..hthththth..", "..hggggggth..", "..h.......h..", "..t.......t..", "..h.......h..", "..t.......t..", "..hh.....hh..", "..tt.....tt.."]],
+		[-2, ["....gggg.....", "...hththt....", "..hthththth..", "..thththggg..", "..hthth......", "..ththt......", "..hthth......", "..tht........", "..hth........", "..tt........."]],
+	],
+	"kabuto": [
+		[-3, ["......g......", ".....hhh.....", "....hhhhh....", "...hhhhhhh...", "..hhhhhhhhh..", "..HHHHHHHHH..", ".ttttttttttt.", ".TTTTTTTTTTT.", ".ttttttttttt.", "..TTTTTTTTT.."]],
+		[-4, ["...g.....g...", "...gg...gg...", "....gg.gg....", "....hgggh....", "...hhhhhhh...", "..HHHHHHHHH..", ".tt.......tt.", ".tT.......Tt.", ".tt.kkkkk.tt.", "....hhkhh...."]],
+		[-4, ["........gg...", ".......gg....", ".....hhg.....", "....hhhhh....", "...hhhhhhh...", "..HHHHHHHHH..", ".ttttt.......", ".TTTT........", ".tttt..kkk...", "..TT...hhh..."]],
+	],
+	"conico": [
+		[-3, ["......h......", ".....hhh.....", "....hhhhh....", "..hhhhhhhhh..", ".hhhhhhhhhhh.", "HHHHHHHHHHHHH"]],
+		[-3, ["......h......", ".....hhh.....", "....hhhhh....", "..hhhhhhhhh..", ".hhhhhhhhhhh.", "HHHHHHHHHHHHH"]],
+		[-3, ["......h......", ".....hhh.....", "....hhhhh....", "..hhhhhhhhh..", ".hhhhhhhhhhh.", "HHHHHHHHHHHHH"]],
+	],
+	"lenco": [
+		[-1, ["....ttttt....", "...ttttttt...", "...tttettt...", "...ttttttt...", "...TTTTTTT...", ".....TT......", "......TT....."]],
+		[-1, ["....ttttt....", "...ttettet...", "...ttttttt...", "...TTTTTTTT..", "..........T.."]],
+		[-1, ["....ttttt....", "...tettett...", "...ttttttt...", "..TTTTTTT....", ".TT.........."]],
+	],
+	"chapeu": [
+		[-3, ["......u......", "....nnnnn....", "...nnnnnnn...", "...nnnnnnn...", ".gnnnnnnnnng.", "..ggggggggg.."]],
+		[-3, ["..uu.........", ".uuunnnnn....", "..unnnenn....", "..nnnneennn..", ".gnnnnnnnnng.", "gg.ggggggg.gg"]],
+		[-3, [".uuu.........", ".uuunnnn.....", "..uunnnnn....", "..nnnnnnnn...", ".gnnnnnnnnng.", "..gggggggggg."]],
 	],
 }
 
@@ -186,8 +244,36 @@ static func indice_tipo(chave: String) -> int:
 ## O canto, dentro do atlas, da célula deste boneco nesta pose.
 @warning_ignore("integer_division")
 static func origem(tipo_i: int, lado: int, variante: int, vista: int, pose: int) -> Vector2:
-	var i := (((lado * 6 + tipo_i) * N_VAR + variante) * 4 + vista) * 4 + pose
+	var i := ((tipo_i * N_VAR + variante) * 4 + vista) * 4 + pose
 	return Vector2((i % COLUNAS) * CL, (i / COLUNAS) * CA)
+
+
+## A folha com todos os bonecos de um reino, nas cores dele (feita por scripts/testes/fazer_folhas.gd).
+static var _folhas := {}
+static var _vestidos := [-1, -1]
+static func folha(reino: int) -> Texture2D:
+	if not _folhas.has(reino):
+		_folhas[reino] = load("res://imagens/gente_%d.png" % reino)
+	return _folhas[reino]
+
+
+static func fazer_folha(reino: int) -> Image:
+	_reino = reino
+	var dados := PackedByteArray()
+	dados.resize(LARG * FOLHA_LINHAS * CA * 4)
+	for ti in TIPOS.size():
+		for v in N_VAR:
+			var pal := _paleta(TIPOS[ti], reino, v)
+			for vista in 3:
+				for pose in 4:
+					var g := _compor(TIPOS[ti], v, vista, pose)
+					var o := origem(ti, 0, v, vista, pose)
+					_pintar(g, pal, dados, int(o.x), int(o.y), false)
+					if vista == DIREITA:
+						var o2 := origem(ti, 0, v, ESQUERDA, pose)
+						_pintar(g, pal, dados, int(o2.x), int(o2.y), true)
+	_reino = 0
+	return Image.create_from_data(LARG, FOLHA_LINHAS * CA, false, Image.FORMAT_RGBA8, dados)
 
 
 static func preparar() -> void:
@@ -195,22 +281,31 @@ static func preparar() -> void:
 		return
 	var dados := PackedByteArray()
 	dados.resize(LARG * ALT * 4)
-	for ti in TIPOS.size():
-		var tipo := TIPOS[ti]
-		for v in N_VAR:
-			var paletas := [_paleta(tipo, 0, v), _paleta(tipo, 1, v)]
-			for vista in 3:
-				for pose in 4:
-					var g := _compor(tipo, v, vista, pose)
-					for lado in 2:
-						var o := origem(ti, lado, v, vista, pose)
-						_pintar(g, paletas[lado], dados, int(o.x), int(o.y), false)
-						if vista == DIREITA:
-							var o2 := origem(ti, lado, v, ESQUERDA, pose)
-							_pintar(g, paletas[lado], dados, int(o2.x), int(o2.y), true)
 	_img = Image.create_from_data(LARG, ALT, false, Image.FORMAT_RGBA8, dados)
 	_aderecos()
+	for c in range(1, 6):
+		var im := (load("res://imagens/copas_%d.png" % c) as Texture2D).get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		for k in 3:
+			_guardar("copa_%d_%d" % [c, k], im.get_region(Rect2i(k * 42, 0, 42, mini(62, im.get_height()))), Vector2(21, 52))
 	atlas = ImageTexture.create_from_image(_img)
+	vestir(0, 1)
+
+
+## Põe no atlas da batalha os bonecos dos dois reinos que vão lutar.
+static func vestir(meu: int, deles: int) -> void:
+	if _vestidos == [meu, deles]:
+		return
+	_vestidos = [meu, deles]
+	for l in 2:
+		var im := folha([meu, deles][l]).get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		_img.blit_rect(im, Rect2i(0, 0, LARG, FOLHA_LINHAS * CA), Vector2i(0, l * FOLHA_LINHAS * CA))
+	atlas.update(_img)
 
 
 ## A imagem inteira, para testes.
@@ -252,7 +347,7 @@ static func _h(x0: int, x1: int, y: int, k: String) -> Array:
 static func _compor(tipo: String, variante: int, vista: int, pose: int) -> PackedByteArray:
 	var g := PackedByteArray()
 	g.resize(CL * CA)
-	if tipo == "cavalaria" or tipo == "general":
+	if tipo in MONTADOS:
 		_compor_cavalo(g, tipo, variante, vista, pose)
 	else:
 		_compor_peao(g, tipo, variante, vista, pose)
@@ -262,6 +357,9 @@ static func _compor(tipo: String, variante: int, vista: int, pose: int) -> Packe
 
 static func _kit(tipo: String, v: int, chave: String) -> Variant:
 	var x: Variant = (KITS[tipo] as Dictionary).get(chave, "")
+	var proprio: Dictionary = (KITS_REINO.get(_reino, {}) as Dictionary).get(tipo, {})
+	if proprio.has(chave):
+		x = proprio[chave]
 	if x is Array:
 		return (x as Array)[v % (x as Array).size()]
 	return x
@@ -401,6 +499,13 @@ static func _equipamento(tipo: String, v: int, vista: int, pose: int) -> Array:
 			depois.append([_escudo_costas(4), 7, 10])
 		else:
 			depois.append([REDONDO_LADO, 9, 10])
+	elif escudo == "grande":
+		if vista == FRENTE:
+			depois.append([_escudo_redondo(5), -4, 9])
+		elif vista == COSTAS:
+			depois.append([_escudo_costas(5), 6, 9])
+		else:
+			depois.append([[".w.", "wow", "wow", "wow", "woo", "wiO", "wOO", "wOw", "wOw", "wOw", ".w."], 9, 9])
 	elif escudo == "amendoa":
 		if vista == FRENTE:
 			depois.append([AMENDOA, -2, 9])
@@ -459,6 +564,52 @@ static func _equipamento(tipo: String, v: int, vista: int, pose: int) -> Array:
 				else:
 					depois.append(_v(c3, 4, 16, "w"))
 					depois.append([["Ii.", "IIi", "IIi", "Ii."], c3 + 1, 3])
+		"machadao":
+			var folha_m := ["II.II", "IIiII", "IIqII", "iIqIi", "i.q.i"]
+			if vista == DIREITA:
+				if atq:
+					depois.append(_h(2, 16, 14, "w"))
+					depois.append([["iII", ".II", "qqq", ".II", "iII"], 14, 12])
+				else:
+					antes.append(_v(8, -4, 19, "w"))
+					depois.append([folha_m, 6, -7])
+			else:
+				var cm := 11 if vista == FRENTE else 1
+				if atq:
+					depois.append(_v(cm, -4, 13, "w"))
+					depois.append([folha_m, cm - 2, -8])
+				else:
+					depois.append(_v(cm, -2, 20, "w"))
+					depois.append([folha_m, cm - 2, -6])
+		"katana", "alfange":
+			var lam := ["..i", ".iI", ".iI", ".iI", "iI.", "iI.", "iI.", "I.."] if arma == "katana" else [".ii", "iiI", "iiI", "iI.", "iI."]
+			if vista == DIREITA:
+				if atq:
+					depois.append([["......iii", "gqiiiiIII", "g.IIII..."], 7, 11])
+				else:
+					antes.append([lam, 7, 5 if arma == "katana" else 8])
+					depois.append([["gg", ".q"], 6, 13])
+			else:
+				var ck := 11 if vista == FRENTE else 0
+				if atq:
+					depois.append([lam, ck, 2 if arma == "katana" else 5])
+					depois.append([["gg", "q."], ck - 1, 10])
+				else:
+					depois.append([["gg.", ".iI", ".iI", ".iI", ".iI", ".iI", "..i"], ck - 1, 13])
+		"besta":
+			var virotes := ["i.i", "qqq", "qqq", "qqq", "qqq"]
+			if vista == COSTAS:
+				depois.append([virotes, 7, 12])
+				depois.append([["w...........w", ".wwwwwwwwwww."], 0, 9 if atq else 14])
+			elif vista == FRENTE:
+				antes.append([virotes, -1, 13])
+				depois.append([["...i...", "w..q..w", "wwwqwww", "...q...", "...q..."] if atq else ["...q...", "...q...", "wwwqwww", "w..q..w"], 3, 11 if atq else 14])
+			else:
+				antes.append([virotes, 2, 13])
+				if atq:
+					depois.append([["......ww", "qqqqqqqwi", "......ww"], 6, 12])
+				else:
+					depois.append([["......w", ".qqqqqw", "q.....w"], 5, 14])
 		"arco":
 			var arco := ["w.", ".w", ".w", ".w", ".w", ".w", ".w", ".w", ".w", ".w", ".w", "w."]
 			var aljava := ["e.e", "eee", "qqq", "qWq", "qqq", "qWq", "qqq", ".q."]
@@ -484,6 +635,8 @@ static func _equipamento(tipo: String, v: int, vista: int, pose: int) -> Array:
 
 static func _compor_cavalo(g: PackedByteArray, tipo: String, v: int, vista: int, pose: int) -> void:
 	var general := tipo == "general"
+	var tem_arco := tipo == "arqcav"
+	var carro := tipo == "carros"
 	var pernas := pose if pose < 3 else 1
 	var atq := pose == ATAQUE
 	var topo := int(PE.y) - 15
@@ -504,7 +657,16 @@ static func _compor_cavalo(g: PackedByteArray, tipo: String, v: int, vista: int,
 		_por(g, _tronco(DIREITA, corpo).slice(0, 7), bx, ty)
 		_cabeca(g, tipo, v, DIREITA, bx, ty - 8)
 		_por(g, ["ll", "ll", "ll", "ff", "fff"], bx + 5, dorso)
-		if atq:
+		if carro:
+			# a caixa do carro e a roda, atrás do cavalo
+			_por(g, ["gxxxxxxg.", "xxxexxxx.", "xxxxxxxx.", "XXXXXXXXX"], 3, dorso)
+			_por(g, ["..wwww..", ".w.ww.w.", "w..ww..w", "wwwggwww", "wwwggwww", "w..ww..w", ".w.ww.w.", "..wwww.."], 3, dorso + 1 + (pernas % 2) * 0)
+		if tem_arco:
+			_por(g, ["w.", ".w", ".w", ".w", ".w", ".w", ".w", ".w", ".w", "w."], bx + 11, ty - 1)
+			if atq:
+				_por(g, _h(0, 7, 0, "w")[0], bx + 6, ty + 3)
+				_por(g, ["i"], bx + 14, ty + 3)
+		elif atq:
 			_por(g, _h(0, 20, 0, "w")[0], bx + 2, ty + 5)
 			_por(g, ["ii..", "iIii", "ii.."], bx + 22, ty + 4)
 		else:
@@ -530,7 +692,14 @@ static func _compor_cavalo(g: PackedByteArray, tipo: String, v: int, vista: int,
 			_por(g, ["x.........x", "x.........x", "X.........X"], OX + 1, topo + 8)
 		else:
 			_por(g, ["x.........x", "X.........X"], OX + 1, topo + 8)
-		if atq and frente:
+		if carro and not frente:
+			_por(g, ["gxxxxxxxxxxxg", "xxxxxxexxxxxx", "xxxxxxxxxxxxx", "XXXXXXXXXXXXX", "w...........w", "w...........w", "w...........w"], OX, dorso + 1)
+		elif carro:
+			_por(g, ["w", "w", "w", "w", "w"], OX - 1, dorso + 5)
+			_por(g, ["w", "w", "w", "w", "w"], OX + 13, dorso + 5)
+		if tem_arco:
+			_por(g, ["w.", ".w", ".w", ".w", ".w", ".w", ".w", ".w", "w."], OX + 12, ty2)
+		elif atq and frente:
 			_por(g, _v(0, 0, 9, "w")[0], OX + 11, ty2 + 6)
 			_por(g, [".i.", "iii", ".i."], OX + 10, ty2 + 16)
 		elif atq:
@@ -647,6 +816,36 @@ static func _paleta(tipo: String, lado: int, v: int) -> Array:
 			p["b"] = [Color("8a5a36"), Color("4a4048"), Color("a87848")][v]
 			p["B"] = [Color("603c24"), Color("2e2830"), Color("7a5230")][v]
 			p["n"] = [Color("2a1c16"), Color("18151c"), Color("e8dcc0")][v]
+		"machados":
+			p["h"] = Color("a9b1bb")
+			p["e"] = Color("efe4c8")
+		"falange":
+			p["a"] = Color("d9a84e")
+			p["A"] = Color("9c7028")
+			p["h"] = Color("d2a24a")
+			p["H"] = Color("966a26")
+			p["c"] = cor
+		"carros":
+			p["a"] = Color("e8ddc4")
+			p["A"] = Color("b8a888")
+			p["h"] = Color("f0dca0")
+			p["b"] = [Color("e6e0d2"), Color("b98a58"), Color("4a4048")][v]
+			p["B"] = [Color("b0a898"), Color("8a6038"), Color("2e2830")][v]
+			p["w"] = Color("c08a3e")
+		"retentores", "arqcav":
+			p["a"] = cor
+			p["A"] = escura
+			p["h"] = Color("3a3644") if v != 2 else Color("d8bc74")
+			p["H"] = Color("23202c") if v != 2 else Color("a88c4c")
+			p["b"] = [Color("6a4a38"), Color("2e2a30"), Color("c9b89a")][v]
+			p["B"] = [Color("48301f"), Color("1c1a20"), Color("98886c")][v]
+		"besteiros":
+			p["h"] = Color("b4bcc6")
+		"corsarios":
+			p["t"] = [cor, Color("8a2f2f"), Color("e6dcc4")][v]
+			p["T"] = [escura, Color("5a1f22"), Color("a89c80")][v]
+			p["n"] = Color("241d26")
+			p["l"] = [Color("5a5148"), Color("8a7a5a"), Color("3a3a4a")][v]
 		"general":
 			p["a"] = Color("e3c46a")
 			p["A"] = Color("a8822e")
@@ -658,6 +857,20 @@ static func _paleta(tipo: String, lado: int, v: int) -> Array:
 			p["n"] = [Color("f6f1e6"), Color("8a8478"), Color("f0e8d0")][v]
 			p["X"] = Color("e2b04a")
 			p["d"] = Color("3a3436")
+	var elmo_r: String = _kit(tipo, v, "elmo")
+	if elmo_r == "conico":
+		p["h"] = Color("d8bc74")
+		p["H"] = Color("a88c4c")
+	elif elmo_r == "nemes":
+		p["h"] = Color("f0dca0")
+	elif elmo_r == "crista":
+		p["h"] = Color("d2a24a")
+		p["H"] = Color("966a26")
+	elif elmo_r == "kabuto" and tipo != "retentores" and tipo != "arqcav":
+		p["h"] = Color("4a4454")
+		p["H"] = Color("2a2632")
+	elif elmo_r == "lenco" or elmo_r == "chapeu":
+		p["n"] = Color("241d26") if tipo != "general" else Color("2a2230")
 	var out := {}
 	var claro := {}
 	var escuro := {}

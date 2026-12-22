@@ -427,7 +427,7 @@ func _fazer_menu() -> void:
 	folha_c.add_child(cc)
 	cc.add_child(_rotulo(Lingua.t("Campanha"), 37, Tema.OSSO, Tema.pixel))
 	cc.add_child(_ornamento())
-	var pc := _paragrafo(Lingua.t("O mapa das terras de Aldermar e Korvath. Leva a tua hoste pelas estradas, caça os bandos que saqueiam as tuas aldeias e trava a hoste grande de Korvath antes que chegue à tua capital."), 14, Tema.CLARO)
+	var pc := _paragrafo(Lingua.t("Dois continentes, oito reinos e um mar de piratas. Começas com dez companheiros e uma bolsa pequena: aceita trabalhos, comercia, junta gente, compra navios e serve um reino, ou nenhum."), 14, Tema.CLARO)
 	pc.custom_minimum_size = Vector2(390, 0)
 	cc.add_child(pc)
 	var lc := HBoxContainer.new()
@@ -894,8 +894,8 @@ func _pintar_balanca(ci: Control) -> void:
 	var bx := (w - bw) / 2.0
 	var by := h / 2.0 - 5.0
 	var f := Tema.texto_forte
-	var nome_a := Lingua.t(String(Cenarios.LADOS[0]["nome"]))
-	var nome_b := Lingua.t(String(Cenarios.LADOS[1]["nome"]))
+	var nome_a := Lingua.t(String(jogo.campo.cen["lados"][0]["nome"]))
+	var nome_b := Lingua.t(String(jogo.campo.cen["lados"][1]["nome"]))
 	var ta := "%s  %d" % [nome_a, a]
 	var la := f.get_string_size(ta, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	ci.draw_string(f, Vector2(bx - 12.0 - la, h / 2.0 + 6.0), ta, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Tema.AZUL_TINTA)
@@ -1031,7 +1031,7 @@ func _pintar_icone_painel(ci: Control) -> void:
 		tipo = u.tipo.chave
 	elif not _varias.is_empty():
 		lado = _varias[0].lado
-	var eq: Dictionary = Tema.EQUIPAS[lado]
+	var eq: Dictionary = Tema.equipa(lado)
 	var cx := Tema.caixa(eq["escura"], eq["clara"], 6, 0.0, 0.0)
 	ci.draw_style_box(cx, Rect2(Vector2.ZERO, ci.size))
 	if tipo != "":

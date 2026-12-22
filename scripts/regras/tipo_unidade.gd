@@ -29,6 +29,7 @@ var cunha := false           ## sabe formar em cunha (cavalaria)
 var impetuoso := false       ## persegue quem foge sem esperar ordens
 var alcance := 0.0           ## 0 = não atira
 var flechas := 0             ## salvas que traz
+var perfura := 0.0           ## quanto do tiro passa pela armadura (bestas)
 var recarga := 0.0           ## segundos entre salvas
 var aura := 0.0              ## raio da presença do general
 var descricao := ""

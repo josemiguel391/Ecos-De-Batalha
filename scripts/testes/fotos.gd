@@ -30,10 +30,10 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _acampamento()
 		"mundo":
 			await _mundo()
-		"capital":
-			await _capital()
-		"mapa":
-			await _mapa()
+		"mar":
+			await _mar()
+		"terras":
+			await _terras()
 		"opcoes":
 			jogo.voltar_ao_menu()
 			await _espera(1.5)
@@ -413,109 +413,169 @@ func _corpo() -> void:
 	await _foto("corpo_largo")
 
 
-## Passeio pelos reinos, com tudo descoberto.
+## Passeio pelo mundo, com tudo descoberto.
+func _pronto() -> void:
+	await _espera(0.3)
+	while jogo.mapa.a_cozer():
+		await _espera(0.1)
+	await _espera(0.35)
+
+
+func _ir(x: float, y: float, z: int) -> void:
+	var mp := jogo.mapa
+	mp.ver_mundo(false)
+	mp.zoom = z
+	mp._ajustar_ecra()
+	mp.centro = mp._p(x, y)
+	mp._centro_alvo = mp.centro
+	await _pronto()
+
+
 func _mundo() -> void:
 	Input.warp_mouse(Vector2(1300, 380))
 	jogo.comecar_campanha()
 	var mp := jogo.mapa
+	var m := jogo.mundo
 	var ui := jogo.interface.painel_mapa
-	while mp.a_cozer():
-		await _espera(0.2)
-	var im := mp._forno.get_texture().get_image()
-	im.convert(Image.FORMAT_RGB8)
-	im.resize(2400, int(2400.0 * im.get_height() / im.get_width()), Image.INTERPOLATE_LANCZOS)
-	im.save_png(pasta.path_join("mundo_inteiro.png"))
-	jogo.mundo.explorado.fill(255)
-	jogo.mundo._fixa.fill(255)
-	jogo.mundo._ver(0.0)
+	mp.pausa = true
+	await _pronto()
+	await _foto("a_inicio")
+	mp.ver_mundo(true)
+	await _espera(0.4)
+	await _foto("a_mundo")
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	m._ver(0.0)
+	for h in m.hostes:
+		h.a_vista = true
 	mp._tex_exp = []
-	mp.pausa = true
+	await _espera(0.4)
+	await _foto("a_mundo_aberto")
+	mp.ver_mundo(false)
 	ui.tudo.visible = false
-	for c: Array in [["korvath", 4300, 1430, 10.0, 2, -200], ["korvath_noite", 4300, 1430, 22.5, 2, -200], ["skjoldheim", 1450, 1180, 11.0, 2, -160], ["helara", 1300, 3700, 15.0, 2, -190], ["nefaris", 7150, 3850, 14.0, 2, -160], ["shenhai", 7150, 1450, 12.0, 2, -190],
-			["guarda", 2850, 3060, 14.0, 2, -70], ["ravnfjord", 2950, 640, 14.0, 2, -70], ["mirtos", 800, 4500, 14.0, 2, -70], ["kharun", 6800, 4600, 14.0, 2, -70], ["kiyomi", 6500, 700, 14.0, 2, -70], ["cinzal", 5560, 1760, 14.0, 2, -70],
-			["arvore", 3260, 4420, 14.0, 2, -80], ["vulcao", 4980, 1000, 18.5, 2, -40], ["vale", 1500, 2050, 12.0, 1, 0], ["pilares", 7500, 1050, 14.0, 1, 0], ["dragao", 3660, 760, 14.0, 2, 0], ["deserto", 6900, 3900, 14.0, 1, 0], ["costa", 700, 4100, 18.4, 1, 0]]:
-		mp.m.hora = c[3]
-		mp.zoom = c[4]
-		mp._ajustar_ecra()
-		mp.centro = mp._p(c[1], c[2]) + Vector2(0, c[5])
-		mp._centro_alvo = mp.centro
-		await _espera(0.35)
+	for c: Array in [["b_serenna", "Serenna", 0, -330, 14.0, 2], ["b_caveira", "Porto Caveira", 0, -330, 18.7, 2], ["b_fiorino", "Porto Fiorino", 0, -150, 14.0, 2], ["b_enseada", "Enseada do Enforcado", 0, -150, 22.0, 2], ["b_korvath", "Korvath", 100, 0, 18.0, 1],
+			["b_skjold", "Skjoldheim", 0, -300, 12.0, 1], ["b_helara", "Helara", 0, -200, 12.0, 1], ["b_nefaris", "Nefaris", -200, 0, 12.0, 1], ["b_shenhai", "Shenhai", 0, 0, 12.0, 1], ["b_aldermar", "Torre de Aldermar", 0, 0, 12.0, 1], ["b_portao", "Portão de Cinza", 0, 300, 12.0, 1], ["b_medjara", "Medjara", -200, 300, 12.0, 1]]:
+		var p: Dictionary = m.pov[m.pov_de(c[1])]
+		m.hora = c[4]
+		await _ir(float(p["x"]) + c[2], float(p["y"]) + c[3], c[5])
 		await _foto(c[0])
-
-
-func _capital() -> void:
-	Input.warp_mouse(Vector2(1390, 300))
-	jogo.comecar_campanha()
-	var mp := jogo.mapa
-	var ui := jogo.interface.painel_mapa
-	mp.pausa = true
-	while mp.a_cozer():
-		await _espera(0.2)
-	for c: Array in [["capital_dia", 14.0, 2, -212.0], ["capital_tarde", 18.9, 2, -212.0], ["capital_noite", 22.5, 2, -212.0], ["capital_perto", 10.0, 3, -90.0], ["mapa_todo", 11.0, 1, -260.0]]:
-		mp.m.hora = c[1]
-		mp.zoom = c[2]
-		mp._ajustar_ecra()
-		mp.centro = mp._p(4150, 3560) + Vector2(0, c[3])
-		mp._centro_alvo = mp.centro
-		ui.tudo.visible = c[2] == 1
-		await _espera(0.5)
-		await _foto(c[0])
+	m.hora = 14.0
+	for ps: Array in [["c_ponte", 7, 2], ["c_costa", Vector2(2300, 9800), 1], ["c_atois", Vector2(8300, 9900), 1], ["c_fiordes", Vector2(2400, 2300), 1]]:
+		var q: Vector2 = ps[1] if ps[1] is Vector2 else Vector2(Geografia.PONTES[ps[1]]["x"], Geografia.PONTES[ps[1]]["y"])
+		await _ir(q.x, q.y, ps[2])
+		await _foto(ps[0])
 	ui.tudo.visible = true
-	mp.zoom = 2
-	mp._ajustar_ecra()
-	mp.centro = mp._p(4600, 2500)
-	mp._centro_alvo = mp.centro
-	mp.pausa = false
-	mp.velocidade = 3.0
-	jogo.mundo.mandar_batedor(Vector2(4750, 2050))
-	jogo.mundo.mandar_batedor(Vector2(3500, 2250))
-	await _espera(3.2)
-	await _foto("batedores")
-	mp.centro = mp._p(3500, 2150)
-	mp._centro_alvo = mp.centro
-	await _espera(0.5)
-	await _foto("serras")
+	# navios no mar e o tempo que faz
+	var eu := m.jogador()
+	for h2 in m.hostes:
+		if h2.classe == "mercante" or h2.classe == "frota":
+			h2.a_andar = true
+			await _ir(h2.x, h2.y, 2)
+			await _foto("d_navios_%s" % h2.classe)
+			break
+	eu.em_pov = m.pov_de("Porto Fiorino")
+	eu.ouro = 1500
+	jogo.interface.painel_mapa.cidade.abrir(eu.em_pov)
+	for ab: String in ["gente", "mercado", "porto", "trabalhos", "senhor"]:
+		jogo.interface.painel_mapa.cidade._aba = ab
+		jogo.interface.painel_mapa.cidade.refazer()
+		await _espera(0.3)
+		await _foto("e_" + ab)
+	jogo.interface.painel_mapa.cidade.fechar()
 
 
-func _mapa() -> void:
+func _mar() -> void:
 	jogo.comecar_campanha()
-	var mp := jogo.mapa
-	while mp.a_cozer():
-		await _espera(0.2)
-	await _foto("mapa_1_capital")
-	mp.zoom = 1
-	mp._ajustar_ecra()
-	mp.centro = mp._p(4200, 2900)
-	mp._centro_alvo = mp.centro
-	await _espera(0.5)
-	await _foto("mapa_2_tudo")
-	mp.zoom = 2
-	mp._ajustar_ecra()
-	mp.centro = mp._p(4300, 1700)
-	mp._centro_alvo = mp.centro
-	await _espera(0.5)
-	await _foto("mapa_3_korvath")
-	mp.centro = mp._p(3180, 2600)
-	mp._centro_alvo = mp.centro
-	await _espera(0.5)
-	await _foto("mapa_4_ponte")
-	# deixa correr até os bandos saquearem e virem ter connosco
-	mp.velocidade = 8.0
-	var eu := jogo.mundo.jogador()
-	var bando: Hoste = jogo.mundo.hostes[2]
-	jogo.mundo.mandar_perseguir(eu, bando)
-	var n := 0
-	while jogo.mundo.encontro.is_empty() and n < 400:
-		await _espera(0.1)
-		mp.centro = mp._p(eu.x, eu.y)
-		mp._centro_alvo = mp.centro
-		n += 1
+	var m := jogo.mundo
+	jogo.mapa.pausa = true
+	var eu := m.jogador()
+	eu.navios = [Navios.novo("gale", m.rng), Navios.novo("nau", m.rng), Navios.novo("barca", m.rng), Navios.novo("brulote", m.rng)]
+	eu.unidades.append({"tipo": "besteiros", "nome": "x", "homens": 60, "max": 60})
+	eu.unidades.append({"tipo": "corsarios", "nome": "x", "homens": 80, "max": 80})
+	eu.unidades.append({"tipo": "pesada", "nome": "x", "homens": 80, "max": 84})
+	eu.x = 8700.0
+	eu.y = 9650.0
+	eu.no_mar = true
+	var eles := m.nova_hoste(8, "A Maré Negra", eu.x + 10.0, eu.y, [["corsarios", 0, 150], ["besteiros", 0, 50]])
+	eles.classe = "frota"
+	eles.no_mar = true
+	for t: String in ["gale", "barca", "barca", "dracar"]:
+		eles.navios.append(Navios.novo(t, m.rng))
+	eu.alvo_hoste = eles.id
+	eles.a_vista = true
+	jogo.mapa.zoom = 2
+	jogo.mapa.centro = jogo.mapa._p(eu.x, eu.y)
+	jogo.mapa._centro_alvo = jogo.mapa.centro
+	await _espera(1.5)
+	await _foto("m_0_mapa")
+	m._procurar_encontros()
 	await _espera(0.6)
-	await _foto("mapa_5_encontro")
+	await _foto("m_1_encontro")
 	jogo.interface.painel_mapa._enc.visible = false
 	jogo.batalha_do_mapa()
-	await _espera(1.5)
-	await _foto("mapa_6_batalha")
+	var nv := jogo.naval
+	await _espera(0.5)
+	await _foto("m_2_inicio")
+	nv.b.ia[0] = true
+	nv.pausa = false
+	nv.velocidade = 4.0
+	for k in 7:
+		await _espera(3.2)
+		var c := Vector2.ZERO
+		var q := 0
+		for n in nv.b.navios:
+			if n.vivo():
+				c += Vector2(n.x, n.y * 0.5)
+				q += 1
+		if q > 0:
+			nv._alvo = c / q
+			nv.centro = nv._alvo
+		await _espera(0.1)
+		await _foto("m_3_luta_%d" % k)
+	nv.velocidade = 20.0
+	var esp := 0
+	while not nv.b.acabou and esp < 200:
+		await _espera(0.2)
+		esp += 1
+	await _espera(0.5)
+	await _foto("m_4_fim")
+
+
+## Batalhas em cada terra e com cada tempo.
+func _terras() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	jogo.mapa.pausa = true
+	var eu := m.jogador()
+	eu.unidades = [{"tipo": "general", "nome": "Tu e os companheiros", "homens": 11, "max": 11}]
+	for t: String in ["falange", "machados", "retentores", "corsarios", "besteiros", "arqcav", "carros"]:
+		eu.unidades.append({"tipo": t, "nome": Tipos.de(t).nome, "homens": Tipos.de(t).homens, "max": Tipos.de(t).homens})
+	for c: Array in [["neve", "Skjoldheim", 2, "nevao"], ["cinza", "Korvath", 1, "cinza"], ["areia", "Nefaris", 4, "areia"], ["jardim", "Shenhai", 5, "chuva"], ["erva", "Torre de Aldermar", 9, "trovoada"], ["seca", "Helara", 3, "nevoeiro"], ["garganta", "Portas de Helara", 3, "limpo"], ["ponte", "Ponte dos Reis", 7, "limpo"]]:
+		var q := Vector2.ZERO
+		for ps: Dictionary in Mundo.PASSOS:
+			if ps["nome"] == c[1]:
+				q = Vector2(ps["x"], ps["y"])
+		if q == Vector2.ZERO:
+			q = m.porta(m.pov_de(c[1])) + Vector2(0, 60)
+		var eles: Hoste = null
+		for h in m.hostes:
+			if h.lado == int(c[2]) and h.classe in ["hoste", "salteadores"]:
+				eles = h
+		eles.x = q.x
+		eles.y = q.y
+		eu.x = q.x
+		eu.y = q.y
+		m.encontro = {"a": eu.id, "b": eles.id, "quem": 1, "mar": false}
+		var cen := Cenarios.de_encontro(m, eu, eles, 1, 7)
+		cen["ceu"] = c[3]
+		jogo._mostrar_mapa(false)
+		jogo.estado = "batalha"
+		jogo.campo.preparar(cen, {"dificuldade": 1, "semente": 7}, false)
+		jogo.interface.mostrar_batalha(true)
+		jogo.campo.comecar()
+		await _espera(4.0)
+		await _foto("t_" + String(c[0]))
+	m.encontro = {}
 
 
 func _acampamento() -> void:

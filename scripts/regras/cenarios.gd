@@ -193,34 +193,51 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 	var t := m.terreno
 	var terreno := {"colinas": [], "florestas": [], "ecos": []}
 	var tipo := "Batalha campal"
-	# rio: se se encontraram junto ao rio, o rio atravessa o campo, com dois vaus
-	var junto_rio := t.tem_rio and t._dist_ao_rio(cx, cy) < 230.0
+	# os sítios apertados do mundo dão campos apertados
+	var aperto := {}
+	for ps: Dictionary in Mundo.PASSOS:
+		if ps["tipo"] != "estreito" and Vector2(cx, cy).distance_to(Vector2(ps["x"], ps["y"])) < 260.0:
+			aperto = ps
+	var na_ponte: bool = aperto.get("tipo", "") == "ponte"
+	var na_garganta: bool = aperto.get("tipo", "") == "passo"
+	# rio: se se encontraram junto ao rio, o rio atravessa o campo: com dois vaus, ou com uma só ponte
+	var junto_rio := na_ponte or t._dist_ao_rio(cx, cy) < 90.0
 	if junto_rio:
 		tipo = "Travessia"
 		var y0 := 475.0 + r.randf_range(-30, 30)
 		var pts: Array = []
 		var x := -80.0
 		while x <= 1880.0:
-			pts.append(Vector2(x, y0 + sin(x / 300.0 + r.randf() * 0.4) * 28.0))
+			pts.append(Vector2(x, y0 + sin(x / 300.0 + r.randf() * 0.4) * (0.0 if na_ponte else 28.0)))
 			x += 280.0
 		var v1 := r.randf_range(380.0, 700.0)
 		var v2 := r.randf_range(1100.0, 1420.0)
-		terreno["rio"] = {"largura": 100.0, "nome": "Rio Corvo", "pontos": pts,
-			"vaus": [{"x": v1, "y": y0, "r": 105.0}, {"x": v2, "y": y0, "r": 105.0}]}
+		var vaus := [{"x": v1, "y": y0, "r": 105.0}, {"x": v2, "y": y0, "r": 105.0}]
+		if na_ponte:
+			tipo = "Ponte"
+			vaus = [{"x": 900.0, "y": y0, "r": 118.0}]
+		terreno["rio"] = {"largura": 100.0, "nome": "Rio Corvo", "pontos": pts, "vaus": vaus}
 	# colinas e matas: tantas quantas houver à volta no mapa (pelo menos uma de cada, para o campo não ser liso)
-	var n_col := 0
-	for k in t.colinas:
-		if Vector2(cx, cy).distance_to(Vector2(float(k["x"]), float(k["y"]))) < float(k["rx"]) + 450.0:
-			n_col += 1
+	var n_col := 1 if r.randf() < 0.6 else 0
 	var n_mat := 0
-	for f in t.florestas:
-		if Vector2(cx, cy).distance_to(Vector2(float(f["x"]), float(f["y"]))) < float(f["rx"]) + 450.0:
+	for o: Vector2 in [Vector2(0, 0), Vector2(300, 0), Vector2(-300, 0), Vector2(0, 300), Vector2(0, -300)]:
+		if t.na_floresta(cx + o.x, cy + o.y):
 			n_mat += 1
-	if Mundo.na_serra(cx, cy, 350.0):
-		n_col += 1
-	n_col = clampi(n_col + (1 if r.randf() < 0.6 else 0), 1, 3)
-	n_mat = clampi(n_mat + (1 if r.randf() < 0.5 else 0), 1, 3)
-	var no_alto := t.altura(cx, cy) > 0.3
+		if TerrenoMundo.marcas(cx + o.x, cy + o.y) & (TerrenoMundo.MONTE | TerrenoMundo.SERRA):
+			n_col += 1
+	var terra := TerrenoMundo.regiao(cx, cy)
+	n_col = clampi(n_col, 1, 3)
+	n_mat = clampi(n_mat + (1 if r.randf() < 0.5 else 0), 0 if terra in [3, 7] else 1, 3)
+	var no_alto := TerrenoMundo.marcas(cx, cy) & TerrenoMundo.MONTE != 0 and not na_garganta
+	if na_garganta:
+		# uma garganta: encostas de um lado e do outro, com mata cerrada, e um corredor ao meio
+		tipo = "Desfiladeiro"
+		for ld: float in [-1.0, 1.0]:
+			for k in 3:
+				terreno["colinas"].append({"x": 900.0 + ld * (640.0 + r.randf_range(-30, 50)), "y": 170.0 + k * 305.0, "rx": 330.0, "ry": 190.0, "rot": 0.0, "h": 1.05})
+			terreno["florestas"].append({"x": 900.0 + ld * 760.0, "y": 475.0 + r.randf_range(-60, 60), "rx": 170.0, "ry": 330.0, "rot": 0.0})
+		n_col = 0
+		n_mat = 0
 	if no_alto and not junto_rio:
 		tipo = "Defesa" if atacante == 1 else "Assalto"
 		# encontraram-se numa colina: quem defende fica no alto
@@ -241,15 +258,17 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 		if junto_rio and absf(my - 475.0) < 140.0:
 			my += 220.0 if my > 475.0 else -220.0
 		terreno["florestas"].append({"x": mx, "y": my, "rx": r.randf_range(130, 210), "ry": r.randf_range(95, 145), "rot": r.randf_range(-0.3, 0.3)})
-	if m.na_estrada(cx, cy, 300.0):
-		var ex := r.randf_range(600.0, 1200.0)
+	if m.na_estrada(cx, cy, 80.0) or na_garganta or na_ponte:
+		var ex := 900.0 if na_garganta or na_ponte else r.randf_range(600.0, 1200.0)
 		terreno["estrada"] = {"largura": 12.0, "pontos": [Vector2(ex - 80, -420), Vector2(ex, 160), Vector2(ex + 60, 480), Vector2(ex - 30, 780), Vector2(ex + 40, 1420)]}
 	var perto := m.povoacao_mais_perto(cx, cy)
-	var nome := Lingua.t("Batalha junto a %s") % Lingua.t(String(m.pov[perto]["nome"])) if perto >= 0 else Lingua.t("Batalha no campo")
+	var nome := Lingua.t(String(m.pov[perto]["nome"])) if perto >= 0 else Lingua.t("Batalha no campo")
+	if not aperto.is_empty():
+		nome = Lingua.t(String(aperto["nome"]))
 	var cen := {
-		"id": "mapa_%d" % semente, "nome": nome, "lugar": String(m.pov[perto]["nome"]) if perto >= 0 else "",
+		"id": "mapa_%d" % semente, "terra": terra, "ceu": m.tempo_em(cx, cy), "reinos": [0, eles.lado], "nome": nome, "lugar": String(m.pov[perto]["nome"]) if perto >= 0 else "",
 		"tipo": tipo, "resumo": "", "intro": "", "dica": "",
-		"tamanho": Vector2(1800, 950), "lados": LADOS,
+		"tamanho": Vector2(1800, 950), "lados": [{"nome": "Tu", "hoste": "A tua companhia"}, {"nome": Mundo.REINOS[eles.lado]["curto"], "hoste": eles.nome}],
 		"ia": {"postura": "atacar" if atacante == 1 or eles.forca() > eu.forca() * 1.1 else "defender"}, "ia_montra": "atacar",
 		"terreno": terreno,
 		"exercitos": [_dispor(eu, 0, r), _dispor(eles, 1, r)],
@@ -268,17 +287,17 @@ static func _dispor(h: Hoste, lado: int, r: RandomNumberGenerator) -> Array:
 		var u: Dictionary = h.unidades[i]
 		if int(u["homens"]) <= 0:
 			continue
-		match String(u["tipo"]):
-			"arqueiros":
+		match Tipos.de(String(u["tipo"])).papel:
+			"tiro":
 				tiro.append(i)
-			"cavalaria":
+			"cav":
 				cav.append(i)
 			"general":
 				gen.append(i)
 			_:
 				linha.append(i)
 	# a infantaria mais pesada ao meio, as levas nas pontas
-	var peso := {"pesada": 0, "lanceiros": 1, "levas": 2}
+	var peso := {"falange": 0, "pesada": 0, "retentores": 0, "machados": 1, "lanceiros": 1, "corsarios": 1, "levas": 2}
 	linha.sort_custom(func(a: int, b: int) -> bool: return int(peso.get(h.unidades[a]["tipo"], 1)) < int(peso.get(h.unidades[b]["tipo"], 1)))
 	var ordem_meio: Array[int] = []
 	for k in linha.size():

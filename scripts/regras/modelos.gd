@@ -16,6 +16,10 @@ const M := {
 	"mirtos": {"pe": Vector2(145, 217), "meio": Vector2(0, -130), "raio": Vector2(130, 108), "luzes": true},
 	"kharun": {"pe": Vector2(145, 207), "meio": Vector2(0, -137), "raio": Vector2(134, 112), "luzes": true},
 	"kiyomi": {"pe": Vector2(145, 241), "meio": Vector2(0, -137), "raio": Vector2(140, 116), "luzes": true},
+	"serenna": {"pe": Vector2(240, 436), "meio": Vector2(0, -220), "raio": Vector2(220, 178), "luzes": true},
+	"fiorino": {"pe": Vector2(150, 245), "meio": Vector2(0, -146), "raio": Vector2(146, 112), "luzes": true},
+	"caveira": {"pe": Vector2(235, 405), "meio": Vector2(0, -212), "raio": Vector2(206, 168), "luzes": true},
+	"enseada": {"pe": Vector2(145, 221), "meio": Vector2(0, -140), "raio": Vector2(136, 106), "luzes": true},
 	"aldeia_0": {"pe": Vector2(75, 106), "meio": Vector2(0, -50), "raio": Vector2(60, 44), "luzes": true},
 	"aldeia_1": {"pe": Vector2(75, 106), "meio": Vector2(0, -50), "raio": Vector2(60, 44), "luzes": true},
 	"aldeia_2": {"pe": Vector2(75, 106), "meio": Vector2(0, -50), "raio": Vector2(60, 44), "luzes": true},
@@ -47,4 +51,7 @@ const M := {
 	"serra_6": {"pe": Vector2(158, 173), "meio": Vector2(0, 0), "raio": Vector2(150, 95), "luzes": false},
 	"serra_7": {"pe": Vector2(133, 159), "meio": Vector2(0, 0), "raio": Vector2(125, 85), "luzes": false},
 	"serra_8": {"pe": Vector2(73, 98), "meio": Vector2(0, 0), "raio": Vector2(65, 50), "luzes": false},
+	"serra_9": {"pe": Vector2(158, 173), "meio": Vector2(0, 0), "raio": Vector2(150, 95), "luzes": false},
+	"serra_10": {"pe": Vector2(133, 159), "meio": Vector2(0, 0), "raio": Vector2(125, 85), "luzes": false},
+	"serra_11": {"pe": Vector2(73, 98), "meio": Vector2(0, 0), "raio": Vector2(65, 50), "luzes": false},
 }

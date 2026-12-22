@@ -3,7 +3,7 @@
 Batalhas em tempo real com pausa, em pixel art e vista inclinada. Ganha quem quebra a moral do outro,
 não quem mata mais: flancos, terreno, cansaço e o general contam mais do que os números.
 
-Isto é a primeira iteração do jogo: **só a batalha**. Mapa, batedores, cerco e fações vêm depois.
+Já há batalhas em terra e no mar e uma campanha num mundo aberto. Cercos e a vida dentro da cidade vêm depois.
 
 ## Jogar a versão mais recente (sem Godot)
 
@@ -42,16 +42,20 @@ Não é preciso instalar mais nada: os bonecos, as árvores e o chão são desen
 
 Nas **Opções** (menu principal ou pausa) escolhe-se a língua (português ou inglês), o volume do som e se o rato nas bordas do ecrã move a câmara; também lá estão os controlos.
 
-## Campanha (mapa do mundo)
+## Campanha (o mundo de Vharn)
 
-No menu, **Nova campanha** abre o mapa do mundo, com seis reinos: Aldermar (o teu), Korvath (o inimigo), Skjold, Helara, Rio Dourado e Harmonia Eterna. Os últimos quatro estão em paz contigo: podes descansar nas cidades deles. Clique direito no chão para marchar, numa hoste inimiga para a atacar, numa povoação tua para descansar e recrutar. Espaço pausa, 1/2/3 mudam a velocidade do tempo, C centra a câmara na tua hoste. Quando duas hostes se encontram escolhes: dar batalha, deixar os capitães decidir ou recuar. As perdas da batalha ficam na hoste.
+No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, à porta de uma aldeia. Dois continentes, ilhas, oito reinos (Aldermar, Korvath, Skjold, Helara, Rio Dourado, Harmonia Eterna, a República de Serenna e os piratas da Irmandade da Caveira) e bandos de salteadores.
 
-Só se vê o que está perto da tua hoste, das tuas povoações e dos batedores (B e depois clique no mapa, ou o botão em baixo à direita). O mapa pequeno mostra tudo e leva-te lá com um clique. A campanha guarda-se sozinha; no menu, **Continuar** retoma-a. Em Marechal, sair a meio de uma batalha conta como retirada.
+- Clique direito no chão para andar, numa povoação para lá ir, em alguém para ir atrás. Espaço pausa, 1/2/3 muda a velocidade. **M** (ou a roda do rato até ao fim) mostra o mundo inteiro com as rotas de comércio.
+- Nas povoações alista-se gente, compra-se barato para vender caro noutro reino, arranjam-se trabalhos e, nos portos, navios. Paga-se soldo todos os dias.
+- Com navios que cheguem para todos, embarca-se em qualquer praia. No mar as batalhas são entre navios: abalroar, abordar, atirar de longe, e navios de fogo. O vento conta.
+- Podes jurar serviço a um reino: as guerras dele passam a ser tuas, paga-te por dia e pode dar-te uma aldeia. Os reinos têm hostes, fazem guerra e paz, e tomam cidades secundárias uns aos outros.
+- Passos de montanha, pontes e estreitos são os sítios por onde tudo passa: é lá que esperam bandidos e piratas, e os campos de batalha são apertados a condizer.
+- O tempo muda (chuva, trovoada, neve, nevão, areia, cinza, nevoeiro) e mexe no andar, na vista, nas flechas e nas cargas.
 
-As cidades, os monumentos e as serras são construídas em cubinhos por programas em C (`ferramentas/capital.c`, `cidades.c`, `monumentos.c`, `serras.c`, com peças comuns em `obra.h`) e fotografadas em pixel art com `python3 ferramentas/gerar_imagens.py`.
+O mundo é feito por `python3 ferramentas/mundo.py` a partir de `ferramentas/planta.png` (o mapa escolhido pelo Miguel): costas, regiões, relevo escavado pela chuva (`erosao.c`), estradas, pontes e a grelha dos caminhos. Escreve `imagens/mundo.png`, `relevo.png`, `caminhos.png`, `vista.png` e `scripts/regras/geografia.gd`.
 
-O essencial: **prende de frente, bate de lado**. Uma unidade apanhada pelo flanco ou pela retaguarda quebra em segundos.
-Lanças paradas travam cavalaria de frente. Quem está no alto bate mais forte (a linha castanha das colinas marca onde o terreno já conta como alto).
+As cidades, os monumentos, as serras e os navios são construídos em cubinhos por programas em C (`capital.c`, `cidades.c`, `monumentos.c`, `serras.c`, `navios.c`, com peças comuns em `obra.h`) e fotografados em pixel art com `python3 ferramentas/gerar_imagens.py`. Os bonecos de cada reino saem de `scripts/testes/fazer_folhas.gd`.
 
 ## O que está onde
 

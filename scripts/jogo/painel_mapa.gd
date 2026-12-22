@@ -8,10 +8,12 @@ extends Node
 const TECLAS := [
 	["Clique direito no chão", "marchar para lá (pelas estradas anda-se mais depressa)."],
 	["Clique direito numa hoste inimiga", "ir atrás dela e atacá-la."],
-	["Clique direito numa povoação", "ir para lá. Nas tuas povoações a hoste descansa e recruta."],
+	["Clique direito numa povoação", "ir para lá: alistar gente, comerciar, arranjar trabalho ou navios."],
 	["Clique esquerdo", "escolher a tua hoste. Duplo clique: ir até ela."],
 	["Espaço  ·  1  2  3", "pausa · o tempo a andar devagar, depressa, muito depressa."],
 	["B", "mandar batedores espreitar um sítio (depois clica no mapa)."],
+	["M", "ver o mundo inteiro, com as rotas de comércio (ou afasta tudo com a roda do rato)."],
+	["E", "entrar na povoação onde estás."],
 	["C", "pôr a câmara em cima da tua hoste."],
 	["W A S D, setas ou bordas do ecrã", "mover a câmara. Roda do rato: aproximar e afastar."],
 	["Esc", "menu."],
@@ -38,6 +40,12 @@ var _mini2: Quadro
 var _dica: PanelContainer
 var _dica_txt: Label
 var _enc: Control
+var cidade: PainelPovoacao
+var _bt_entrar: Button
+var _papel_hoste: Control
+var _papel_mini: Control
+var _h_trab: Label
+var _tempo_txt: Label
 var _enc_corpo: VBoxContainer
 var _menu: Control
 var _ajuda: Control
@@ -64,11 +72,14 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	col.add_child(barra)
 	var hb := HBoxContainer.new()
 	barra.add_child(hb)
-	hb.add_child(ui._rotulo(Lingua.t("Os Seis Reinos"), 25, Tema.OSSO, Tema.pixel))
+	hb.add_child(ui._rotulo(Lingua.t("O Mundo de Vharn"), 25, Tema.OSSO, Tema.pixel))
 	hb.add_child(ui._espaco())
 	_placar = ui._rotulo("", 15, Tema.CLARO, Tema.texto_forte)
 	hb.add_child(_placar)
 	hb.add_child(ui._espaco(false, 18))
+	_tempo_txt = ui._rotulo("", 15, Tema.CLARO, Tema.texto_forte)
+	hb.add_child(_tempo_txt)
+	hb.add_child(ui._espaco(false, 12))
 	_data = ui._rotulo("", 17, Tema.CLARO, Tema.texto_forte)
 	_data.custom_minimum_size = Vector2(150, 0)
 	_data.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -119,6 +130,8 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Tema.papel(4.0, 2.0))
 	p.custom_minimum_size = Vector2(380, 0)
+	p.size_flags_vertical = Control.SIZE_SHRINK_END
+	_papel_hoste = p
 	baixo.add_child(p)
 	var pc := VBoxContainer.new()
 	pc.add_theme_constant_override("separation", 2)
@@ -133,6 +146,14 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	_h_estado = ui._paragrafo("", 13, Tema.CLARO)
 	_h_estado.custom_minimum_size = Vector2(340, 0)
 	pc.add_child(_h_estado)
+	_h_trab = ui._paragrafo("", 13, Tema.OURO_TINTA)
+	_h_trab.custom_minimum_size = Vector2(340, 0)
+	pc.add_child(_h_trab)
+	_bt_entrar = ui._botao(Lingua.t("Entrar (E)"))
+	_bt_entrar.add_theme_font_size_override("font_size", 20)
+	_bt_entrar.custom_minimum_size = Vector2(0, 36)
+	_bt_entrar.pressed.connect(entrar)
+	pc.add_child(_bt_entrar)
 	pc.add_child(ui._espaco(false, 6))
 	baixo.add_child(ui._espaco())
 
@@ -150,6 +171,11 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	_bt_chamar.custom_minimum_size = Vector2(0, 34)
 	_bt_chamar.pressed.connect(func() -> void: jogo.mundo.chamar_batedores())
 	lb.add_child(_bt_chamar)
+	var bt_m := ui._botao(Lingua.t("Mundo (M)"), Lingua.t("Ver o mundo inteiro e as rotas de comércio."))
+	bt_m.add_theme_font_size_override("font_size", 18)
+	bt_m.custom_minimum_size = Vector2(0, 34)
+	bt_m.pressed.connect(func() -> void: jogo.mapa.ver_mundo(not jogo.mapa.mundo_todo))
+	lb.add_child(bt_m)
 	_bt_bat = ui._botao("", Lingua.t("Manda cavaleiros espreitar um sítio (tecla B, depois clica no mapa). Veem longe, mas podem ser apanhados."))
 	_bt_bat.add_theme_font_size_override("font_size", 18)
 	_bt_bat.custom_minimum_size = Vector2(0, 34)
@@ -158,6 +184,7 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	var pm := PanelContainer.new()
 	pm.add_theme_stylebox_override("panel", Tema.papel(1.0, 0.0, true))
 	pm.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_papel_mini = pm
 	dir.add_child(pm)
 	_mini = Quadro.new()
 	_mini.custom_minimum_size = Vector2(Mapa.MINI)
@@ -188,6 +215,9 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	_dica.visible = false
 
 	_fazer_encontro()
+	cidade = PainelPovoacao.new()
+	add_child(cidade)
+	cidade.fazer(ui, jogo)
 	_fazer_menu()
 	_fazer_ajuda()
 	esconder()
@@ -202,8 +232,7 @@ func _pintar_mini(ci: Control) -> void:
 	var t := ci.size
 	var r := Rect2(Vector2.ZERO, t)
 	ci.draw_rect(r, Color("3e7a42"))
-	if mp.mini_tex != null:
-		ci.draw_texture_rect(mp.mini_tex, r, false, Mapa.cor_da_hora(m.hora_do_dia()))
+	ci.draw_texture_rect(mp._vista_tex, r, false, Mapa.cor_da_hora(m.hora_do_dia()))
 
 
 ## O que fica por cima do nevoeiro: povoações, hostes e o retângulo do ecrã.
@@ -226,7 +255,7 @@ func _pintar_mini2(ci: Control) -> void:
 	for h in m.hostes:
 		if h.a_vista:
 			ci.draw_circle(Vector2(h.x, h.y) * esc, 4.5, Color("1a1418"))
-			ci.draw_circle(Vector2(h.x, h.y) * esc, 3.2, Color("ffd766") if h.lado == 0 else Color("ff5a48"))
+			ci.draw_circle(Vector2(h.x, h.y) * esc, 3.2, Color("ffd766") if h.lado == 0 else (Color("ff5a48") if m.em_guerra(0, h.lado) else Mundo.REINOS[h.lado]["clara"]))
 	var jan := get_viewport().get_visible_rect().size
 	var a := mp.ecra_para_arte(Vector2.ZERO) * Vector2(1.0, 1.0 / Mapa.KY) * esc
 	var z := mp.ecra_para_arte(jan) * Vector2(1.0, 1.0 / Mapa.KY) * esc
@@ -237,6 +266,7 @@ func esconder() -> void:
 	tudo.visible = false
 	_dica.visible = false
 	_enc.visible = false
+	cidade.fechar()
 	_menu.visible = false
 	_ajuda.visible = false
 
@@ -324,10 +354,28 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ui._opcoes.visible = false
 			elif _ajuda.visible:
 				_ajuda.visible = false
+			elif cidade.janela.visible:
+				cidade.fechar()
+			elif jogo.mapa.mundo_todo:
+				jogo.mapa.ver_mundo(false)
 			elif not _enc.visible:
 				_abrir_menu(not _menu.visible)
+		KEY_E:
+			if not _enc.visible and not cidade.janela.visible:
+				entrar()
 		KEY_H:
 			_ajuda.visible = not _ajuda.visible
+
+
+## Abre a janela da povoação onde a companhia está.
+func entrar() -> void:
+	var eu := jogo.mundo.jogador()
+	if eu == null or eu.em_pov < 0:
+		return
+	if jogo.mundo.em_guerra(0, int(jogo.mundo.pov[eu.em_pov]["lado"])):
+		ui._avisar(Lingua.t("Fecham-te as portas na cara: aqui és inimigo."))
+		return
+	cidade.abrir(eu.em_pov)
 
 
 # ---------- encontro ----------
@@ -341,7 +389,15 @@ func _mostrar_encontro() -> void:
 	_enc_corpo.add_child(ui._rotulo(Lingua.t("Encontro"), 14, Tema.OURO_TINTA, Tema.texto_forte))
 	_enc_corpo.add_child(ui._rotulo(Lingua.t("%s à vista!") % Lingua.t(eles.nome), 37, Tema.MAU, Tema.pixel))
 	_enc_corpo.add_child(ui._ornamento())
+	var amigos := not m.em_guerra(0, eles.lado)
+	var mar: bool = m.encontro.get("mar", false)
 	var txt := Lingua.t("Alcançaste-os. Podes dar batalha ou deixá-los ir.") if int(m.encontro["quem"]) == 0 else Lingua.t("Apanharam-te no caminho. Se recuares, perdes alguns homens na retirada.")
+	if amigos:
+		txt = Lingua.t("Esta gente não te fez mal nenhum. Se a atacares, o reino dela não te perdoa: %s.") % Lingua.t(String(Mundo.REINOS[eles.lado]["nome"]))
+	if mar:
+		txt += " " + Lingua.t("É no mar: vais comandar os navios.")
+	else:
+		txt += " " + Lingua.t("O tempo: %s.") % Lingua.t(String(Mundo.TEMPOS[m.tempo_em(eu.x, eu.y)]["nome"])).to_lower()
 	_enc_corpo.add_child(ui._paragrafo(txt, 15, Tema.OSSO))
 	var g := HBoxContainer.new()
 	g.add_theme_constant_override("separation", 40)
@@ -358,11 +414,14 @@ func _mostrar_encontro() -> void:
 	var linha := HBoxContainer.new()
 	linha.alignment = BoxContainer.ALIGNMENT_END
 	linha.add_theme_constant_override("separation", 10)
-	var rec := ui._botao(Lingua.t("Recuar"))
+	var rec := ui._botao(Lingua.t("Deixá-los ir") if amigos or int(m.encontro["quem"]) == 0 else Lingua.t("Recuar"))
 	rec.custom_minimum_size = Vector2(0, 46)
 	rec.pressed.connect(func() -> void:
 		_enc.visible = false
-		m.recuar())
+		if amigos or int(m.encontro.get("quem", 1)) == 0:
+			m.deixar_ir()
+		else:
+			m.recuar())
 	linha.add_child(rec)
 	var auto := ui._botao(Lingua.t("Os capitães decidem"), Lingua.t("Resolve a batalha sem a jogar."))
 	auto.custom_minimum_size = Vector2(0, 46)
@@ -373,7 +432,7 @@ func _mostrar_encontro() -> void:
 		var ganhou := m.resolver_sem_batalha()
 		ui._avisar((Lingua.t("Vitória! Perdeste %d homens, eles %d.") if ganhou else Lingua.t("Derrota. Perdeste %d homens, eles %d.")) % [antes_eu - eu.homens(), antes_eles - eles.homens()]))
 	linha.add_child(auto)
-	var lutar := ui._botao_ouro(Lingua.t("Dar batalha"))
+	var lutar := ui._botao_ouro(Lingua.t("Atacar") if amigos else Lingua.t("Dar batalha"))
 	lutar.pressed.connect(func() -> void:
 		_enc.visible = false
 		jogo.batalha_do_mapa())
@@ -393,6 +452,8 @@ func _coluna_hoste(h: Hoste, inimiga: bool) -> Control:
 	for u in h.unidades:
 		if int(u["homens"]) > 0:
 			conta[u["tipo"]] = int(conta.get(u["tipo"], 0)) + 1
+	for nv in h.navios:
+		c.add_child(ui._rotulo("%s «%s»" % [Lingua.t(String(Navios.TABELA[nv["tipo"]]["nome"])), Lingua.t(String(nv["nome"]))], 13, Tema.CINZA))
 	for tipo: String in conta:
 		var l := HBoxContainer.new()
 		var ic := Quadro.new()
@@ -416,6 +477,8 @@ func _process(delta: float) -> void:
 	# o que aconteceu no mundo vai para o registo
 	for e in m.eventos:
 		_registar(String(e["texto"]), int(e.get("lado", 0)))
+		if e["tipo"] == "chegou":
+			entrar()
 		if e["tipo"] == "saque" or e["tipo"] == "ataque" or e["tipo"] == "nova":
 			jogo.som.tocar("trompa_longe", 0.5)
 	m.eventos.clear()
@@ -425,15 +488,17 @@ func _process(delta: float) -> void:
 	# etiqueta do rato
 	var mostra := false
 	var pb := mapa.por_baixo
-	if not _enc.visible and not _menu.visible and not _ajuda.visible and not ui._opcoes.visible:
+	if not _enc.visible and not cidade.janela.visible and not _menu.visible and not _ajuda.visible and not ui._opcoes.visible:
 		if pb.has("hoste"):
 			var h := m.hoste(int(pb["hoste"]))
 			if h != null:
 				mostra = true
-				if h.lado == 0:
-					_dica_txt.text = Lingua.t("%s · %d homens") % [Lingua.t(h.nome), h.homens()]
-				else:
-					_dica_txt.text = Lingua.t("%s · cerca de %d homens · clique direito para a atacar") % [Lingua.t(h.nome), roundi(h.homens() / 10.0) * 10]
+				_dica_txt.text = Lingua.t("%s · %d homens") % [Lingua.t(h.nome), h.homens()] if h.lado == 0 else Lingua.t("%s · cerca de %d homens") % [Lingua.t(h.nome), maxi(5, roundi(h.homens() / 5.0) * 5)]
+				if h.lado > 0:
+					_dica_txt.text += " · " + Lingua.t(String(Mundo.REINOS[h.lado]["nome"])) + " · " + (Lingua.t("inimigo") if m.em_guerra(0, h.lado) else Lingua.t("em paz contigo"))
+					if h.rota >= 0:
+						_dica_txt.text += " · " + Lingua.t(String(Mundo.ROTAS[h.rota]["nome"]))
+					_dica_txt.text += " · " + Lingua.t("clique direito para ir atrás")
 		elif pb.has("pov"):
 			var p: Dictionary = m.pov[int(pb["pov"])]
 			mostra = true
@@ -442,10 +507,10 @@ func _process(delta: float) -> void:
 			_dica_txt.text = "%s · %s · %s" % [Lingua.t(String(p["nome"])), tipo, dono]
 			if float(p["saque"]) > 0.0:
 				_dica_txt.text += " · " + Lingua.t("saqueada")
-			elif int(p["lado"]) == 0:
-				_dica_txt.text += " · " + Lingua.t("aqui a tua hoste descansa e recruta")
-			elif int(p["lado"]) > 1:
-				_dica_txt.text += " · " + Lingua.t("em paz contigo: aqui descansas, mas recrutas devagar")
+			elif m.em_guerra(0, int(p["lado"])):
+				_dica_txt.text += " · " + Lingua.t("inimigo")
+			if p.has("cais"):
+				_dica_txt.text += " · " + Lingua.t("tem porto")
 	_dica.visible = mostra
 	if mostra:
 		var jan := ui.raiz.size
@@ -456,6 +521,8 @@ func _process(delta: float) -> void:
 	if _prox > 0.0:
 		return
 	_prox = 0.2
+	_papel_hoste.visible = not mapa.mundo_todo
+	_papel_mini.visible = not mapa.mundo_todo
 	_mini.queue_redraw()
 	_mini2.queue_redraw()
 	var livres := m.batedores_livres()
@@ -464,7 +531,11 @@ func _process(delta: float) -> void:
 	_bt_chamar.visible = not m.batedores.is_empty()
 	var hh := int(m.hora_do_dia())
 	_data.text = Lingua.t("Dia %d · %02d:00") % [m.dia(), hh]
-	_placar.text = Lingua.t("Hostes de Korvath vencidas: %d") % m.vencidas
+	var eu0 := m.jogador()
+	if eu0 != null:
+		_placar.text = Lingua.t("Ouro: %d  (−%d por dia)") % [eu0.ouro, Comercio.soldos(eu0)]
+		var ve := m.vento()
+		_tempo_txt.text = Lingua.t(String(Mundo.TEMPOS[m.tempo_em(eu0.x, eu0.y)]["nome"])) + (" · " + Lingua.t("vento para %s") % PainelPovoacao.rumo(Vector2.from_angle(ve)) if not eu0.navios.is_empty() else "")
 	var vels := [1.0, 3.0, 8.0]
 	for i in _bt_vel.size():
 		_bt_vel[i].set_pressed_no_signal(is_equal_approx(mapa.velocidade, vels[i]) and not mapa.pausa)
@@ -473,7 +544,7 @@ func _process(delta: float) -> void:
 	if eu == null:
 		return
 	_h_nome.text = Lingua.t(eu.nome)
-	_h_homens.text = Lingua.t("%d de %d homens") % [eu.homens(), eu.homens_max()]
+	_h_homens.text = Lingua.t("%d homens") % eu.homens() + (Lingua.t(" · %d navios (%d lugares)") % [eu.navios.size(), eu.lugares()] if not eu.navios.is_empty() else "") + (Lingua.t(" · carga %d de %d") % [eu.carregado(), eu.porao()] if eu.carregado() > 0 else "") + (" · " + Lingua.t(String(Mundo.REINOS[m.jurado]["nome"])) if m.jurado > 0 else "")
 	if _n_linhas != eu.unidades.size():
 		_refazer_lista(eu)
 	for i: int in _linhas:
@@ -482,19 +553,19 @@ func _process(delta: float) -> void:
 		(l["homens"] as Label).text = "%d/%d" % [int(u["homens"]), int(u["max"])]
 		(l["barra"] as Quadro).queue_redraw()
 	var estado := ""
+	_h_trab.text = Lingua.t("Trabalho: ") + PainelPovoacao.descrever(m, m.trabalho) if not m.trabalho.is_empty() else ""
+	_h_trab.visible = not m.trabalho.is_empty()
+	_bt_entrar.visible = eu.em_pov >= 0 and not cidade.janela.visible
 	if eu.descanso > 0.0:
 		estado = Lingua.t("A refazer-se da batalha: não pode dar batalha por umas horas.")
 	elif eu.alvo_hoste >= 0:
 		var alvo := m.hoste(eu.alvo_hoste)
 		estado = Lingua.t("Vai atrás de %s.") % Lingua.t(alvo.nome) if alvo != null else ""
 	elif eu.a_andar:
-		estado = Lingua.t("A marchar.") if eu.destino_pov < 0 else Lingua.t("A caminho de %s.") % Lingua.t(String(m.pov[eu.destino_pov]["nome"]))
+		estado = (Lingua.t("A navegar.") if eu.no_mar else Lingua.t("A marchar.")) if eu.destino_pov < 0 else Lingua.t("A caminho de %s.") % Lingua.t(String(m.pov[eu.destino_pov]["nome"]))
 	elif eu.em_pov >= 0:
 		var p2: Dictionary = m.pov[eu.em_pov]
-		if int(p2["lado"]) == 0 and float(p2["saque"]) <= 0.0:
-			estado = Lingua.t("Em %s, a descansar e a recrutar.") % Lingua.t(String(p2["nome"]))
-		else:
-			estado = Lingua.t("Parada em %s.") % Lingua.t(String(p2["nome"]))
+		estado = Lingua.t("Parada em %s.") % Lingua.t(String(p2["nome"]))
 	else:
 		estado = Lingua.t("Parada. Clique direito no mapa para marchar.")
 	_h_estado.text = estado

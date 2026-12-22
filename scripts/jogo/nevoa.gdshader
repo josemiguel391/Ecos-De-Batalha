@@ -27,11 +27,11 @@ float ruido(vec2 p) {
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float trama2(vec2 a) {
-	a = floor(a);
+	a = mod(floor(a), 4.0);
 	return fract(a.x / 2.0 + a.y * a.y * 0.75);
 }
 float trama(vec2 a) {
-	return trama2(0.5 * a) * 0.25 + trama2(a);
+	return trama2(0.5 * mod(a, 8.0)) * 0.25 + trama2(a);
 }
 
 void fragment() {
@@ -50,7 +50,7 @@ void fragment() {
 	alfa = floor(alfa * 4.0 + 0.5) / 4.0 * 0.96;
 	float esc = 0.34 * step(0.5, sombra + d * 0.7);
 	if (simples > 0.5) {
-		COLOR = v.r < 0.5 ? vec4(0.36, 0.38, 0.45, 0.94) : vec4(0.05, 0.07, 0.13, v.g > 0.5 ? 0.0 : 0.36);
+		COLOR = v.r < 0.5 ? vec4(0.20, 0.22, 0.29, 0.62) : vec4(0.05, 0.07, 0.13, v.g > 0.5 ? 0.0 : 0.36);
 	} else
 	COLOR = mix(vec4(0.055, 0.075, 0.140, esc), vec4(bruma, alfa), step(esc, alfa));
 }

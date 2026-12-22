@@ -11,7 +11,7 @@ def pam(p):
     d = dict(l.split(b' ', 1) for l in cab.split(b'\n') if b' ' in l)
     return Image.frombytes('RGBA', (int(d[b'WIDTH']), int(d[b'HEIGHT'])), dados)
 
-CIDADES = ['korvath', 'skjoldheim', 'helara', 'nefaris', 'shenhai', 'vila_0', 'vila_1', 'vila_2', 'mirtos', 'kharun', 'kiyomi'] + ['aldeia_%d' % i for i in range(9)]
+CIDADES = ['korvath', 'skjoldheim', 'helara', 'nefaris', 'shenhai', 'vila_0', 'vila_1', 'vila_2', 'mirtos', 'kharun', 'kiyomi', 'serenna', 'fiorino', 'caveira', 'enseada'] + ['aldeia_%d' % i for i in range(9)]
 PAISAGEM = ['arvore_mae', 'colosso', 'dragao', 'farol', 'circulo', 'vulcao', 'picos', 'mesas'] + ['copas_%d' % i for i in range(1, 6)]
 modelos = {}
 
@@ -38,13 +38,28 @@ with tempfile.TemporaryDirectory() as t:
                 gravar_png(t, n + '_luzes'); modelos[n].append('luzes')
             print(n)
     modelos['capital'].append('luzes')
+    # os navios: uma folha por tipo, 16 direções em coluna e um reino por linha
+    from PIL import ImageColor
+    CORES = [('1a3a62','2f6db3','8cbcec'),('5f1d1a','b53a30','ee9478'),('24505e','4f97ab','c4ecf4'),('3f4a80','aeb4dc','f2f0ff'),('6b4519','d69c2c','ffd766'),('1c5f4c','35a274','8fe0b4'),('262a6e','4a52b8','a9b8ff'),('6a1f4c','c2487f','f6b9d8'),('0f0d14','2a2632','5a5464'),('3e3222','7a6644','d9c08c')]
+    FLOR = [0x7a3658, 0xb0557c, 0xdc83a2, 0xf4b0c2, 0xffe0e4]
+    exe = compilar('navios', t); import numpy as np
+    for n in ('barca', 'dracar', 'gale', 'nau', 'brulote'):
+        folha = Image.new('RGBA', (16 * 112, 10 * 112))
+        for d in range(16):
+            a = os.path.join(t, 'n'); subprocess.run([exe, n, str(d), a, a + 'l'], check=True); im = np.array(pam(a))[8:120, 4:116]
+            rgb = im[:, :, 0].astype(int) << 16 | im[:, :, 1].astype(int) << 8 | im[:, :, 2]
+            for r, (e, c, cl) in enumerate(CORES):
+                e, c, cl = [np.array(ImageColor.getrgb('#' + v)) for v in (e, c, cl)]; tons = [e * .8, e * .45 + c * .55, c, c * .45 + cl * .55, cl]; o = im.copy()
+                for k, f in enumerate(FLOR): o[rgb == f, :3] = np.clip(tons[k], 0, 255)
+                folha.paste(Image.fromarray(o), (d * 112, r * 112))
+        folha.save(os.path.join(fora, 'navio_%s.png' % n))
     exe = compilar('serras', t)
-    nomes = ['serra_%d' % i for i in range(9)]
+    nomes = ['serra_%d' % i for i in range(12)]
     subprocess.run([exe] + [os.path.join(t, n) for n in nomes], check=True)
     for n in nomes:
         gravar_png(t, n)
 FORMAS = [((133, 159), (125, 85)), ((103, 127), (95, 65)), ((158, 173), (150, 95)), ((73, 98), (65, 50)), ((158, 181), (150, 95)), ((103, 123), (95, 65))]
-for i, (pe, raio) in enumerate(FORMAS + [FORMAS[2], FORMAS[0], FORMAS[3]]):
+for i, (pe, raio) in enumerate(FORMAS + [FORMAS[2], FORMAS[0], FORMAS[3]] * 2):
     modelos['serra_%d' % i] = [pe[0], pe[1], 0, 0, raio[0], raio[1]]
 
 # o jogo precisa de saber onde cada imagem assenta e quanto chão ocupa

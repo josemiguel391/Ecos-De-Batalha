@@ -31,7 +31,9 @@ func _correr() -> void:
 			_ver(j.mundo == null, "sem ficheiro não há campanha")
 		j.dif_i = d
 		j.comecar_campanha()
-		var bando: Hoste = j.mundo.hostes[2]
+		var bando: Hoste = j.mundo.hostes.filter(func(h: Hoste) -> bool: return h.lado == 9)[0]
+		bando.alvo_hoste = j.mundo.jogador().id
+		bando.descanso = 0.0
 		j.mundo.jogador().x = bando.x + 20.0
 		j.mundo.jogador().y = bando.y
 		j.mundo.passo(0.05)
@@ -53,7 +55,7 @@ func _correr() -> void:
 		k.free()
 	# um ficheiro estragado não pode rebentar o jogo
 	var f := FileAccess.open(Jogo.CAMPANHA, FileAccess.WRITE)
-	f.store_var({"versao": 1, "hostes": []})
+	f.store_var({"versao": 3, "hostes": []})
 	f.close()
 	var e: Jogo = null
 	e = await _abrir()

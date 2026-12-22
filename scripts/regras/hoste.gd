@@ -22,12 +22,21 @@ var ia_alvo := -1                       ## povoação ou hoste em que a IA está
 var ia_espera := 0.0                    ## horas que fica parada antes de repensar
 var vitorias := 0
 var a_vista := true                     ## a tua gente está a vê-la agora (as tuas estão sempre)
+var classe := "hoste"                   ## "bando" (tu), "hoste", "salteadores", "caravana", "mercante" ou "frota" (piratas)
+var navios: Array[Dictionary] = []      ## {"tipo", "casco", "nome"}: seguem a hoste ao largo e embarcam-na em qualquer praia
+var no_mar := false
+var ouro := 0                           ## o que leva na arca (fica para quem a vencer)
+var carga := {}                         ## mercadorias: nome -> quantidade
+var rota := -1                          ## caravanas e navios: que rota fazem
+var passo_rota := 0
+var casa := Vector2.ZERO                ## salteadores e piratas: à volta de onde andam
 var visto := Vector2(-1, -1)            ## onde foi vista pela última vez
 var visto_h := -999.0                   ## a que horas
 var visto_n := 0                        ## quantos homens parecia ter
 
 const GUARDAR := ["id", "lado", "nome", "x", "y", "unidades", "caminho", "alvo_hoste", "destino_pov", "em_pov", "dir",
-	"a_andar", "descanso", "ia_estado", "ia_alvo", "ia_espera", "vitorias", "a_vista", "visto", "visto_h", "visto_n"]
+	"a_andar", "descanso", "ia_estado", "ia_alvo", "ia_espera", "vitorias", "a_vista", "visto", "visto_h", "visto_n",
+	"classe", "navios", "no_mar", "ouro", "carga", "rota", "passo_rota", "casa"]
 
 
 func para_dic() -> Dictionary:
@@ -43,6 +52,9 @@ static func de_dic(d: Dictionary) -> Hoste:
 		if k == "unidades":
 			for u: Dictionary in d["unidades"]:
 				h.unidades.append(u)
+		elif k == "navios":
+			for n: Dictionary in d.get("navios", []):
+				h.navios.append(n)
 		elif d.has(k):
 			h.set(k, d[k])
 	return h
@@ -70,7 +82,36 @@ func forca() -> float:
 	return f
 
 
-const PESO := {"lanceiros": 1.0, "pesada": 1.45, "levas": 0.6, "arqueiros": 0.85, "cavalaria": 1.8, "general": 2.2}
+const PESO := {"machados": 1.5, "falange": 1.25, "carros": 2.1, "retentores": 1.6, "besteiros": 1.05, "corsarios": 1.1, "arqcav": 1.5, "lanceiros": 1.0, "pesada": 1.45, "levas": 0.6, "arqueiros": 0.85, "cavalaria": 1.8, "general": 2.2}
+
+
+## Quantos homens cabem nos navios, e quanta carga leva a hoste (a pé, cada homem carrega pouco).
+func lugares() -> int:
+	var n := 0
+	for v in navios:
+		n += int(Navios.TABELA[v["tipo"]]["homens"])
+	return n
+
+
+func porao() -> int:
+	var n := 20 + homens() * 2
+	for v in navios:
+		n += int(Navios.TABELA[v["tipo"]]["carga"])
+	return n
+
+
+func carregado() -> int:
+	var n := 0
+	for k: String in carga:
+		n += int(carga[k])
+	return n
+
+
+func vel_mar() -> float:
+	var v := 200.0
+	for n in navios:
+		v = minf(v, float(Navios.TABELA[n["tipo"]]["passo"]))
+	return v if v < 200.0 else 90.0
 
 
 ## Passos por hora no mapa: vai ao ritmo da tropa mais lenta.

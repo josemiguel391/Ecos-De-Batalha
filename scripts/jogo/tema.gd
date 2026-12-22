@@ -37,9 +37,25 @@ const MAU := Color("a8321f")
 const CONTORNO := Color("10141a")
 
 ## Cores de cada hoste no campo: 0 = Aldermar (jogador), 1 = Korvath.
+## Que reino é cada lado da batalha em curso (0 = tu).
+static var lados := [0, 1]
+
+
+static func equipa(lado: int) -> Dictionary:
+	return EQUIPAS[lados[lado]]
+
+
 const EQUIPAS := [
 	{"cor": Color("2f6db3"), "clara": Color("8cbcec"), "escura": Color("1a3a62"), "orla": Color("e7bd5a")},
 	{"cor": Color("b53a30"), "clara": Color("ee9478"), "escura": Color("5f1d1a"), "orla": Color("f0e3c8")},
+	{"cor": Color("4f97ab"), "clara": Color("c4ecf4"), "escura": Color("24505e"), "orla": Color("efe4c8")},
+	{"cor": Color("aeb4dc"), "clara": Color("f2f0ff"), "escura": Color("3f4a80"), "orla": Color("e7bd5a")},
+	{"cor": Color("d69c2c"), "clara": Color("ffd766"), "escura": Color("6b4519"), "orla": Color("2f6d9a")},
+	{"cor": Color("35a274"), "clara": Color("8fe0b4"), "escura": Color("1c5f4c"), "orla": Color("e7bd5a")},
+	{"cor": Color("4a52b8"), "clara": Color("a9b8ff"), "escura": Color("262a6e"), "orla": Color("f0e3c8")},
+	{"cor": Color("c2487f"), "clara": Color("f6b9d8"), "escura": Color("6a1f4c"), "orla": Color("e7bd5a")},
+	{"cor": Color("4a4450"), "clara": Color("d8d2c0"), "escura": Color("1b1820"), "orla": Color("d8d2c0")},
+	{"cor": Color("7a6644"), "clara": Color("d9c08c"), "escura": Color("3e3222"), "orla": Color("a89468")},
 ]
 
 static var texto: Font

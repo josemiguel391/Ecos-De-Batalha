@@ -14,6 +14,7 @@ const CAMPANHA := "user://campanha.save"
 var som: Som                      ## os sons (scripts/jogo/som.gd)
 var mapa: Mapa                    ## o mapa do mundo (scripts/jogo/mapa.gd)
 var mundo: Mundo                  ## a campanha em curso, ou null
+var naval: CampoNaval             ## as batalhas no mar (scripts/jogo/campo_naval.gd)
 var em_campanha := false          ## a batalha que está a decorrer nasceu no mapa
 
 var cronica: Array = []           ## as últimas batalhas (ver _guardar_resultado)
@@ -53,6 +54,10 @@ func _ready() -> void:
 	mapa.aviso.connect(func(t: String, _l: int) -> void: interface._avisar(t))
 	campo.som.connect(som.tocar_em)
 	interface.ligar(self, campo)
+	naval = CampoNaval.new()
+	add_child(naval)
+	move_child(naval, mapa.get_index() + 1)
+	naval.fazer(self)
 	campo.batalha_acabou.connect(_ao_acabar)
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--fotos")
@@ -243,6 +248,8 @@ func ir_para_mapa() -> void:
 
 ## Mostra o mapa e esconde (e para) o campo de batalha, ou o contrário.
 func _mostrar_mapa(sim: bool) -> void:
+	if naval != null:
+		naval.mostrar(false)
 	mapa.visible = sim
 	mapa.ativo = sim
 	mapa.process_mode = Node.PROCESS_MODE_INHERIT if sim else Node.PROCESS_MODE_DISABLED
@@ -255,6 +262,9 @@ func batalha_do_mapa() -> void:
 	var eu := mundo.hoste(int(mundo.encontro["a"]))
 	var eles := mundo.hoste(int(mundo.encontro["b"]))
 	var semente := _rng.randi() % 1000000
+	if mundo.encontro.get("mar", false):
+		_batalha_no_mar(eu, eles, semente)
+		return
 	var c := Cenarios.de_encontro(mundo, eu, eles, int(mundo.encontro["quem"]), semente)
 	_mostrar_mapa(false)
 	em_campanha = true
@@ -265,6 +275,25 @@ func batalha_do_mapa() -> void:
 	interface.mostrar_batalha(true)
 	if not bool(campo.b.dif["ordens_em_pausa"]):
 		campo.comecar()
+
+
+## Dois lados no mar: a batalha é entre navios.
+func _batalha_no_mar(eu: Hoste, eles: Hoste, semente: int) -> void:
+	_mostrar_mapa(false)
+	campo.visible = false
+	campo.process_mode = Node.PROCESS_MODE_DISABLED
+	interface.painel_mapa.esconder()
+	em_campanha = true
+	estado = "mar"
+	mundo.em_batalha = mundo.dif == 2
+	guardar_campanha()
+	var bn := BatalhaNaval.de_encontro(mundo, eu, eles, semente)
+	naval.preparar(bn, [0, eles.lado], func() -> void:
+		bn.aplicar(eu, eles)
+		mundo.em_batalha = false
+		mundo.depois_da_batalha(bn.vencedor)
+		guardar_campanha()
+		ir_para_mapa())
 
 
 ## Passa para as hostes do mapa os homens que sobraram da batalha.
@@ -320,11 +349,11 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 
 	var texto := ""
 	if ganhou:
-		texto = Lingua.t("A hoste de Korvath quebrou ao fim de %s.") % duracao
+		texto = Lingua.t("O inimigo quebrou ao fim de %s.") % duracao
 		if pirrica:
 			texto += Lingua.t(" Ganhaste o campo, mas ficou lá quase metade dos teus.")
 		if general_deles_morto:
-			texto += Lingua.t(" O Senhor de Korvath não saiu de lá vivo.")
+			texto += Lingua.t(" O chefe deles não saiu de lá vivo.")
 	else:
 		texto = Lingua.t("A tua hoste debandou ao fim de %s.") % duracao
 		if meu_general_morto:
@@ -353,12 +382,12 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 		if not e["cronica"] and Vector2(x, y).distance_to(Vector2(e["x"], e["y"])) < float(e["r"]) + 70.0:
 			x += 190.0 if x < b.larg / 2.0 else -190.0
 	if b.terreno.agua(x, y) == 0:
-		var nome := Lingua.t("Onde Aldermar Cedeu")
-		var desc := Lingua.t("Quem se lembra é Korvath: são as tropas deles que aguentam mais nesse sítio.")
+		var nome := Lingua.t("Onde Cedemos")
+		var desc := Lingua.t("Quem se lembra é o inimigo: são as tropas deles que aguentam mais nesse sítio.")
 		if ganhou:
-			nome = Lingua.t("Onde Korvath Quebrou")
+			nome = Lingua.t("Onde Eles Quebraram")
 			if general_deles_morto:
-				nome = Lingua.t("Onde Caiu o Senhor de Korvath")
+				nome = Lingua.t("Onde Caiu o Chefe Deles")
 			elif pirrica:
 				nome = Lingua.t("Campo do Sangue Caro")
 			desc = Lingua.t("As tuas tropas lembram-se de ter vencido ali e quebram mais devagar nesse sítio.")
@@ -379,7 +408,7 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 		"titulo": (Lingua.t("Vitória pírrica") if pirrica else Lingua.t("Vitória")) if ganhou else Lingua.t("Derrota"),
 		"texto": texto,
 		"contas": [
-			["", String(Cenarios.LADOS[0]["nome"]), String(Cenarios.LADOS[1]["nome"]), true],
+			["", Lingua.t(String(c["lados"][0]["nome"])), Lingua.t(String(c["lados"][1]["nome"])), true],
 			[Lingua.t("Homens no início"), str(b.homens_inicio[0]), str(b.homens_inicio[1]), false],
 			[Lingua.t("Mortos e perdidos"), str(perdas_a), str(perdas_b), false],
 			[Lingua.t("Unidades que quebraram"), Lingua.t("%d de %d") % [quebraram[0], total[0]], Lingua.t("%d de %d") % [quebraram[1], total[1]], false],

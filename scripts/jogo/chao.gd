@@ -33,7 +33,7 @@ static func estrada_de(cen: Dictionary) -> PackedVector2Array:
 	return pts
 
 
-static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0, clareiras: Array[Rect2] = [], lavouras: Array[Vector4] = [], regioes: Array = []) -> ShaderMaterial:
+static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, semente: float, estrada: PackedVector2Array = PackedVector2Array(), estrada_larg: float = 12.0, clareiras: Array[Rect2] = [], lavouras: Array[Vector4] = [], terra: int = 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	var cl := [Vector4.ZERO, Vector4.ZERO]
 	for i in mini(2, clareiras.size()):
@@ -47,16 +47,7 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 	m.set_shader_parameter("ky", KY)
 	m.set_shader_parameter("alt_px", ALT_PX)
 	m.set_shader_parameter("semente", semente)
-	# regiões e mar: só o mapa do mundo as tem
-	m.set_shader_parameter("n_regioes", mini(8, regioes.size()))
-	m.set_shader_parameter("ha_mar", 1.0 if not regioes.is_empty() else 0.0)
-	var rg: Array[Vector4] = []
-	var rt := PackedFloat32Array()
-	for i2 in 8:
-		rg.append(Vector4(regioes[i2]["x"], regioes[i2]["y"], regioes[i2]["rx"], regioes[i2]["ry"]) if i2 < regioes.size() else Vector4(0, 0, 1, 1))
-		rt.append(float(regioes[i2]["t"]) if i2 < regioes.size() else 0.0)
-	m.set_shader_parameter("regiao", rg)
-	m.set_shader_parameter("regiao_tipo", rt)
+	m.set_shader_parameter("terra_do_campo", terra)
 	m.set_shader_parameter("n_estrada", mini(400, estrada.size()))
 	m.set_shader_parameter("estrada", _encher2(estrada, 400))
 	var lv: Array[Vector4] = []
@@ -214,6 +205,19 @@ static func _que_arvore(r: RandomNumberGenerator, orla: bool) -> String:
 	if s < 0.47:
 		return "betula_%d" % r.randi_range(0, 2)
 	return "arvore_%d" % r.randi_range(0, 5)
+
+
+## Troca as árvores comuns pelas que crescem naquela terra.
+static func arvores_da_terra(lista: Array[Dictionary], terra: int) -> void:
+	var copa: int = [0, 4, 5, 3, 2, 1, 3, 0][terra]
+	if copa == 0:
+		return
+	for a in lista:
+		var p := String(a["peca"])
+		if p.begins_with("arvore") or p.begins_with("pinheiro") or p.begins_with("betula") or p.begins_with("outono") or p.begins_with("choupo") or (p.begins_with("moita") and terra in [1, 2, 3]):
+			var n := absi(int(float(a["x"]) * 3.0 + float(a["y"]) * 7.0))
+			if terra in [1, 2, 3, 6] or n % 7 != 0:
+				a["peca"] = "copa_%d_%d" % [copa, n % 3]
 
 
 ## As árvores que fecham o campo por fora, até ao limite da imagem. Ficam pintadas no chão de uma vez.

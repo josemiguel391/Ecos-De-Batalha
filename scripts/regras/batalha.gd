@@ -13,6 +13,24 @@ const ARM_FLECHAS := 0.8       ## quanto a armadura protege das flechas
 const MORAL_POR_PCT := 1.1     ## moral perdida por cada 1% de baixas
 const CONTACTO := 3.0          ## distância a que duas unidades estão em combate
 const DT_IA := 0.4             ## de quanto em quanto tempo o inimigo repensa
+## O que cada chão faz: quanto cansa e quanto trava quem anda a pé e a cavalo.
+const TERRAS := [
+	{"cansa": 1.0, "pe": 1.0, "cavalo": 1.0}, {"cansa": 1.3, "pe": 0.88, "cavalo": 0.84}, {"cansa": 1.1, "pe": 0.97, "cavalo": 0.94}, {"cansa": 1.2, "pe": 0.93, "cavalo": 0.80},
+	{"cansa": 1.0, "pe": 1.0, "cavalo": 1.0}, {"cansa": 1.05, "pe": 1.0, "cavalo": 1.0}, {"cansa": 1.12, "pe": 0.96, "cavalo": 0.90}, {"cansa": 0.95, "pe": 1.0, "cavalo": 1.06}]
+## O que cada tempo faz: alcance e força das flechas, passo, cansaço e carga da cavalaria (lama).
+const CEUS := {
+	"limpo": {"alcance": 1.0, "tiro": 1.0, "passo": 1.0, "cansa": 1.0, "carga": 1.0},
+	"chuva": {"alcance": 0.88, "tiro": 0.72, "passo": 0.95, "cansa": 1.08, "carga": 0.82},
+	"trovoada": {"alcance": 0.76, "tiro": 0.52, "passo": 0.90, "cansa": 1.15, "carga": 0.68},
+	"neve": {"alcance": 0.90, "tiro": 0.82, "passo": 0.96, "cansa": 1.10, "carga": 0.9},
+	"nevao": {"alcance": 0.60, "tiro": 0.50, "passo": 0.86, "cansa": 1.30, "carga": 0.75},
+	"areia": {"alcance": 0.50, "tiro": 0.45, "passo": 0.90, "cansa": 1.22, "carga": 0.85},
+	"cinza": {"alcance": 0.75, "tiro": 0.80, "passo": 1.0, "cansa": 1.15, "carga": 1.0},
+	"nevoeiro": {"alcance": 0.58, "tiro": 0.90, "passo": 1.0, "cansa": 1.0, "carga": 1.0},
+}
+var terra := 0
+var ceu := "limpo"
+
 const PREF_FLECHAS := {"cavalaria": 1.25, "general": 1.1, "arqueiros": 1.15, "levas": 1.1, "lanceiros": 1.0, "pesada": 0.75}
 
 var cen := {}
@@ -65,6 +83,8 @@ static func criar(cenario: Dictionary, opcoes: Dictionary = {}) -> Batalha:
 	b.larg = tam.x
 	b.alt = tam.y
 	b.terreno = Terreno.criar(cenario, opcoes.get("ecos", []))
+	b.terra = int(cenario.get("terra", 0))
+	b.ceu = String(cenario.get("ceu", "limpo"))
 	b.dif = Cenarios.DIFICULDADES[int(opcoes.get("dificuldade", 1))]
 	b.rng.seed = int(opcoes.get("semente", 12345))
 	for lado in 2:
@@ -263,7 +283,7 @@ func _abalo(u: Unidade, quanto: float, motivo: String = "") -> void:
 
 ## Alcance dos arqueiros de u (contra "alvo", se for dado: do alto atira-se mais longe).
 func alcance(u: Unidade, alvo: Unidade = null) -> float:
-	var a := u.tipo.alcance
+	var a := u.tipo.alcance * float(CEUS[ceu]["alcance"])
 	if alvo != null:
 		var dh := u.t_altura - alvo.t_altura
 		if dh > 0.12:
@@ -608,6 +628,11 @@ func _rota_vau(u: Unidade, tx: float, ty: float) -> bool:
 	var tr := terreno
 	if not tr.tem_rio or tr.vaus.is_empty() or u.t_agua == 2:
 		return false
+	# quem tem ordem para parar no meio do vau e já está à frente dele vai a direito
+	if tr.agua(tx, ty) == 1:
+		for f0 in tr.vaus:
+			if absf(tx - float(f0["x"])) < float(f0["r"]) and absf(u.x - float(f0["x"])) < float(f0["r"]):
+				return false
 	var s_t := 1.0 if ty - tr.rio_y(tx) > 0.0 else -1.0
 	var meia := tr.rio_larg / 2.0 + 34.0
 	var melhor := {}
@@ -694,7 +719,8 @@ func _mult_andar(u: Unidade, hx: float, hy: float) -> float:
 	m *= 0.78 + 0.22 * clampf(u.folego / 100.0, 0.0, 1.0)
 	if u.aperto > 0.0:
 		m *= 0.65
-	return m
+	var te: Dictionary = TERRAS[terra]
+	return m * float(te["cavalo"] if t.cavalaria else te["pe"]) * float(CEUS[ceu]["passo"])
 
 
 ## Postura agressiva: sem ordens, a unidade vai sozinha ao inimigo mais próximo que estiver ao alcance.
@@ -1206,7 +1232,7 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 		mul = 1.6
 	elif zona == Contacto.RETAGUARDA:
 		mul = 1.9
-	var base := t.carga * minf(x.homens, x.colunas * t.por_figura * 1.5) * 0.0125
+	var base := t.carga * (float(CEUS[ceu]["carga"]) if t.cavalaria else 1.0) * minf(x.homens, x.colunas * t.por_figura * 1.5) * 0.0125
 	if x.t_agua > 0:
 		base *= 0.4
 	if y.t_floresta and t.cavalaria:
@@ -1530,7 +1556,7 @@ func _escolher_alvo(u: Unidade) -> Unidade:
 			continue
 		if presa_com(e, u.lado):
 			continue      # sozinhos, os arqueiros não atiram para onde há amigos a lutar
-		var s: float = (1.35 - d / alc) * float(PREF_FLECHAS[e.tipo.chave]) * (0.6 if e.parede else 1.0) * (0.6 if e.t_floresta else 1.0)
+		var s: float = (1.35 - d / alc) * float(PREF_FLECHAS.get(e.tipo.chave, 1.0)) * (0.6 if e.parede else 1.0) * (0.6 if e.t_floresta else 1.0)
 		if e.id == u.alvo_auto:
 			atual = e
 			cs = s
@@ -1560,7 +1586,7 @@ func _disparar(u: Unidade, t: Unidade) -> void:
 		"ax": t.x + t.vx * voo * 0.85, "ay": t.y + t.vy * voo * 0.85,
 		"tw": t.meia_larg, "td": t.meia_prof, "tdir": t.dir,
 		"t": 0.0, "T": voo, "atirador": u.id, "alvo": t.id, "k": k, "lado": u.lado,
-		"fa": presa_com(t, u.lado), "n": mini(24, ceili(u.homens / 3.0)), "semente": rng.randi(),
+		"fura": u.tipo.perfura, "fa": presa_com(t, u.lado), "n": mini(24, ceili(u.homens / 3.0)), "semente": rng.randi(),
 	})
 	u.flechas -= 1
 	u.recarga = u.tipo.recarga * (0.9 + 0.2 * rng.randf())
@@ -1590,7 +1616,9 @@ func _cair(v: Dictionary) -> void:
 		k *= 1.25
 	if t.estado == Unidade.FUGA:
 		k *= 0.7
-	k *= 1.0 - t.tipo.armadura * ARM_FLECHAS
+	# o virote da besta fura; a chuva amolece as cordas e a areia tapa a vista
+	k *= 1.0 - t.tipo.armadura * ARM_FLECHAS * (1.0 - float(v.get("fura", 0.0)))
+	k *= float(CEUS[ceu]["tiro"])
 	var lado: int = v["lado"]
 	if v["fa"]:
 		# atirar para dentro de um corpo a corpo acerta também nos amigos
@@ -1695,6 +1723,7 @@ func _manutencao(dt: float) -> void:
 				if u.t_floresta and u.vel > 0.5:
 					gasto *= 1.15
 				gasto *= 1.0 + t.armadura * 0.4
+				gasto *= float(TERRAS[terra]["cansa"]) * float(CEUS[ceu]["cansa"])
 				u.folego = maxf(0.0, u.folego - gasto * dt)
 			else:
 				u.folego = minf(100.0, u.folego + 2.4 * dt)
