@@ -44,4 +44,9 @@ static void arv(int x,int y,int t){ int z=chao(x,y);
 	else { for(int k=0;k<14;k++)elips(x+(k>7?(k-7)*0.5f:0),y,z+k,1.2f,1.2f,1,NEGRO); for(int s=-1;s<=1;s+=2)for(int k=0;k<8;k++)elips(x+s*k*0.8f,y+k*0.2f,z+8+k,0.8f,0.8f,0.8f,NEGRO);} }
 static void arco(int cx,int y0,int y1,int z,int l,int h,int grade){ for(int k=0;k<h;k++){ int q=k<h-l?l:(int)sqrtf(fmaxf(0,l*l-(k-h+l)*(k-h+l))); caixa(cx-q,y0,z+k,cx+q,y1,z+k+1,NADA); for(int x=cx-q;x<cx+q;x++){ caixa(x,y0,z+k,x+1,y0+3,z+k+1,ESCURO); if(((x-cx)&3)==0||k%5==0)poe(x,y0+4,z+k,grade);} } }
 static void escadaria(int cx,int l,int y0,int z0,int z1,int m1,int m2){ for(int k=0;k<z1-z0;k++)caixa(cx-l,y0,z0,cx+l,y0+(z1-z0-k)*2,z1-k,(k/2)%2?m1:m2); }
-static void saida(Foto*f,char**v,int oy,float my,float rx,float ry){ gravar(v[2],f->cor,f->w,f->h); gravar(v[3],f->luz,f->w,f->h); printf("%d %d 0 %g %g %g\n",CX,oy+FY/2,my-FY,rx,ry); }
+/* só o centro da cidade: tira tudo o que ficar fora deste contorno (as casas e as muralhas são peças soltas, ver pecas.c) */
+static int SO=0; static float CMY=0,CRX=0,CRY=0;
+static void corta(const P2*p,int n,float margem){ if(!SO)return; float x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(int i=0;i<n;i++){ x0=fminf(x0,p[i][0]);x1=fmaxf(x1,p[i][0]);y0=fminf(y0,p[i][1]);y1=fmaxf(y1,p[i][1]);}
+	PARA_TUDO{ if(poli(p,n,x,y)<-margem+(rs2(x/9.0f,y/9.0f,77)-0.5f)*5){ for(int z=0;z<H;z++)poe(x,y,z,NADA); } else { int m=0; for(int z=0;z<9&&!m;z++)m=em(x,y,z); if(m)for(int z=0;z<8&&!em(x,y,z);z++)poe(x,y,z,m==AGUA?ROCHA:m); } }
+	CMY=(y0+y1)/2; CRX=(x1-x0)/2+margem*0.7f; CRY=(y1-y0)/2+margem*0.7f; FY=(int)(y1+margem); }
+static void saida(Foto*f,char**v,int oy,float my,float rx,float ry){ if(SO){my=CMY;rx=CRX;ry=CRY;} gravar(v[2],f->cor,f->w,f->h); gravar(v[3],f->luz,f->w,f->h); printf("%d %d 0 %g %g %g\n",CX,oy+FY/2,my-FY,rx,ry); }

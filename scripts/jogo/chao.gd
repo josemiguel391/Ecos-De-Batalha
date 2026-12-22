@@ -84,7 +84,7 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 	m.set_shader_parameter("floresta_raio", _encher2(raio, 40, Vector2.ONE))
 	m.set_shader_parameter("floresta_rot", _encher2(rot, 40, Vector2(1, 0)))
 
-	if t.tem_rio:
+	if t.tem_rio and not t.muralha:
 		var leito := leito_longo(t)
 		m.set_shader_parameter("n_rio", mini(64, leito.size()))
 		m.set_shader_parameter("rio", _encher2(leito, 64))

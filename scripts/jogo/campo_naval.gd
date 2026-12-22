@@ -22,6 +22,7 @@ var _agua: ColorRect
 var _mundo: Node2D
 var _vivos: Tela
 var _ecra: Sprite2D
+var _olhar: Olhar
 var _ceu: Ceu
 var _sobre: Tela
 var _tl := Vector2.ZERO
@@ -70,6 +71,7 @@ func fazer(o_jogo: Jogo) -> void:
 	_ecra.texture = _vista.get_texture()
 	_ecra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_ecra)
+	_olhar = Olhar.new(_ecra)
 	_ceu = Ceu.new()
 	add_child(_ceu)
 	_sobre = Tela.new()
@@ -388,6 +390,7 @@ func _process(delta: float) -> void:
 	mt.set_shader_parameter("tempo", fmod(_t, 900.0))
 	mt.set_shader_parameter("bravo", b.forca_vento)
 	_ceu.atualizar(b.ceu, zoom, _tl, delta, _t < 0.5)
+	_olhar.atualizar(0, b.ceu, 0.0, delta, true)
 	for a in _avisos:
 		a["t"] = float(a["t"]) + delta
 	while not _avisos.is_empty() and float(_avisos[0]["t"]) > 7.0:

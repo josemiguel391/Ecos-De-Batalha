@@ -128,6 +128,11 @@ func _criar_unidade(spec: Dictionary, lado: int) -> Unidade:
 	else:
 		u.y = float(spec["y"])
 	u.moral = t.moral + (float(dif["moral"]) if lado == 1 else float(dif.get("moral_tua", 0.0)))
+	# o que vem de fora do campo: armas da forja, bênçãos, medo
+	var ef: Dictionary = (cen.get("efeitos", [{}, {}]) as Array)[lado]
+	u.moral += float(ef.get("moral", 0.0))
+	u.mult_golpe = (1.0 + 0.06 * int(spec.get("aco", 0))) * float(ef.get("golpe", 1.0))
+	u.mult_guarda = (1.0 + 0.05 * int(spec.get("aco", 0))) * float(ef.get("guarda", 1.0))
 	u.moral_base = u.moral
 	u.flechas = t.flechas
 	u.recarga = rng.randf() * t.recarga
@@ -708,7 +713,7 @@ func _mult_andar(u: Unidade, hx: float, hy: float) -> float:
 			m *= 0.8
 	if u.t_agua == 2:
 		m *= 0.13 if t.cavalaria else 0.12
-	elif u.t_agua == 1:
+	elif u.t_agua == 1 and not terreno.ponte:
 		m *= 0.68
 	u.a_subir = false
 	if not terreno.colinas.is_empty():
@@ -1031,7 +1036,7 @@ func _fugir(u: Unidade, dt: float) -> void:
 		mm *= 0.6 if t.cavalaria else 0.9
 	if u.t_agua == 2:
 		mm *= 0.45
-	elif u.t_agua == 1:
+	elif u.t_agua == 1 and not terreno.ponte:
 		mm *= 0.75
 	var v := t.corrida * 1.08 * mm
 	u.x += cos(u.dir) * v * dt
@@ -1121,6 +1126,23 @@ func _colidir() -> void:
 			continue
 		u.x = clampf(u.x, 20.0, larg - 20.0)
 		u.y = clampf(u.y, 20.0, alt - 20.0)
+		if terreno.muralha:
+			_na_muralha(u)
+
+
+## Ninguém atravessa a muralha a não ser pelas passagens.
+func _na_muralha(u: Unidade) -> void:
+	var y0 := terreno.rio_y(u.x)
+	if u.lado_muro == 0:
+		u.lado_muro = 1 if u.y > y0 else -1
+	var meia := terreno.rio_larg / 2.0
+	for f in terreno.vaus:
+		if absf(u.x - float(f["x"])) < float(f["r"]):
+			if absf(u.y - y0) > meia:
+				u.lado_muro = 1 if u.y > y0 else -1
+			return
+	if (u.y - y0) * u.lado_muro < meia + 1.0:
+		u.y = y0 + u.lado_muro * (meia + 1.0)
 
 
 # ---------- contactos, cargas e corpo a corpo ----------
@@ -1138,6 +1160,8 @@ func _contactos() -> void:
 			if b.estado == Unidade.FORA or a.lado == b.lado:
 				continue
 			if a.estado == Unidade.FUGA and b.estado == Unidade.FUGA:
+				continue
+			if terreno.muralha and a.lado_muro != b.lado_muro and a.t_agua != 1 and b.t_agua != 1:
 				continue
 			var alc := a.meia_larg + b.meia_larg + 30.0
 			if absf(a.x - b.x) > alc or absf(a.y - b.y) > alc:
@@ -1233,7 +1257,7 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 	elif zona == Contacto.RETAGUARDA:
 		mul = 1.9
 	var base := t.carga * (float(CEUS[ceu]["carga"]) if t.cavalaria else 1.0) * minf(x.homens, x.colunas * t.por_figura * 1.5) * 0.0125
-	if x.t_agua > 0:
+	if x.t_agua > 0 and not terreno.ponte:
 		base *= 0.4
 	if y.t_floresta and t.cavalaria:
 		base *= 0.35
@@ -1246,7 +1270,7 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 		base *= 1.3
 	var travada := false
 	if zona == Contacto.FRENTE and y.estado == Unidade.OK:
-		if t.cavalaria and y.tipo.trava_cargas and y.t_agua == 0:
+		if t.cavalaria and y.tipo.trava_cargas and (y.t_agua == 0 or terreno.ponte):
 			travada = true
 			base *= 0.15 if (y.parede or y.quadrado) else 0.3
 		elif t.cavalaria and y.quadrado:
@@ -1298,7 +1322,7 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 		comb *= 1.35         # quem apanha o inimigo de lado ou por trás bate à vontade
 	if u.cunha and u.impeto <= 0.0:
 		comb *= 0.85         # passada a carga, a cunha tem pouca frente
-	var forca_atq := t.ataque * _mult_folego(u)
+	var forca_atq := t.ataque * u.mult_golpe * _mult_folego(u)
 	if u.quadrado:
 		forca_atq *= 0.8
 	if u.postura == Unidade.AGRESSIVA:
@@ -1320,14 +1344,14 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 		forca_atq *= 0.85
 	if u.t_agua == 2:
 		forca_atq *= 0.6
-	elif u.t_agua == 1:
+	elif u.t_agua == 1 and not terreno.ponte:
 		forca_atq *= 0.82
 	if u.t_floresta:
 		if t.cavalaria:
 			forca_atq *= 0.6
 		elif not (t.chave == "levas" or u.atira):
 			forca_atq *= 0.92
-	var res := e.tipo.defesa * _mult_folego(e)
+	var res := e.tipo.defesa * e.mult_guarda * _mult_folego(e)
 	if e.estado == Unidade.FUGA:
 		res *= 0.3
 	else:
@@ -1351,7 +1375,7 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 			res *= 1.28
 		if e.t_agua == 2:
 			res *= 0.6
-		elif e.t_agua == 1:
+		elif e.t_agua == 1 and not terreno.ponte:
 			res *= 0.8
 		if e.t_floresta and e.tipo.cavalaria:
 			res *= 0.7
@@ -1612,7 +1636,7 @@ func _cair(v: Dictionary) -> void:
 		k *= 1.15
 	if t.quadrado:
 		k *= 1.25        # um bloco apertado é um alvo fácil
-	if t.t_agua > 0:
+	if t.t_agua > 0 and not terreno.ponte:
 		k *= 1.25
 	if t.estado == Unidade.FUGA:
 		k *= 0.7
@@ -1897,8 +1921,8 @@ func estados(u: Unidade) -> Array[Dictionary]:
 		out.append({"t": Lingua.t("Na floresta"), "tom": "mau" if u.tipo.cavalaria else ""})
 	if u.t_agua == 2:
 		out.append({"t": Lingua.t("Em água funda"), "tom": "mau"})
-	elif u.t_agua == 1:
-		out.append({"t": Lingua.t("No vau"), "tom": "aviso"})
+	elif u.t_agua == 1 and not terreno.ponte:
+		out.append({"t": Lingua.t("Na brecha") if terreno.muralha else Lingua.t("No vau"), "tom": "aviso"})
 	if not u.t_eco.is_empty():
 		out.append({"t": Lingua.t(String(u.t_eco["nome"])), "tom": "bom" if u.t_eco["tipo"] == "bom" else "mau"})
 	if not u.e_general and em_aura(u):

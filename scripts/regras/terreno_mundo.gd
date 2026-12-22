@@ -6,10 +6,10 @@ extends Terreno
 
 const P := 8.0
 const C := 40.0
-const NX := 400
-const NY := 300
-const LX := 2000
-const LY := 1500
+const NX := 480
+const NY := 360
+const LX := 2400
+const LY := 1800
 
 ## Marcas de cada quadrado
 const MAR := 1

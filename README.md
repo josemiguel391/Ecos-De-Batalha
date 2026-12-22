@@ -3,7 +3,7 @@
 Batalhas em tempo real com pausa, em pixel art e vista inclinada. Ganha quem quebra a moral do outro,
 não quem mata mais: flancos, terreno, cansaço e o general contam mais do que os números.
 
-Já há batalhas em terra e no mar e uma campanha num mundo aberto. Cercos e a vida dentro da cidade vêm depois.
+Já há batalhas em terra e no mar, cercos e assaltos a muralhas, e uma campanha num mundo aberto com cidades por distritos.
 
 ## Jogar a versão mais recente (sem Godot)
 
@@ -19,7 +19,7 @@ Se o Windows avisar que não conhece o programa: "Mais informações" → "Execu
    Da primeira vez demora uns segundos a importar as fontes. Se perguntar por converter o projeto para uma versão mais nova, aceita.
 3. Carrega em **F5** (ou no botão ▶ em cima à direita).
 
-Não é preciso instalar mais nada: os bonecos, as árvores e o chão são desenhados por código, não há ficheiros de imagem.
+Não é preciso instalar mais nada.
 
 ## Como se joga
 
@@ -44,16 +44,20 @@ Nas **Opções** (menu principal ou pausa) escolhe-se a língua (português ou i
 
 ## Campanha (o mundo de Vharn)
 
-No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, à porta de uma aldeia. Dois continentes, ilhas, oito reinos (Aldermar, Korvath, Skjold, Helara, Rio Dourado, Harmonia Eterna, a República de Serenna e os piratas da Irmandade da Caveira) e bandos de salteadores.
+No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, à porta de uma aldeia. Dois continentes, ilhas, oito reinos (Aldermar, Korvath, Skjold, Helara, Rio Dourado, Harmonia Eterna, a República de Serenna e a República dos Corsários) e bandos de salteadores.
 
 - Clique direito no chão para andar, numa povoação para lá ir, em alguém para ir atrás. Espaço pausa, 1/2/3 muda a velocidade. **M** (ou a roda do rato até ao fim) mostra o mundo inteiro com as rotas de comércio.
 - Nas povoações alista-se gente, compra-se barato para vender caro noutro reino, arranjam-se trabalhos e, nos portos, navios. Paga-se soldo todos os dias.
 - Com navios que cheguem para todos, embarca-se em qualquer praia. No mar as batalhas são entre navios: abalroar, abordar, atirar de longe, e navios de fogo. O vento conta.
-- Podes jurar serviço a um reino: as guerras dele passam a ser tuas, paga-te por dia e pode dar-te uma aldeia. Os reinos têm hostes, fazem guerra e paz, e tomam cidades secundárias uns aos outros.
+- **Distritos:** cada cidade tem os seus (mercado, templo, quartel, forja, celeiro, porto, estaleiro, bairro nobre), de nível 0 a 3, todos à vista no mapa. As cidades crescem para fora das muralhas quando prosperam. Nas terras que forem tuas, és tu que constróis (duplo clique para governar de longe).
+- **Cercos:** na janela de uma cidade, "Cerco": faz escadas, aríete e trabucos, espera pela fome ou assalta. No assalto só se entra pela porta, pelas escadas e pelas brechas. Se te cercarem uma terra, escolhes o que sacrificar.
+- **Zonas de comércio** (tecla M): a riqueza escorre de zona para zona até ao Canal de Serenna. Contam os portos, os mercados, as feitorias que abrires e os navios parados na zona. O canal cobra portagem, e fecha-se a quem estiver em guerra com o dono.
+- **Monumentos e ruínas:** parar junto de um monumento dá uma bênção por uns dias; as ruínas com nome podem ser revistadas uma vez.
+- **Diplomacia:** ofertas, paz comprada, alianças, traições. Ou jura serviço a um reino: as guerras dele passam a ser tuas, paga-te por dia e pode dar-te uma aldeia. Os reinos têm hostes, fazem guerra e paz, e tomam cidades secundárias uns aos outros.
 - Passos de montanha, pontes e estreitos são os sítios por onde tudo passa: é lá que esperam bandidos e piratas, e os campos de batalha são apertados a condizer.
 - O tempo muda (chuva, trovoada, neve, nevão, areia, cinza, nevoeiro) e mexe no andar, na vista, nas flechas e nas cargas.
 
-O mundo é feito por `python3 ferramentas/mundo.py` a partir de `ferramentas/planta.png` (o mapa escolhido pelo Miguel): costas, regiões, relevo escavado pela chuva (`erosao.c`), estradas, pontes e a grelha dos caminhos. Escreve `imagens/mundo.png`, `relevo.png`, `caminhos.png`, `vista.png` e `scripts/regras/geografia.gd`.
+O mundo é feito por `python3 ferramentas/mundo.py` a partir de `ferramentas/planta.png` (o mapa escolhido pelo Miguel): costas, regiões, relevo escavado pela chuva (`erosao.c`), estradas, pontes, canal, ruínas e a grelha dos caminhos. As cidades crescem em `ferramentas/urbes.py`, presas às estradas, à costa e aos rios, com peças soltas (`pecas.c`) que ficam num atlas (`imagens/pecas.png`). Escreve `imagens/mundo.png`, `relevo.png`, `caminhos.png`, `vista.png`, `scripts/regras/geografia.gd` e `scripts/regras/urbes.gd`. Correr primeiro `gerar_imagens.py`, porque o mundo usa as medidas das peças.
 
 As cidades, os monumentos, as serras e os navios são construídos em cubinhos por programas em C (`capital.c`, `cidades.c`, `monumentos.c`, `serras.c`, `navios.c`, com peças comuns em `obra.h`) e fotografados em pixel art com `python3 ferramentas/gerar_imagens.py`. Os bonecos de cada reino saem de `scripts/testes/fazer_folhas.gd`.
 
@@ -116,4 +120,4 @@ em Windows, `%APPDATA%\Godot\app_userdata\Ecos de Batalha\`. Apagar esse ficheir
 
 ## O que ainda não tem
 
-Guardar a meio, mais do que três campos, e tudo o que está fora da batalha (mapa, batedores, cerco, fações diferentes).
+Fim da campanha, a vida dentro da cidade ao estilo Frostpunk (leis, frio, gente a trabalhar) e as fações Ordem Sagrada e Conselho dos Artífices.

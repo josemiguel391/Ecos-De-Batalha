@@ -38,12 +38,13 @@ static func preco(m: Mundo, i: int, bem: String) -> int:
 	f *= 0.92 + 0.16 * fposmod(float(p["x"]) * 0.013 + float(p["y"]) * 0.007 + bem.length() * 0.37, 1.0)
 	if p["tipo"] == "cidade" and f > 1.0:
 		f *= 1.06
+	f *= 1.0 - 0.02 * int((p["distritos"] as Dictionary).get("mercado", 0))
 	f *= 1.0 + float((p["mexido"] as Dictionary).get(bem, 0.0))
 	return maxi(1, roundi(float(BENS[bem]) * f))
 
 
 static func preco_venda(m: Mundo, i: int, bem: String) -> int:
-	return maxi(1, floori(preco(m, i, bem) * 0.9))
+	return maxi(1, floori(preco(m, i, bem) * (0.87 + 0.02 * Cidades.nivel(m, i, "mercado"))))
 
 
 static func comprar(m: Mundo, i: int, bem: String, n: int) -> int:
@@ -82,12 +83,20 @@ static func _mexer(m: Mundo, i: int, bem: String, q: float) -> void:
 
 static func tropas_de(m: Mundo, i: int) -> Array:
 	var p := m.pov[i]
-	return TROPAS.get(int(p.get("terra", p["lado"])), TROPAS[6])[{"aldeia": 0, "vila": 1, "cidade": 2}[p["tipo"]]]
+	var op: Array = TROPAS.get(int(p.get("terra", p["lado"])), TROPAS[6])
+	var k: int = {"aldeia": 0, "vila": 1, "cidade": 2}[p["tipo"]]
+	var out: Array = (op[k] as Array).duplicate()
+	# um quartel de nível 2 treina também a tropa do escalão de cima
+	if k < 2 and Cidades.nivel(m, i, "quartel") >= 2:
+		for t: String in op[k + 1]:
+			if t not in out:
+				out.append(t)
+	return out
 
 
 static func custo_de(m: Mundo, i: int, tipo: String) -> int:
 	var c := float(CUSTO[tipo])
-	if m.jurado > 0 and m.jurado == int(m.pov[i]["lado"]):
+	if (m.jurado > 0 and m.jurado == int(m.pov[i]["lado"])) or Cidades.e_tua(m, i):
 		c *= 0.8
 	return maxi(1, roundi(c))
 
@@ -134,14 +143,18 @@ static func navios_de(m: Mundo, i: int) -> Array:
 		return []
 	var out := []
 	for k: String in Navios.TABELA:
-		if int(p.get("terra", p["lado"])) in Navios.TABELA[k]["reinos"] and (p["tipo"] != "aldeia" or k == "barca"):
+		if int(p.get("terra", p["lado"])) in Navios.TABELA[k]["reinos"] and (k == "barca" or Cidades.nivel(m, i, "estaleiro") >= 1):
 			out.append(k)
 	return out
 
 
-static func comprar_navio(m: Mundo, tipo: String) -> bool:
+static func preco_navio(m: Mundo, i: int, tipo: String) -> int:
+	return roundi(int(Navios.TABELA[tipo]["ouro"]) * (1.06 - 0.06 * Cidades.nivel(m, i, "estaleiro")))
+
+
+static func comprar_navio(m: Mundo, i: int, tipo: String) -> bool:
 	var eu := m.jogador()
-	var c := int(Navios.TABELA[tipo]["ouro"])
+	var c := preco_navio(m, i, tipo)
 	if eu.ouro < c or eu.navios.size() >= 6:
 		return false
 	eu.ouro -= c
@@ -149,16 +162,18 @@ static func comprar_navio(m: Mundo, tipo: String) -> bool:
 	return true
 
 
-static func conserto(h: Hoste) -> int:
+static func conserto(h: Hoste, m: Mundo = null) -> int:
 	var c := 0.0
 	for n in h.navios:
 		c += (int(Navios.TABELA[n["tipo"]]["casco"]) - int(n["casco"])) * 0.8
+	if m != null and h.em_pov >= 0:
+		c *= 1.1 - 0.12 * Cidades.nivel(m, h.em_pov, "porto")
 	return ceili(c)
 
 
 static func consertar(m: Mundo) -> bool:
 	var eu := m.jogador()
-	var c := conserto(eu)
+	var c := conserto(eu, m)
 	if c <= 0 or eu.ouro < c:
 		return false
 	eu.ouro -= c
@@ -173,7 +188,7 @@ static func consertar(m: Mundo) -> bool:
 static func trabalhos(m: Mundo, i: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var p := m.pov[i]
-	if int(p["lado"]) == 8:
+	if int(p["lado"]) in [0, 8]:
 		return out
 	var aqui := Vector2(p["x"], p["y"])
 	var melhor: Hoste = null

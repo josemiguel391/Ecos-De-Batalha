@@ -1361,6 +1361,13 @@ func _fazer_opcoes() -> void:
 		Opcoes.rato_bordas = v
 		Opcoes.gravar())
 	esq.add_child(bordas)
+	var ef: CheckBox = bordas.duplicate(0)
+	ef.text = Lingua.t("Efeitos de luz e água (desliga se o jogo andar aos soluços)")
+	ef.button_pressed = Opcoes.efeitos
+	ef.toggled.connect(func(v: bool) -> void:
+		Opcoes.efeitos = v
+		Opcoes.gravar())
+	esq.add_child(ef)
 
 	# controlos
 	dir.add_child(_cabecalho(Lingua.t("Controlos")))

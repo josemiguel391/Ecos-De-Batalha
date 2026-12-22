@@ -9,23 +9,35 @@ var janela: Control
 var _corpo: VBoxContainer
 var _i := -1
 var _aba := "gente"
+var _longe := false                      ## a governar uma terra tua sem lá estar
+var _sitios: Array = []                  ## onde ficou cada distrito na planta: [Rect2, distrito]
+var _escolhido := ""
 
 
 func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	ui = a_ui
 	jogo = o_jogo
-	var j := ui._janela(860.0, 0.35)
+	var j := ui._janela(960.0, 0.35)
 	janela = j[0]
 	_corpo = j[1]
 
 
-func abrir(i: int) -> void:
+func abrir(i: int, longe: bool = false) -> void:
 	_i = i
-	_aba = "gente"
+	_longe = longe
+	_escolhido = ""
+	_aba = "cidade" if longe else ("cerco" if _hostil(i) else "gente")
 	jogo.mapa.pausa = true
-	jogo.mundo.acertar_trabalho(i)
+	if not longe:
+		jogo.mundo.acertar_trabalho(i)
 	refazer()
 	janela.visible = true
+
+
+func _hostil(i: int) -> bool:
+	var m := jogo.mundo
+	var r := int(m.pov[i]["lado"])
+	return m.pov[i]["tipo"] != "aldeia" and r != 0 and r != Mundo.PIRATAS and m.em_guerra(0, r)
 
 
 func fechar() -> void:
@@ -68,19 +80,29 @@ func refazer() -> void:
 	cab.add_child(ui._espaco())
 	cab.add_child(ui._rotulo(Lingua.t("Ouro: %d") % eu.ouro, 20, Tema.OURO_TINTA, Tema.texto_forte))
 	_corpo.add_child(cab)
-	var tipo: String = {"cidade": Lingua.t("capital"), "vila": Lingua.t("cidade secundária"), "aldeia": Lingua.t("aldeia")}[p["tipo"]]
+	var tipo: String = {"cidade": Lingua.t("cidade"), "vila": Lingua.t("cidade secundária"), "aldeia": Lingua.t("aldeia")}[p["tipo"]]
 	var r := int(p["lado"])
 	var sub := "%s · %s · %s" % [tipo, Lingua.t(String(Mundo.REINOS[r]["nome"])), humor(m.relacao[r]) if r != Mundo.PIRATAS or m.relacao[r] > 0 else Lingua.t("gente perigosa")]
-	if _i in m.feudos:
+	if Cidades.e_tua(m, _i):
 		sub += " · " + Lingua.t("é tua")
 	_corpo.add_child(ui._rotulo(sub, 15, Tema.CINZA))
 	_corpo.add_child(ui._ornamento())
 	var abas := _linha()
-	var lista := [["gente", "Gente"], ["mercado", "Mercado"], ["trabalhos", "Trabalhos"]]
-	if p.has("cais"):
-		lista.insert(2, ["porto", "Porto"])
-	if p["tipo"] != "aldeia" and r != Mundo.PIRATAS:
-		lista.append(["senhor", "Senhor da terra"])
+	var minha := Cidades.e_tua(m, _i)
+	var lista := [["cidade", "Distritos"]]
+	if not _longe and not _hostil(_i):
+		lista = [["gente", "Gente"], ["cidade", "Distritos"], ["mercado", "Mercado"]]
+		if p.has("cais"):
+			lista.append(["porto", "Porto"])
+		if not minha:
+			lista.append(["trabalhos", "Trabalhos"])
+	if minha:
+		lista.append(["governo", "Governo"])
+	elif not _longe:
+		if p["tipo"] != "aldeia" and r != Mundo.PIRATAS:
+			lista.append(["senhor", "Senhor da terra"])
+		if p["tipo"] != "aldeia":
+			lista.append(["cerco", "Cerco"])
 	for a: Array in lista:
 		var id := String(a[0])
 		var b := ui._botao(Lingua.t(String(a[1])), "", true)
@@ -91,7 +113,7 @@ func refazer() -> void:
 			refazer.call_deferred())
 		abas.add_child(b)
 	_corpo.add_child(abas)
-	if float(p["saque"]) > 0.0:
+	if float(p["saque"]) > 0.0 and _aba != "cidade":
 		_corpo.add_child(ui._paragrafo(Lingua.t("Foi saqueada há pouco. Não há ninguém para te atender."), 16, Tema.CARMIM_TINTA))
 	else:
 		call("_" + _aba, m, p, eu)
@@ -145,10 +167,28 @@ func _gente(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 			break
 	if g.get_child_count() > 1:
 		_corpo.add_child(g)
+	# a forja e o templo
+	var fj := Cidades.nivel(m, _i, "forja")
+	if fj > 0:
+		_corpo.add_child(ui._cabecalho(Lingua.t("Forja, nível %d: armas melhores") % fj))
+		var ga := GridContainer.new()
+		ga.columns = 3
+		ga.add_theme_constant_override("h_separation", 8)
+		for u2 in eu.unidades:
+			var ac := int(u2.get("aco", 0))
+			var ca := Cidades.custo_armas(m, _i, u2)
+			ga.add_child(_bt("%s %s %s" % [Lingua.t(String(u2["nome"])), "◆".repeat(ac) + "◇".repeat(3 - ac), "" if ac >= 3 else str(ca)], func() -> void: Cidades.armar(m, _i, u2), ac < mini(3, fj) and eu.ouro >= ca, Lingua.t("Cada nível: +6% de golpe e +5% de defesa.")))
+		_corpo.add_child(ga)
+	if Cidades.nivel(m, _i, "templo") > 0:
+		var cr := 15 + eu.homens()
+		_corpo.add_child(_bt(Lingua.t("Rezar no templo por %d de ouro (coragem por %d dias)") % [cr, 1 + Cidades.nivel(m, _i, "templo")], func() -> void: Cidades.rezar(m, _i), eu.ouro >= cr and not Cidades.abencoado(m, "coragem")))
 
 
 func _mercado(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 	_corpo.add_child(ui._paragrafo(Lingua.t("Levas %d de %d de carga. Compra onde há de sobra, vende onde faz falta: cada reino faz coisas diferentes.") % [eu.carregado(), eu.porao()], 15))
+	var lm := VBoxContainer.new()
+	lm.add_theme_constant_override("separation", 5)
+	_corpo.add_child(lm)
 	for bem: String in Comercio.BENS:
 		var c := Comercio.preco(m, _i, bem)
 		var v := Comercio.preco_venda(m, _i, bem)
@@ -163,7 +203,216 @@ func _mercado(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 		l.add_child(_celula(Lingua.t("tens %d") % tenho, 70))
 		for n2: int in [1, 10]:
 			l.add_child(_bt(Lingua.t("Vender %d") % n2, func() -> void: Comercio.vender(m, _i, bem, n2), tenho > 0, Lingua.t("A %d cada") % v))
+		lm.add_child(l)
+	_zona(m, eu)
+
+
+## A zona de comércio desta terra: quem manda nela e o que te cabe.
+func _zona(m: Mundo, eu: Hoste) -> void:
+	var k := Cidades.zona_de(m, _i)
+	if k < 0 or k >= m.zonas.size():
+		return
+	var z := m.zonas[k]
+	var fe := int(m.feitorias.get(k, 0))
+	_corpo.add_child(ui._cabecalho(Lingua.t("Zona de comércio: %s") % Lingua.t(String(Geografia.ZONAS[k]["nome"]))))
+	var dono := Lingua.t(String(Mundo.REINOS[int(z["dono"])]["nome"])) if int(z["dono"]) >= 0 else Lingua.t("ninguém")
+	var lz := _linha()
+	_corpo.add_child(lz)
+	var pz := ui._paragrafo(Lingua.t("Passam por aqui %d de ouro por dia. Quem manda: %s. A tua parte é %d%% e rende-te %d por dia.") % [roundi(float(z["vale"])), dono, roundi(float(z["tua"]) * 100.0), roundi(float(z["ganhas"]))], 14)
+	pz.custom_minimum_size = Vector2(610, 0)
+	lz.add_child(pz)
+	if fe < 3:
+		var c := int(Cidades.FEITORIA[fe])
+		lz.add_child(_bt(Lingua.t("Abrir feitoria (nível %d) por %d") % [fe + 1, c], func() -> void: Cidades.abrir_feitoria(m, k), eu.ouro >= c, Lingua.t("Uma feitoria puxa para ti parte do que passa na zona. Navios teus parados na zona também contam.")))
+
+
+## A planta da cidade, com os distritos à vista, e o que se pode construir.
+func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
+	var minha := Cidades.e_tua(m, _i)
+	var pl := Planta.de(_i)
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(930, 330)
+	q.clip_contents = true
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	q.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	q.pintor = func(ci: Control) -> void: _pintar_planta(ci, m, p, pl)
+	q.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			for s: Array in _sitios:
+				if (s[0] as Rect2).grow(6.0).has_point(ev.position):
+					_escolhido = s[1]
+					refazer.call_deferred())
+	_corpo.add_child(q)
+	var lt: Dictionary = pl["lotes"]
+	if _escolhido == "" or not lt.has(_escolhido):
+		_escolhido = String(Cidades.MESTRE.get(int(p["terra"]), "mercado"))
+		if not lt.has(_escolhido):
+			_escolhido = String(lt.keys()[0]) if not lt.is_empty() else ""
+	var g := HBoxContainer.new()
+	g.add_theme_constant_override("separation", 6)
+	for k: String in Planta.DIST:
+		if not lt.has(k):
+			continue
+		var n := Cidades.nivel(m, _i, k)
+		var b := ui._botao("%s %s" % [Lingua.t(String(Cidades.D[k]["nome"])), "●".repeat(n) + "○".repeat(3 - n)], Lingua.t(String(Cidades.D[k]["faz"])), true)
+		b.add_theme_font_size_override("font_size", 14)
+		b.set_pressed_no_signal(k == _escolhido)
+		b.pressed.connect(func() -> void:
+			_escolhido = k
+			refazer.call_deferred())
+		g.add_child(b)
+	var fl := HFlowContainer.new()
+	for c in g.get_children():
+		g.remove_child(c)
+		fl.add_child(c)
+	g.free()
+	_corpo.add_child(fl)
+	if _escolhido != "":
+		var n2 := Cidades.nivel(m, _i, _escolhido)
+		var l := _linha()
+		var tx := Lingua.t(String(Cidades.D[_escolhido]["faz"]))
+		if String(Cidades.MESTRE.get(int(p["terra"]), "")) == _escolhido:
+			tx += " " + Lingua.t("Este povo é mestre nisto: sai mais barato.")
+		var pa := ui._paragrafo("%s, %s. %s" % [Lingua.t(String(Cidades.D[_escolhido]["nome"])), Lingua.t("nível %d") % n2 if n2 > 0 else Lingua.t("por construir"), tx], 15)
+		pa.custom_minimum_size = Vector2(620, 0)
+		l.add_child(pa)
+		var ob: Dictionary = p["obra"]
+		if not ob.is_empty():
+			l.add_child(_celula(Lingua.t("Em obras: %s, faltam %d dias.") % [Lingua.t(String(Cidades.D[ob["q"]]["nome"])), ceili(float(ob["dias"]))], 260, 14, Tema.AZUL_TINTA))
+		elif minha and n2 < 3:
+			var c2 := Cidades.custo_obra(m, _i, _escolhido)
+			var esc := _escolhido
+			l.add_child(_bt((Lingua.t("Construir por %d (%d dias)") if n2 == 0 else Lingua.t("Melhorar por %d (%d dias)")) % [c2, int((Cidades.D[_escolhido]["dias"] as Array)[n2])], func() -> void: Cidades.comecar_obra(m, _i, esc), eu.ouro >= c2))
 		_corpo.add_child(l)
+	_corpo.add_child(ui._paragrafo(Lingua.t("Dimensão da cidade: %d. Guarnição: %d homens. Renda: %d de ouro por dia.") % [roundi(float(p["tam"])), int(p["guarda"]), Cidades.renda(m, _i)], 14, Tema.CINZA))
+
+
+func _pintar_planta(ci: Control, m: Mundo, p: Dictionary, pl: Dictionary) -> void:
+	var rc := Rect2(Vector2.ZERO, Vector2(60, 60))
+	for v: Vector2 in pl["chao"]:
+		rc = rc.expand(Vector2(v.x, v.y * 0.5))
+	for k0: String in pl["lotes"]:
+		var v0: Vector2 = pl["lotes"][k0]
+		rc = rc.expand(Vector2(v0.x - 50, v0.y * 0.5 - 40)).expand(Vector2(v0.x + 50, v0.y * 0.5 + 16))
+	var mo: Dictionary = Modelos.M[p["modelo"]]
+	rc = rc.expand(Vector2(0, -(mo["pe"] as Vector2).y * 0.9)).grow(14.0).grow_side(SIDE_BOTTOM, 26.0)
+	var f := minf(1.0, minf(ci.size.x / rc.size.x, ci.size.y / rc.size.y))
+	var o := ci.size / 2.0 - rc.get_center() * f
+	var fundo: Color = [Color("5f8a4a"), Color("c3d3e2"), Color("4b4346"), Color("d8ae6e"), Color("5f9850"), Color("9a934f"), Color("5aa55a"), Color("a3964f")][TerrenoMundo.regiao(p["x"], p["y"])]
+	ci.draw_rect(Rect2(Vector2.ZERO, ci.size), fundo)
+	for k1 in 90:
+		var h := Vector2(Mapa._acaso(k1, 1, 5), Mapa._acaso(k1, 2, 5)) * ci.size
+		ci.draw_circle(h, 10.0 + 34.0 * Mapa._acaso(k1, 3, 5), Color(fundo.lightened(0.10) if k1 % 2 == 0 else fundo.darkened(0.10), 0.16))
+	ci.draw_set_transform(o, 0.0, Vector2(f, f))
+	jogo.mapa._pintar_chao_cidade(ci, _i, p, pl, Vector2.ZERO)
+	var pecas := Planta.pecas_de(_i, p)
+	var posto := false
+	for q: Array in pecas:
+		if not posto and float(q[0]) > 0.0:
+			posto = true
+			ci.draw_texture(Mapa.tex(p["modelo"]), -(mo["pe"] as Vector2))
+		Mapa._peca_cidade(ci, int(q[1]), Vector2(float(q[2]), float(q[3] if q.size() > 3 else q[0]) * 0.5))
+	if not posto:
+		ci.draw_texture(Mapa.tex(p["modelo"]), -(mo["pe"] as Vector2))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_sitios.clear()
+	for k: String in pl["lotes"]:
+		var v2: Vector2 = pl["lotes"][k]
+		var a := o + Vector2(v2.x, v2.y * 0.5 + 10.0) * f
+		var n := Cidades.nivel(m, _i, k)
+		var txt := Lingua.t(String(Cidades.D[k]["nome"]))
+		var w := Tema.texto_forte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var cx := Rect2(a + Vector2(-w / 2.0 - 7, 0), Vector2(w + 14, 27))
+		for _v in 4:
+			for s0: Array in _sitios:
+				if (s0[0] as Rect2).intersects(cx):
+					cx.position.y = (s0[0] as Rect2).position.y - 29.0 if a.y < (s0[0] as Rect2).position.y + 4.0 else (s0[0] as Rect2).end.y + 2.0
+		cx.position = cx.position.clamp(Vector2(2, 2), ci.size - cx.size - Vector2(2, 2))
+		_sitios.append([cx, k])
+		var sel := k == _escolhido
+		if n == 0:
+			ci.draw_arc(o + Vector2(v2.x, v2.y * 0.5) * f, 26.0 * f, 0, TAU, 28, Color(1, 0.95, 0.8, 0.9), 2.0)
+		ci.draw_rect(cx, Color(0.10, 0.07, 0.06, 0.86))
+		ci.draw_rect(cx, Color("ffd766") if sel else Color(0.86, 0.72, 0.48, 0.55), false, 2.0 if sel else 1.0)
+		ci.draw_string(Tema.texto_forte, cx.position + Vector2(7, 14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("f6e9cf") if n > 0 else Color("b8a888"))
+		for d in 3:
+			ci.draw_circle(cx.position + Vector2(cx.size.x / 2.0 + (d - 1) * 9.0, 20.5), 2.8, Color("ffd766") if d < n else Color(0.45, 0.38, 0.32))
+
+
+## O que decides numa terra tua.
+func _governo(m: Mundo, p: Dictionary, _eu: Hoste) -> void:
+	_corpo.add_child(ui._paragrafo(Lingua.t("Rende %d de ouro por dia. Tem %d homens de guarnição e cresce devagar enquanto houver paz.") % [Cidades.renda(m, _i), int(p["guarda"])], 16))
+	if float(p["cerco"]) > 0.0:
+		_corpo.add_child(ui._paragrafo(Lingua.t("Está cercada há %d horas! Aguenta ao todo %d. Se chegares a tempo e venceres quem a cerca, salva-se.") % [int(p["cerco"]), int(Cidades.aguenta(m, _i))], 16, Tema.CARMIM_TINTA))
+		for q: String in Cidades.LEIS:
+			var l := _linha()
+			var tx := ui._paragrafo(Lingua.t(String(Cidades.LEIS[q]["faz"])), 15)
+			tx.custom_minimum_size = Vector2(620, 0)
+			l.add_child(_bt(Lingua.t(String(Cidades.LEIS[q]["nome"])), func() -> void: Cidades.lei(m, _i, q), q not in (p["leis"] as Array)))
+			l.add_child(tx)
+			_corpo.add_child(l)
+	else:
+		_corpo.add_child(ui._paragrafo(Lingua.t("Se a cercarem, voltas aqui para decidir: cortar rações, armar o povo ou queimar os arrabaldes."), 15, Tema.CINZA))
+	if not m.aliados.is_empty():
+		var ns: Array[String] = []
+		for a in m.aliados:
+			ns.append(Lingua.t(String(Mundo.REINOS[a]["nome"])))
+		_corpo.add_child(ui._paragrafo(Lingua.t("Aliados: %s.") % ", ".join(ns), 15))
+
+
+## Cercar: máquinas, fome e assalto.
+func _cerco(m: Mundo, p: Dictionary, eu: Hoste) -> void:
+	var r := int(p["lado"])
+	if m.cerco.is_empty() or int(m.cerco["pov"]) != _i:
+		_corpo.add_child(ui._paragrafo(Lingua.t("Lá dentro há cerca de %d homens. Tens %d. Cercar corta-lhes a comida; com escadas, aríete ou brechas, podes assaltar.") % [roundi(float(p["guarda"]) / 10.0) * 10, eu.homens()], 16))
+		if not m.em_guerra(0, r):
+			_corpo.add_child(ui._paragrafo(Lingua.t("Não estás em guerra com esta gente. Se montares cerco, passas a estar, e as ordens deles vêm atrás de ti."), 15, Tema.CARMIM_TINTA))
+		_corpo.add_child(_bt(Lingua.t("Montar cerco"), func() -> void: Cidades.comecar_cerco(m, _i), eu.homens() >= 30 and not eu.no_mar, Lingua.t("Precisas de pelo menos 30 homens.")))
+		return
+	var c := m.cerco
+	var mx := 100.0 if p["tipo"] == "cidade" else 70.0
+	for b: Array in [["Muralha", float(c["muralha"]) / mx, Lingua.t("Brechas: %d") % Cidades.brechas(m)], ["Comida lá dentro", float(c["comida"]) / 13.0, Lingua.t("%d dias") % ceili(float(c["comida"]))], ["Guarnição", float(p["guarda"]) / Cidades.guarda_max(p), Lingua.t("cerca de %d homens") % (roundi(float(p["guarda"]) / 10.0) * 10)]]:
+		var l := _linha()
+		l.add_child(_celula(Lingua.t(String(b[0])), 160, 16, Tema.OSSO, Tema.texto_forte))
+		var ba := Quadro.new()
+		ba.custom_minimum_size = Vector2(420, 18)
+		var fr := clampf(float(b[1]), 0.0, 1.0)
+		ba.pintor = func(ci: Control) -> void:
+			ci.draw_rect(Rect2(0, 3, 420, 12), Color(0.25, 0.17, 0.12, 0.5))
+			ci.draw_rect(Rect2(0, 3, 420 * fr, 12), Color("8f2a1f") if fr < 0.35 else Color("a07a3a"))
+			ci.draw_rect(Rect2(0, 3, 420, 12), Color("4a3220"), false, 1.0)
+		l.add_child(ba)
+		l.add_child(_celula(String(b[2]), 200, 15))
+		_corpo.add_child(l)
+	_corpo.add_child(ui._paragrafo(Lingua.t("Cercas há %d horas. Tens %d homens. A comida da companhia custa %d de ouro por dia, e o frio e a doença levam gente.") % [int(c["horas"]), eu.homens(), roundi(eu.homens() * 0.38)], 15))
+	for q: String in Cidades.MAQUINAS:
+		var t: Dictionary = Cidades.MAQUINAS[q]
+		var l2 := _linha()
+		l2.add_child(_celula("%s (%d)" % [Lingua.t(String(t["nome"])), int(c[q])], 130, 16, Tema.OSSO, Tema.texto_forte))
+		l2.add_child(_celula(Lingua.t(String(t["faz"])), 400, 15))
+		if c["obra"] == q:
+			l2.add_child(_celula(Lingua.t("a construir: faltam %d horas") % ceili(float(c["falta"])), 240, 15, Tema.AZUL_TINTA))
+		else:
+			l2.add_child(_bt(Lingua.t("Construir por %d (%d horas)") % [int(t["ouro"]), int(t["horas"])], func() -> void: Cidades.fazer_maquina(m, q), c["obra"] == "" and int(c[q]) < int(t["max"]) and eu.ouro >= int(t["ouro"])))
+		_corpo.add_child(l2)
+	var l3 := _linha()
+	for hh: int in [6, 24]:
+		l3.add_child(_bt(Lingua.t("Esperar %d horas") % hh, func() -> void: _esperar(m, float(hh))))
+	l3.add_child(_bt(Lingua.t("Assaltar!"), func() -> void:
+		Cidades.assaltar(m)
+		fechar(), Cidades.pode_assaltar(m), Lingua.t("Precisas de escadas, de um aríete ou de uma brecha.")))
+	l3.add_child(_bt(Lingua.t("Levantar o cerco"), func() -> void: Cidades.levantar_cerco(m)))
+	_corpo.add_child(l3)
+
+
+## Deixa passar horas de cerco, até acontecer alguma coisa.
+func _esperar(m: Mundo, horas: float) -> void:
+	var t := 0.0
+	while t < horas and m.encontro.is_empty() and not m.cerco.is_empty():
+		m.passo(0.25)
+		t += 0.25
+	if not m.encontro.is_empty() or int(m.pov[_i]["lado"]) == 0:
+		fechar()
 
 
 func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
@@ -177,7 +426,7 @@ func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 			eu.ouro += int(int(t["ouro"]) * 0.5)
 			eu.navios.erase(n)))
 		_corpo.add_child(l)
-	var cc := Comercio.conserto(eu)
+	var cc := Comercio.conserto(eu, m)
 	if cc > 0:
 		_corpo.add_child(_bt(Lingua.t("Consertar tudo por %d") % cc, func() -> void: Comercio.consertar(m), eu.ouro >= cc))
 	_corpo.add_child(ui._cabecalho(Lingua.t("À venda")))
@@ -193,7 +442,7 @@ func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 		v.add_child(ui._rotulo(Lingua.t(String(t2["nome"])), 18, Tema.OSSO, Tema.texto_forte))
 		v.add_child(ui._paragrafo(Lingua.t("%d homens · %d de carga · casco %d") % [t2["homens"], t2["carga"], t2["casco"]] + " · " + Lingua.t(String(t2["descricao"])), 13, Tema.CINZA))
 		l2.add_child(v)
-		l2.add_child(_bt(Lingua.t("Comprar por %d") % int(t2["ouro"]), func() -> void: Comercio.comprar_navio(m, tipo), eu.ouro >= int(t2["ouro"]) and eu.navios.size() < 6))
+		l2.add_child(_bt(Lingua.t("Comprar por %d") % Comercio.preco_navio(m, _i, tipo), func() -> void: Comercio.comprar_navio(m, _i, tipo), eu.ouro >= Comercio.preco_navio(m, _i, tipo) and eu.navios.size() < 6))
 		_corpo.add_child(l2)
 
 
@@ -253,3 +502,16 @@ func _senhor(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 	else:
 		_corpo.add_child(ui._paragrafo(Lingua.t("Podes jurar serviço. As guerras deles passam a ser tuas, mas pagam-te todos os dias e, se venceres muito, dão-te uma aldeia. Só aceitam quem traga pelo menos 25 homens."), 16))
 		_corpo.add_child(_bt(Lingua.t("Jurar serviço: %s") % nome, func() -> void: m.jurar(r), eu.homens() >= 25 and m.relacao[r] > -15.0))
+	_corpo.add_child(ui._cabecalho(Lingua.t("Diplomacia")))
+	var l := _linha()
+	for o: int in [50, 200]:
+		l.add_child(_bt(Lingua.t("Oferecer %d de ouro") % o, func() -> void: Cidades.oferta(m, _i, o), eu.ouro >= o, Lingua.t("Melhora o que pensam de ti. O bairro nobre faz valer mais.")))
+	if m.relacao[r] < -30.0:
+		var c := Cidades.custo_paz(m, r)
+		l.add_child(_bt(Lingua.t("Comprar a paz por %d") % c, func() -> void: Cidades.pedir_paz(m, r), eu.ouro >= c))
+	elif r in m.aliados:
+		l.add_child(_bt(Lingua.t("Trair a aliança"), func() -> void: Cidades.declarar_guerra(m, r), true, Lingua.t("Ficam em guerra contigo, e os outros reinos deixam de confiar em ti.")))
+	else:
+		l.add_child(_bt(Lingua.t("Propor aliança"), func() -> void: Cidades.aliar(m, r), Cidades.pode_aliar(m, r), Lingua.t("Precisas de ter uma terra tua e de que gostem muito de ti. Quem te cercar terá de contar com eles.")))
+		l.add_child(_bt(Lingua.t("Declarar guerra"), func() -> void: Cidades.declarar_guerra(m, r)))
+	_corpo.add_child(l)

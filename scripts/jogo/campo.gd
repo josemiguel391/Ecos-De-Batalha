@@ -58,6 +58,7 @@ var _sob: Tela
 var _vivos: Tela
 var _ar: Tela
 var _ecra: Sprite2D
+var _olhar: Olhar
 var _vinheta: Sprite2D
 var _sol: Sprite2D
 var _sobre: Tela
@@ -171,6 +172,7 @@ func _ready() -> void:
 	_ecra.texture = _vista.get_texture()
 	_ecra.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_ecra)
+	_olhar = Olhar.new(_ecra)
 
 	# cantos do ecrã mais escuros, como ao cair da tarde
 	var g := Gradient.new()
@@ -435,6 +437,7 @@ func _cozer_chao(sem: int) -> void:
 	var orla := Tela.new()
 	orla.position = -arte_org
 	orla.pintor = _pintar_orla
+	orla.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_forno.add_child(orla)
 	add_child(_forno)
 	_chao.texture = _forno.get_texture()
@@ -457,6 +460,10 @@ func _pintar_orla(ci: CanvasItem) -> void:
 		var ps: Dictionary = sombras[int(s["g"])]
 		var rs: Rect2 = ps["r"]
 		ci.draw_texture_rect_region(atlas, Rect2(float(s["x"]) - rs.size.x * 0.35, float(s["y"]) - rs.size.y * 0.45, rs.size.x, rs.size.y), rs, cor_s)
+	if b.terreno.muralha:
+		_pintar_muralha(ci)
+	elif b.terreno.ponte:
+		_pintar_ponte(ci)
 	var ordem := _orla.duplicate()
 	ordem.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return float(p["y"]) < float(q["y"]))
 	for d: Dictionary in ordem:
@@ -469,6 +476,95 @@ func _pintar_orla(ci: CanvasItem) -> void:
 		if d.has("fogo") or not String(d["peca"]).contains("_") or String(d["peca"]).begins_with("tenda") or String(d["peca"]).begins_with("pavilhao"):
 			esc = 1.0
 		ci.draw_texture_rect_region(atlas, Rect2(roundf(a.x) - pe.x, roundf(a.y) - pe.y, r.size.x, r.size.y), r, Color(esc, esc, minf(1.0, esc + 0.08), 1.0))
+
+
+## A ponte de pedra que atravessa o rio de alto a baixo do campo.
+func _pintar_ponte(ci: CanvasItem) -> void:
+	var v: Dictionary = b.terreno.vaus[0]
+	var meia := b.terreno.rio_larg / 2.0 + 20.0
+	var w := float(v["r"]) - 18.0
+	var cimo := _p(v["x"], float(v["y"]) - meia).y
+	var fundo := _p(v["x"], float(v["y"]) + meia).y
+	var cx := float(v["x"])
+	ci.draw_rect(Rect2(cx - w - 6, cimo + 5, w * 2 + 20, fundo - cimo + 5), Color(0.03, 0.06, 0.10, 0.45))
+	var y := cimo
+	while y <= fundo:
+		var k := (y - cimo) / (fundo - cimo)
+		var sobe := roundf(7.0 * sin(k * PI))
+		for bl in int(w * 2 / 6.0):
+			var x := cx - w + bl * 6.0
+			var h := absf(sin(floorf(x / 6.0) * 12.9 + floorf(y / 3.0) * 78.2) * 43758.5)
+			var c := Color("b6a78b").lerp(Color("93856d"), h - floorf(h))
+			ci.draw_rect(Rect2(x + (3.0 if int(y / 3.0) % 2 == 0 else 0.0), y - sobe, 5, 2), c)
+			ci.draw_rect(Rect2(x, y - sobe + 2, 6, 1), Color("6d624f"))
+		y += 3.0
+	for ld: float in [-1.0, 1.0]:
+		y = cimo - 3.0
+		while y <= fundo + 3.0:
+			var k2 := clampf((y - cimo) / (fundo - cimo), 0.0, 1.0)
+			var sb := roundf(7.0 * sin(k2 * PI))
+			ci.draw_rect(Rect2(cx + ld * (w + 2) - 3, y - sb - 7, 6, 8), Color("7c7264"))
+			ci.draw_rect(Rect2(cx + ld * (w + 2) - 3, y - sb - 8, 6, 2), Color("d8ccb4"))
+			y += 1.0
+		for yy: float in [cimo - 3.0, fundo + 3.0]:
+			ci.draw_rect(Rect2(cx + ld * (w + 2) - 6, yy - 18, 12, 20), Color("8d8272"))
+			ci.draw_rect(Rect2(cx + ld * (w + 2) - 7, yy - 20, 14, 4), Color("e2d7c0"))
+			ci.draw_rect(Rect2(cx + ld * (w + 2) + 2, yy - 16, 4, 18), Color("675d50"))
+
+
+## A muralha do assalto, com a porta arrombada, as escadas e as brechas, e a cidade lá atrás.
+func _pintar_muralha(ci: CanvasItem) -> void:
+	var povo := int(cen["muralha"])
+	var o := (povo - 1) * Pecas.POR_POVO
+	var y0 := float(b.terreno.vaus[0]["y"])
+	var sorte := RandomNumberGenerator.new()
+	sorte.seed = absi(String(cen["id"]).hash())
+	# casas e distritos lá atrás, por filas
+	var fila := -250.0
+	while fila < 235.0:
+		var x := -300.0 + sorte.randf() * 30.0
+		while x < b.larg + 300.0:
+			if absf(x - 900.0) > 34.0 and (fila < 60.0 or absf(x - 900.0) > 470.0):
+				var pc := o + sorte.randi() % 32
+				if fila < 40.0 and sorte.randf() < 0.05:
+					pc = o + Pecas.DISTRITOS + [0, 1, 3, 7][sorte.randi() % 4]
+					Mapa._peca_cidade(ci, pc, _p(x + 40.0, fila))
+					x += 74.0
+				else:
+					Mapa._peca_cidade(ci, pc, _p(x, fila + sorte.randf_range(-6, 6)))
+			x += sorte.randf_range(27.0, 38.0)
+		fila += 36.0
+	var px := -330.0
+	var n := 0
+	while px < b.larg + 330.0:
+		var como := ""
+		for v: Dictionary in b.terreno.vaus:
+			if absf(px - float(v["x"])) < float(v["r"]) - 8.0:
+				como = v["como"]
+		if como == "" or como == "escada":
+			Mapa._peca_cidade(ci, o + Pecas.MUROS, _p(px, y0))
+			if n % 5 == 2 and como == "":
+				Mapa._peca_cidade(ci, o + Pecas.TORRE, _p(px, y0 + 4.0))
+			if como == "escada":
+				var a := _p(px, y0 + 22.0)
+				for ld in [-4.0, 4.0]:
+					ci.draw_line(a + Vector2(ld, 2), a + Vector2(ld * 0.7, -36), Color("4a3220"), 2.0)
+				for d in 8:
+					ci.draw_line(a + Vector2(-4, -d * 4.6), a + Vector2(4, -d * 4.6), Color("a98350"), 1.0)
+		px += 30.0
+		n += 1
+	for v2: Dictionary in b.terreno.vaus:
+		var c := Vector2(v2["x"], v2["y"])
+		if v2["como"] == "porta":
+			for ld2: float in [-1.0, 1.0]:
+				Mapa._peca_cidade(ci, o + Pecas.TORRE, _p(c.x + ld2 * (float(v2["r"]) + 4.0), y0 + 6.0))
+			for q in 9:
+				var e := _p(c.x + sorte.randf_range(-46, 46), y0 + sorte.randf_range(-10, 30)).round()
+				ci.draw_rect(Rect2(e, Vector2(sorte.randi_range(4, 10), 2)), Color("6b4a2c") if q % 2 == 0 else Color("4a3220"))
+		elif v2["como"] == "brecha":
+			for q2 in 11:
+				var m2 := sorte.randi() % 3
+				Mapa._peca_cidade(ci, Pecas.MIUDOS + [4, 22, 4][m2], _p(c.x + sorte.randf_range(-1.0, 1.0) * (float(v2["r"]) - 6.0), y0 + sorte.randf_range(-14, 26)))
 
 
 # ---------- câmara ----------
@@ -503,6 +599,8 @@ func enquadrar() -> void:
 		if n > 0:
 			alvo = s / n
 			alvo.y -= 170.0 / zoom
+			if b.terreno.muralha:
+				alvo.y = 540.0
 	centro = _p(alvo.x, alvo.y)
 	_centro_alvo = centro
 	_posicionar_camara()
@@ -619,6 +717,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_ceu.atualizar(b.ceu, zoom, _tl, 0.0 if pausa else delta, _t < 0.5)
+	_olhar.atualizar(b.terra, b.ceu, 0.0, delta)
 	var dt_jogo := 0.0
 	var t0 := Time.get_ticks_usec()
 	if not pausa and b.comecou:
@@ -779,7 +878,7 @@ func _espetar(e: Dictionary) -> void:
 		var prof := _rng.randf_range(-1.0, 1.0) * (float(e["d"]) + 6.0)
 		var wx := float(e["x"]) - s * lat + c * prof
 		var wy := float(e["y"]) + c * lat + s * prof
-		if b.terreno.agua(wx, wy) == 2:
+		if not b.terreno.muralha and not b.terreno.ponte and b.terreno.agua(wx, wy) == 2:
 			continue
 		var a := _p(wx, wy).round()
 		_espetadas.append(a)
@@ -849,7 +948,7 @@ func _avancar_quedas(dt: float) -> void:
 
 
 func _deixar_corpo(lado: int, cavalo: bool, wx: float, wy: float) -> void:
-	if b.terreno.agua(wx, wy) == 2:
+	if not b.terreno.muralha and not b.terreno.ponte and b.terreno.agua(wx, wy) == 2:
 		return
 	var a := _p(wx, wy).round()
 	var nome := "morto_%d_%d" % [lado, _rng.randi() % 2]

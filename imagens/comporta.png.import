@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpiysexil10el"
-path="res://.godot/imported/aldeia_0_luzes.png-7adcbd19b777a814e8c7db36c176dcc6.ctex"
+uid="uid://ckcl4emu14slk"
+path="res://.godot/imported/comporta.png-4ef40b774fedce66cdb6413a19da2e08.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://imagens/aldeia_0_luzes.png"
-dest_files=["res://.godot/imported/aldeia_0_luzes.png-7adcbd19b777a814e8c7db36c176dcc6.ctex"]
+source_file="res://imagens/comporta.png"
+dest_files=["res://.godot/imported/comporta.png-4ef40b774fedce66cdb6413a19da2e08.ctex"]
 
 [params]
 

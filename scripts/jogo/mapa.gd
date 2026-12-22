@@ -7,6 +7,7 @@ extends Node2D
 ## Rato: esquerdo escolhe a tua hoste; direito manda-a para onde clicaste, atrás de uma hoste inimiga ou para uma povoação.
 
 signal aviso(texto: String, lado: int)
+signal governar(i: int)                    ## duplo clique numa terra tua
 signal mudou                               ## a escolha ou o que está debaixo do rato mudou (para a interface)
 
 const KY := Chao.KY
@@ -35,6 +36,8 @@ var _bruma_mundo: ColorRect
 var _img_mundo: TextureRect
 var _fundo_mundo: ColorRect
 var _ceu: Ceu
+var _agua: ColorRect                    ## a água, o vento e a lava a mexer (agua_viva.gdshader)
+var _olhar: Olhar
 var _mundo: Node2D
 var _chao: Sprite2D
 var _vivos: Tela
@@ -68,6 +71,9 @@ var _brilhos: Array[Dictionary] = []
 
 var _moinhos: Array[Vector2] = []
 var _estradas: Array[PackedVector2Array] = []
+var _assin: Array[String] = []            ## a cara de cada cidade quando foi pintada
+var _calcada: ImageTexture
+static var atlas_cidades: Texture2D
 static var _tex := {}
 
 
@@ -79,10 +85,6 @@ static func tex(nome: String) -> Texture2D:
 
 static func pe(nome: String) -> Vector2:
 	return Modelos.M[nome]["pe"]
-
-
-## Pontas dos telhados da capital onde há flâmulas ao vento, a contar da porta (em pixels).
-const FLAMULAS := [Vector2(0, -437), Vector2(-34, -142), Vector2(34, -142), Vector2(-180, -219), Vector2(180, -219), Vector2(-158, -251), Vector2(158, -251)]
 
 
 func _ready() -> void:
@@ -105,6 +107,16 @@ func _ready() -> void:
 	_chao.scale = Vector2(Mundo.LARG / _vista_tex.get_width(), Mundo.ALT * KY / _vista_tex.get_height())
 	_mundo.add_child(_chao)
 	_terra_tex = ImageTexture.create_from_image(TerrenoMundo.imagem())
+	_agua = ColorRect.new()
+	_agua.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_agua.size = Vector2(Mundo.LARG, Mundo.ALT * KY)
+	var ma := ShaderMaterial.new()
+	ma.shader = preload("res://scripts/jogo/agua_viva.gdshader")
+	ma.set_shader_parameter("mundo", Vector2(Mundo.LARG, Mundo.ALT))
+	ma.set_shader_parameter("terra", _terra_tex)
+	ma.set_shader_parameter("terra_duro", _terra_tex)
+	_agua.material = ma
+	_mundo.add_child(_agua)
 	_nuvens = Tela.new()
 	_nuvens.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	_nuvens.pintor = _pintar_nuvens
@@ -153,6 +165,7 @@ func _ready() -> void:
 	gt.fill = GradientTexture2D.FILL_RADIAL
 	gt.fill_from = Vector2(0.5, 0.5)
 	gt.fill_to = Vector2(1.18, 0.5)
+	_olhar = Olhar.new(_ecra)
 	_vinheta = Sprite2D.new()
 	_vinheta.centered = false
 	_vinheta.texture = gt
@@ -253,11 +266,14 @@ func _p(wx: float, wy: float) -> Vector2:
 
 func _montar() -> void:
 	_moinhos.clear()
+	# um moinho à beira dos campos de quem semeia
 	for pm in m.pov:
-		if pm["tipo"] == "aldeia" and int(pm["terra"]) in [3, 6, 7]:
-			var q := Vector2(float(pm["x"]) - 96.0, float(pm["y"]) + 40.0)
-			if TerrenoMundo.costa(q.x, q.y) > 30.0 and TerrenoMundo.rio_em(q.x, q.y) < -14 and TerrenoMundo.custo(q.x, q.y) > 1.1:
-				_moinhos.append(q)
+		if pm["tipo"] != "cidade" and int(pm["terra"]) in [3, 5, 6, 7]:
+			for lv: Vector4 in Geografia.LAVOURAS:
+				var q := Vector2(lv.x + lv.z * 0.8, lv.y - lv.w * 0.3)
+				if q.distance_to(Vector2(pm["x"], pm["y"])) < 620.0 and TerrenoMundo.costa(q.x, q.y) > 30.0 and TerrenoMundo.rio_em(q.x, q.y) < -14:
+					_moinhos.append(q)
+					break
 	_rotulos.clear()
 	for f: Dictionary in Geografia.MATAS:
 		_rotulos.append({"x": f["x"], "y": f["y"], "txt": f["nome"]})
@@ -266,14 +282,19 @@ func _montar() -> void:
 	for lu: Dictionary in Mundo.LUGARES:
 		_rotulos.append({"x": lu["x"], "y": lu["y"], "txt": lu["nome"], "vale": true})
 	for ps: Dictionary in Mundo.PASSOS:
-		_rotulos.append({"x": ps["x"], "y": float(ps["y"]) + (0.0 if ps["tipo"] == "estreito" else 60.0), "txt": ps["nome"], "passo": true})
+		_rotulos.append({"x": ps["x"], "y": float(ps["y"]) + (0.0 if ps["tipo"] in ["estreito", "canal"] else 60.0), "txt": ps["nome"], "passo": true})
+	for mr: Dictionary in Geografia.MARCOS:
+		if mr.has("nome"):
+			_rotulos.append({"x": mr["x"], "y": float(mr["y"]) + 50.0, "txt": mr["nome"], "ruina": true})
 	for sr: Dictionary in Mundo.PAISAGEM:
 		if sr.has("nome"):
 			_rotulos.append({"x": sr["x"], "y": float(sr["y"]) + 60.0, "txt": sr["nome"]})
 	_tapa.clear()
 	for sr2: Dictionary in Mundo.PAISAGEM:
 		_tapa.append({"y": sr2["y"], "tex": tex(sr2["m"]), "o": (_p(sr2["x"], sr2["y"]) - pe(sr2["m"])).round()})
+	_assin.clear()
 	for pv in m.pov:
+		_assin.append(Planta.assinatura(pv))
 		if pv["tipo"] != "aldeia":
 			_tapa.append({"y": float(pv["y"]) - 40.0, "tex": tex(pv["modelo"]), "o": (_p(pv["x"], pv["y"]) - pe(pv["modelo"])).round()})
 	if _estradas.is_empty():
@@ -315,6 +336,7 @@ func _novo_forno() -> Dictionary:
 	r.material = mt
 	vp.add_child(r)
 	var t := Tela.new()
+	t.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	vp.add_child(t)
 	add_child(vp)
 	var s := Sprite2D.new()
@@ -329,9 +351,27 @@ func _novo_forno() -> Dictionary:
 	return f
 
 
+## Uma cidade mudou (cresceu, ergueram um distrito, ardeu): o chão que a tem volta a ser pintado.
+func _ver_cidades() -> void:
+	for i in m.pov.size():
+		var ass := Planta.assinatura(m.pov[i])
+		if ass == _assin[i]:
+			continue
+		_assin[i] = ass
+		var rd := float(Planta.de(i)["raio"])
+		var a := _p(m.pov[i]["x"], m.pov[i]["y"])
+		var caixa := Rect2(a - Vector2(rd, rd * KY + 260.0), Vector2(rd * 2.0, rd + 300.0))
+		for f in _fornos:
+			if f["k"].x >= 0 and Rect2(Vector2(f["k"]) * PEDACO, PEDACO).intersects(caixa):
+				(f["t"] as Tela).queue_redraw()
+				(f["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 ## Trata do chão à volta do ecrã: em cada imagem pinta no máximo um pedaço novo, primeiro os que se veem.
 func _cozer_mais() -> void:
 	_quadro += 1
+	if _quadro % 40 == 0:
+		_ver_cidades()
 	var vis := Vector2(_vista.size)
 	var a := Vector2i(((_tl) / PEDACO).floor())
 	var z := Vector2i(((_tl + vis) / PEDACO).floor())
@@ -406,20 +446,9 @@ func _preparar_pedaco(mt: ShaderMaterial, o: Vector2) -> void:
 	es.resize(200)
 	mt.set_shader_parameter("estrada", es)
 	var lv: Array[Vector4] = []
-	for p in m.pov:
-		var px := float(p["x"])
-		var py := float(p["y"])
-		if not zona.grow(620.0).has_point(Vector2(px, py)) or int(p["terra"]) in [1, 2, 8]:
-			continue
-		match String(p["tipo"]):
-			"cidade":
-				lv.append(Vector4(px - 330.0, py + 60.0, 190.0, 120.0))
-				lv.append(Vector4(px + 360.0, py + 70.0, 170.0, 120.0))
-				lv.append(Vector4(px + 40.0, py + 230.0, 220.0, 100.0))
-			"vila":
-				lv.append(Vector4(px + 230.0, py + 40.0, 130.0, 90.0))
-			_:
-				lv.append(Vector4(px + (110.0 if int(px) % 20 == 0 else -110.0), py + 50.0, 150.0, 95.0))
+	for l: Vector4 in Geografia.LAVOURAS:
+		if zona.grow_individual(l.z, l.w, l.z, l.w).has_point(Vector2(l.x, l.y)):
+			lv.append(l)
 	mt.set_shader_parameter("n_lavouras", mini(12, lv.size()))
 	while lv.size() < 12:
 		lv.append(Vector4(0, 0, 1, 1))
@@ -444,6 +473,18 @@ static func _acaso(x: int, y: int, s: int) -> float:
 const COPAS := [0, 4, 5, 3, 2, 1, 3, 0]
 
 
+## O que se encontra pelo chão de cada região (índices de miudezas em pecas.c).
+const MIUDOS := [[0, 0, 1, 2, 3, 4, 4, 17, 18, 19, 20, 21, 22], [5, 6, 6, 6, 2, 9, 22], [7, 7, 8, 8, 9, 12], [10, 10, 11, 12, 9, 13, 4, 18], [0, 1, 14, 15, 15, 16, 4, 3],
+	[13, 13, 0, 4, 22, 17, 21, 20], [16, 16, 0, 1, 4, 2], [13, 13, 4, 12, 22, 23, 19, 9]]
+
+
+static func _num_campo(x: float, y: float) -> bool:
+	for l: Vector4 in Geografia.LAVOURAS:
+		if absf(x - l.x) < l.z and absf(y - l.y) < l.w and pow((x - l.x) / l.z, 2.0) + pow((y - l.y) / l.w, 2.0) < 1.0:
+			return true
+	return false
+
+
 ## Árvores, pedras, pontes, serras e povoações de um pedaço do chão.
 func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 	if m == null or k.x < 0:
@@ -466,10 +507,16 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 				continue
 			var mata := m.terreno.na_floresta(x, y)
 			if s > (0.90 if mata else 0.014):
+				if s > 0.955 and s < 0.985 and not mata:
+					var mi: Array = MIUDOS[TerrenoMundo.regiao(x, y)]
+					var qual := int(mi[int(_acaso(gx, gy, 8) * (mi.size() - 0.01))])
+					if TerrenoMundo.costa(x, y) > 34.0 and TerrenoMundo.rio_em(x, y) < -16 and TerrenoMundo.marcas(x, y) & (TerrenoMundo.ESTRADA | TerrenoMundo.SERRA) == 0 and m.povoacao_em(x, y, 110.0) < 0 and not _num_campo(x, y):
+						coisas.append({"y": y, "x": x, "yy": y, "pc": Pecas.MIUDOS + qual})
+					continue
 				if s > 0.985 and not mata and TerrenoMundo.costa(x, y) > 40.0 and TerrenoMundo.rio_em(x, y) < -16 and TerrenoMundo.regiao(x, y) != 1 and TerrenoMundo.marcas(x, y) & (TerrenoMundo.ESTRADA | TerrenoMundo.SERRA) == 0:
 					coisas.append({"y": y - 400.0, "x": x, "yy": y, "enf": ["rocha_0", "rocha_1", "rocha_2", "toco", "feto_0", "canas_0"][int(_acaso(gx, gy, 5) * 5.99)]})
 				continue
-			if not mata and (TerrenoMundo.costa(x, y) < 40.0 or TerrenoMundo.rio_em(x, y) > -20 or TerrenoMundo.marcas(x, y) & (TerrenoMundo.ESTRADA | TerrenoMundo.SERRA) or m.povoacao_em(x, y, 190.0) >= 0):
+			if not mata and (TerrenoMundo.costa(x, y) < 40.0 or TerrenoMundo.rio_em(x, y) > -20 or TerrenoMundo.marcas(x, y) & (TerrenoMundo.ESTRADA | TerrenoMundo.SERRA) or m.povoacao_em(x, y, 150.0) >= 0 or _num_campo(x, y)):
 				continue
 			var rg := TerrenoMundo.regiao(x, y)
 			var copa: int = COPAS[rg]
@@ -492,9 +539,30 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 				coisas.append({"y": y, "x": x, "peca": peca})
 	for i in m.pov.size():
 		var p := m.pov[i]
+		var pl := Planta.de(i)
+		var a0 := _p(p["x"], p["y"])
+		if not ecra.grow(120.0).intersects(Rect2(a0 - Vector2(pl["raio"], float(pl["raio"]) * KY + 120.0), Vector2(float(pl["raio"]) * 2.0, float(pl["raio"]) + 160.0))):
+			continue
+		_pintar_chao_cidade(ci, i, p, pl)
 		var tp := tex(p["modelo"])
-		if Rect2(_p(p["x"], p["y"]) - pe(p["modelo"]), tp.get_size()).intersects(ecra):
-			coisas.append({"y": float(p["y"]), "tex": tp, "o": (_p(p["x"], p["y"]) - pe(p["modelo"])).round()})
+		coisas.append({"y": float(p["y"]), "tex": tp, "o": (a0 - pe(p["modelo"])).round()})
+		for q: Array in Planta.pecas_de(i, p):
+			var lx := float(p["x"]) + float(q[2])
+			var ly := float(p["y"]) + float(q[3] if q.size() > 3 else q[0])
+			if ecra.grow(190.0).has_point(_p(lx, ly)):
+				coisas.append({"y": float(p["y"]) + float(q[0]), "x": lx, "yy": ly, "pc": q[1]})
+		var rgc := TerrenoMundo.regiao(p["x"], p["y"])
+		for v: Vector2 in pl["arv"]:
+			var t := {"y": float(p["y"]) + v.y, "x": float(p["x"]) + v.x}
+			if COPAS[rgc] > 0:
+				t["copa"] = COPAS[rgc]
+				t["col"] = int(_acaso(int(v.x), int(v.y), 6) * 2.99)
+			else:
+				t["peca"] = "arvore_%d" % int(_acaso(int(v.x), int(v.y), 6) * 5.99)
+			coisas.append(t)
+	for mr: Dictionary in Geografia.MARCOS:
+		if ecra.grow(170.0).has_point(_p(mr["x"], mr["y"])):
+			coisas.append({"y": mr["y"], "x": mr["x"], "yy": mr["y"], "pc": mr["p"]})
 	for sr: Dictionary in Mundo.PAISAGEM:
 		var ts := tex(sr["m"])
 		if Rect2(_p(sr["x"], sr["y"]) - pe(sr["m"]), ts.get_size()).intersects(ecra):
@@ -507,6 +575,9 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 	for c in coisas:
 		if c.has("tex"):
 			ci.draw_texture(c["tex"], c["o"])
+			continue
+		if c.has("pc"):
+			_peca_cidade(ci, int(c["pc"]), _p(c["x"], c["yy"]))
 			continue
 		if c.has("enf"):
 			var pe0: Dictionary = Figuras.pecas[c["enf"]]
@@ -523,6 +594,47 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 		if r.size.y > 14.0:
 			ci.draw_texture_rect_region(atlas, Rect2(a.x - sombra.size.x * 0.35, a.y - sombra.size.y * 0.45, sombra.size.x, sombra.size.y), sombra, Color(1, 1, 1, 0.24))
 		ci.draw_texture_rect_region(atlas, Rect2((a - peca2["pe"]).round(), r.size), r)
+
+
+static func _peca_cidade(ci: CanvasItem, k: int, a: Vector2, cor: Color = Color.WHITE, luzes: bool = false) -> void:
+	var r: Array = Pecas.R[k]
+	ci.draw_texture_rect_region(tex("pecas_luzes" if luzes else "pecas"), Rect2((a - Vector2(r[4], r[5])).round(), Vector2(r[2], r[3])), Rect2(r[0], r[1], r[2], r[3]), cor)
+
+
+const COR_CHAO := [Color("96805f"), Color("5c5254"), Color("a8977c"), Color("bcac90"), Color("d0b27e"), Color("988e72"), Color("988464"), Color("cabea6"), Color("b48e5e")]
+
+
+## O empedrado das cidades e as ruas, por baixo das casas.
+func _pintar_chao_cidade(ci: CanvasItem, i: int, p: Dictionary, pl: Dictionary, desvio: Vector2 = Vector2.INF) -> void:
+	if _calcada == null:
+		var im := Image.create(64, 32, false, Image.FORMAT_RGBA8)
+		for y in 32:
+			for x in 64:
+				var fi := y / 4
+				var junta := y % 4 == 3 or (x + (fi % 2) * 3) % 6 == 5
+				var b := (0.80 if junta else 0.94) + _acaso((x + (fi % 2) * 3) / 6, fi, 9) * 0.10
+				im.set_pixel(x, y, Color(b, b, b, 1.0))
+		_calcada = ImageTexture.create_from_image(im)
+	var a := _p(p["x"], p["y"]) if desvio == Vector2.INF else desvio
+	var cor: Color = COR_CHAO[int(p["terra"])]
+	var tam := float(p["tam"])
+	if p["tipo"] != "aldeia":
+		var pts := PackedVector2Array()
+		var uv := PackedVector2Array()
+		for v: Vector2 in pl["chao"]:
+			var q := Vector2(v.x, v.y * KY)
+			pts.append(a + q)
+			uv.append((a + q) / Vector2(64, 32))
+		ci.draw_polygon(pts, PackedColorArray([Color(cor, 0.62)]), uv, _calcada)
+	for passada in 2:
+		for r: Dictionary in pl["ruas"]:
+			if int(r["o"]) > tam + 4.0:
+				continue
+			var ln := PackedVector2Array()
+			for v2: Vector2 in r["p"]:
+				ln.append(a + Vector2(v2.x, v2.y * KY))
+			if ln.size() > 1:
+				ci.draw_polyline(ln, cor.darkened(0.30) if passada == 0 else cor.lightened(0.06), float(r["l"]) * 0.62 + (2.0 if passada == 0 else 0.0))
 
 
 ## Uma ponte de pedra em arco, virada para onde vai a estrada.
@@ -692,6 +804,13 @@ func _process(delta: float) -> void:
 	_mundo.modulate = Color.WHITE.lerp(cor_da_hora(m.hora_do_dia()), _forca_noite)
 	_ceu.atualizar("limpo" if mundo_todo else m.tempo_em(centro.x, centro.y / KY), zoom, _tl, delta)
 	_luzes.position = _mundo.position
+	var no := noite(m.hora_do_dia()) * _forca_noite
+	_agua.visible = Opcoes.efeitos
+	var ma := _agua.material as ShaderMaterial
+	ma.set_shader_parameter("t", _t)
+	ma.set_shader_parameter("dia", 1.0 - no)
+	ma.set_shader_parameter("vento", m.vento())
+	_olhar.atualizar(TerrenoMundo.regiao(centro.x, centro.y / KY), m.tempo_em(centro.x, centro.y / KY), no, delta, TerrenoMundo.costa(centro.x, centro.y / KY) < -60.0)
 	_nuvens.queue_redraw()
 	_luzes.queue_redraw()
 	_ver_por_baixo()
@@ -751,13 +870,15 @@ func _pintar_luzes(ci: CanvasItem) -> void:
 		if not vis.has_point(a):
 			continue
 		var mo: Dictionary = Modelos.M[p["modelo"]]
+		for q: Array in Planta.pecas_de(i, p):
+			_peca_cidade(ci, q[1], _p(float(p["x"]) + float(q[2]), float(p["y"]) + float(q[3] if q.size() > 3 else q[0])), Color(1, 1, 1, 0.62 * n), true)
 		if mo["luzes"]:
 			ci.draw_texture(tex(String(p["modelo"]) + "_luzes"), (a - pe(p["modelo"])).round(), Color(1, 1, 1, 0.62 * n))
 		if p.has("capital"):
-			_clarao(ci, a + Vector2(0, -300), 78.0, 0.42 * n * treme)
-			_clarao(ci, a + Vector2(0, -196), 90.0, 0.20 * n)
-			for q: Vector2 in [Vector2(-140, -110), Vector2(140, -110), Vector2(-85, -75), Vector2(85, -75), Vector2(0, -58)]:
-				_clarao(ci, a + q, 60.0, 0.22 * n * treme)
+			_clarao(ci, a + Vector2(0, -212), 78.0, 0.42 * n * treme)
+			_clarao(ci, a + Vector2(0, -108), 90.0, 0.20 * n)
+			for q3: Vector2 in [Vector2(-140, -10), Vector2(140, -10), Vector2(-85, 45), Vector2(85, 45), Vector2(0, 30)]:
+				_clarao(ci, a + q3, 60.0, 0.22 * n * treme)
 		elif p["tipo"] == "aldeia":
 			_clarao(ci, a + Vector2(0, -26), 60.0, 0.24 * n * treme)
 		else:
@@ -800,26 +921,30 @@ func _atualizar_fumos(delta: float) -> void:
 		if float(_brilhos[kb]["t"]) > 1.1:
 			_brilhos.remove_at(kb)
 		kb -= 1
-	# o vulcão e as forjas de Korvath deitam fumo escuro
-	if _rng.randf() < delta * 5.0:
-		var fonte := _rng.randi_range(0, 3)
-		var kv: Dictionary = m.pov[m.pov_de("Korvath")] if _korvath < 0 else m.pov[_korvath]
-		var o := _p(kv["x"], kv["y"]) + Vector2((-82.0 if fonte == 1 else 82.0) + _rng.randf_range(-9, 9), -218)
-		if fonte > 1:
-			var vs := Mundo.PAISAGEM.filter(func(q: Dictionary) -> bool: return q["m"] == "vulcao")
-			var vv: Dictionary = vs[fonte % vs.size()]
-			o = _p(vv["x"], vv["y"]) + Vector2(_rng.randf_range(-16, 16), -118)
-		_fumos.append({"p": o, "t": 0.0, "v": Vector2(_rng.randf_range(4, 9), -_rng.randf_range(12, 18)), "fogo": _rng.randf() < 0.2})
-	# lareiras acesas na capital
-	if _rng.randf() < delta * 2.2:
-		var cp := m.pov[0]
-		var lados := -1.0 if _rng.randf() < 0.5 else 1.0
-		_fumos.append({"p": _p(cp["x"], cp["y"]) + Vector2(lados * _rng.randf_range(70, 160), -_rng.randf_range(80, 160)), "t": 0.0,
-			"v": Vector2(_rng.randf_range(2, 5), -_rng.randf_range(6, 10)), "fogo": false, "claro": true})
+	# os vulcões deitam fumo; nas cidades à vista fumam as forjas e as chaminés
+	if _rng.randf() < delta * 2.5:
+		var vs := Mundo.PAISAGEM.filter(func(q: Dictionary) -> bool: return q["m"] == "vulcao")
+		var vv: Dictionary = vs[_rng.randi() % vs.size()]
+		_fumos.append({"p": _p(vv["x"], vv["y"]) + Vector2(_rng.randf_range(-16, 16), -118), "t": 0.0, "v": Vector2(_rng.randf_range(4, 9), -_rng.randf_range(12, 18)), "fogo": _rng.randf() < 0.2})
+	var vis := Rect2(-_mundo.position, Vector2(_vista.size)).grow(160.0)
+	for i2 in m.pov.size():
+		var pc := m.pov[i2]
+		var ap := _p(pc["x"], pc["y"])
+		if not vis.has_point(ap) or float(pc["saque"]) > 0.0 or _rng.randf() > delta * 2.6:
+			continue
+		var lt: Dictionary = Planta.de(i2)["lotes"]
+		if _rng.randf() < 0.45 and lt.has("forja") and Cidades.nivel(m, i2, "forja") > 0:
+			var f0: Vector2 = lt["forja"]
+			_fumos.append({"p": ap + Vector2(f0.x + 16.0 + _rng.randi_range(0, 2) * 11.0, f0.y * KY - 44.0), "t": 0.0, "v": Vector2(_rng.randf_range(4, 9), -_rng.randf_range(10, 15)), "fogo": _rng.randf() < 0.15})
+		else:
+			var pq: Array = Planta.pecas_de(i2, pc)
+			var ca: Array = pq[_rng.randi() % pq.size()]
+			if int(ca[1]) % Pecas.POR_POVO < Pecas.MUROS and int(ca[1]) < Pecas.MARCOS:
+				_fumos.append({"p": ap + Vector2(float(ca[2]), float(ca[0]) * KY - 20.0), "t": 0.0, "v": Vector2(_rng.randf_range(2, 5), -_rng.randf_range(6, 10)), "fogo": false, "claro": true})
 	for i in m.pov.size():
 		var p := m.pov[i]
 		if float(p["saque"]) > 0.0 and _rng.randf() < delta * 6.0:
-			var a := _p(float(p["x"]) + _rng.randf_range(-45, 45), float(p["y"]) + _rng.randf_range(-40, 10))
+			var a := _p(float(p["x"]) + _rng.randf_range(-90, 90), float(p["y"]) + _rng.randf_range(-70, 70))
 			_fumos.append({"p": a + Vector2(0, -6), "t": 0.0, "v": Vector2(_rng.randf_range(2, 6), -_rng.randf_range(8, 14)), "fogo": _rng.randf() < 0.35})
 	var k := _fumos.size() - 1
 	while k >= 0:
@@ -877,6 +1002,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif b.button_index == MOUSE_BUTTON_LEFT and b.pressed:
 			_ver_por_baixo()
 			var eu := m.jogador()
+			if por_baixo.has("pov") and Cidades.e_tua(m, int(por_baixo["pov"])) and b.double_click:
+				governar.emit(int(por_baixo["pov"]))
+				return
 			escolhida = por_baixo.has("hoste") and eu != null and int(por_baixo["hoste"]) == eu.id
 			if b.double_click and escolhida:
 				centrar_na_hoste()
@@ -1019,27 +1147,47 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			if Rect2(tp["o"], (tp["tex"] as Texture2D).get_size()).intersects(Rect2(a3 - Vector2(16, 34), Vector2(32, 36))):
 				ordem.append(tp)
 				break
+	var postas := {}
+	for q5 in ordem.duplicate():
+		if not q5.has("h") and not q5.has("b"):
+			continue
+		var pq := Vector2(q5["x"], q5["y"])
+		for i7 in m.pov.size():
+			var pv2 := m.pov[i7]
+			var dl := pq - Vector2(pv2["x"], pv2["y"])
+			if absf(dl.x) > float(Planta.de(i7)["raio"]) + 40.0 or absf(dl.y) > float(Planta.de(i7)["raio"]) + 40.0:
+				continue
+			var caixa := Rect2(_p(pq.x, pq.y) - Vector2(16, 34), Vector2(32, 36))
+			for pe2: Array in Planta.pecas_de(i7, pv2):
+				if float(pe2[0]) <= dl.y or float(pe2[0]) > dl.y + 170.0 or absf(float(pe2[2]) - dl.x) > 80.0:
+					continue
+				var rp: Array = Pecas.R[int(pe2[1])]
+				var ap2 := _p(float(pv2["x"]) + float(pe2[2]), float(pv2["y"]) + float(pe2[3] if pe2.size() > 3 else pe2[0]))
+				if caixa.intersects(Rect2(ap2 - Vector2(rp[4], rp[5]), Vector2(minf(rp[2], rp[4] * 2.0), rp[3]))):
+					var ch := "%d,%d,%d" % [i7, int(pe2[2]), int(pe2[0])]
+					if not postas.has(ch):
+						postas[ch] = true
+						ordem.append({"y": float(pv2["y"]) + float(pe2[0]), "x": pq.x, "pc": pe2[1], "a": ap2})
 	ordem.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
 	for q4 in ordem:
 		if q4.has("h"):
 			_pintar_hoste(ci, atlas, q4["h"])
 		elif q4.has("b"):
 			_pintar_batedor(ci, atlas, q4["b"])
+		elif q4.has("pc"):
+			_peca_cidade(ci, q4["pc"], q4["a"])
 		else:
 			ci.draw_texture(q4["tex"], q4["o"])
-	# flâmulas e pássaros da capital
+	# a flâmula e os pássaros da torre de Aldermar
 	var ac := _p(cp["x"], cp["y"]).round()
-	for i5 in FLAMULAS.size():
-		var fl: Vector2 = ac + FLAMULAS[i5]
-		var comp := 13 if i5 == 0 else 8
-		ci.draw_rect(Rect2(fl + Vector2(0, -4), Vector2(1, 9)), Color("6b4519"))
-		for xx in comp:
-			var on := roundf(sin(_t * 6.0 - xx * 0.75 + i5) * minf(1.6, xx * 0.25))
-			var al := maxf(1.0, roundf((6.0 if i5 == 0 else 4.0) * (1.0 - float(xx) / comp)))
-			ci.draw_rect(Rect2(fl + Vector2(1 + xx, -4 + on), Vector2(1, al)), Color("3c6fb8") if xx % 5 != 2 else Color("f4cb5c"))
+	var fl := ac + Vector2(0, -350)
+	ci.draw_rect(Rect2(fl + Vector2(0, -4), Vector2(1, 9)), Color("6b4519"))
+	for xx in 13:
+		var on := roundf(sin(_t * 6.0 - xx * 0.75) * minf(1.6, xx * 0.25))
+		ci.draw_rect(Rect2(fl + Vector2(1 + xx, -4 + on), Vector2(1, maxf(1.0, roundf(6.0 * (1.0 - xx / 13.0))))), Color("3c6fb8") if xx % 5 != 2 else Color("f4cb5c"))
 	for i6 in 9:
 		var an6 := _t * (0.35 + 0.03 * (i6 % 3)) + i6 * 0.7
-		var pa := (ac + Vector2(cos(an6) * (70.0 + i6 * 7.0), -330.0 + sin(an6) * 26.0 + i6 * 5.0)).round()
+		var pa := (ac + Vector2(cos(an6) * (70.0 + i6 * 7.0), -250.0 + sin(an6) * 26.0 + i6 * 5.0)).round()
 		var bate := int(_t * 7.0 + i6 * 1.7) % 3
 		var cb := Color(0.10, 0.10, 0.16)
 		ci.draw_rect(Rect2(pa, Vector2(1, 1)), cb)
@@ -1207,7 +1355,7 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		var p: Dictionary = m.pov[i]
 		if not m.conhecido(p["x"], p["y"]):
 			continue
-		var e2 := arte_para_ecra(_p(float(p["x"]), float(p["y"])) + Vector2(0, 46 if p["tipo"] == "cidade" else (34 if p["tipo"] == "vila" else 10)))
+		var e2 := arte_para_ecra(_p(float(p["x"]), float(p["y"])) + Vector2(0, float(Planta.de(i)["baixo"]) * KY + (12.0 if p["tipo"] != "aldeia" else 8.0)))
 		if not Rect2(Vector2(-200, -50), jan + Vector2(400, 100)).has_point(e2):
 			continue
 		var nome := Lingua.t(String(p["nome"]))
@@ -1260,7 +1408,7 @@ func _pintar_mundo_todo(ci: CanvasItem, jan: Vector2) -> void:
 	var ft := Tema.texto_forte
 	for ro: Dictionary in Mundo.ROTAS:
 		var pts := _linha_da_rota(ro)
-		var cor := Color(0.62, 0.90, 1.0, 0.8) if ro["mar"] else Color(1.0, 0.86, 0.45, 0.85)
+		var cor := Color(0.62, 0.90, 1.0, 0.45) if ro["mar"] else Color(1.0, 0.86, 0.45, 0.45)
 		for i in pts.size() - 1:
 			var a := arte_para_ecra(_p(pts[i].x, pts[i].y))
 			var b := arte_para_ecra(_p(pts[i + 1].x, pts[i + 1].y))
@@ -1285,6 +1433,7 @@ func _pintar_mundo_todo(ci: CanvasItem, jan: Vector2) -> void:
 			ocupados.append(cx)
 			ci.draw_rect(cx, Color(0.05, 0.05, 0.07, 0.66))
 			ci.draw_string(f, cx.position + Vector2(5, tam), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor2)
+	_pintar_zonas(ci, f, ft)
 	for h in m.hostes:
 		if h.a_vista:
 			var e2 := arte_para_ecra(_p(h.x, h.y))
@@ -1299,10 +1448,50 @@ func _pintar_mundo_todo(ci: CanvasItem, jan: Vector2) -> void:
 			var z := arte_para_ecra(_p(q.x, q.y))
 			ci.draw_line(ant, z, Color(1.0, 0.95, 0.7, 0.9), 2.0)
 			ant = z
-	var aj := Lingua.t("Roda do rato para aproximar · clique direito para marchar · M para voltar")
+	var aj := Lingua.t("Círculos: zonas de comércio, na cor de quem manda · clique direito para marchar · M para voltar")
 	var wa := ft.get_string_size(aj, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	ci.draw_rect(Rect2((jan.x - wa) / 2.0 - 10, jan.y - 30, wa + 20, 24), Color(0.05, 0.05, 0.07, 0.7))
 	ci.draw_string(ft, Vector2((jan.x - wa) / 2.0, jan.y - 13), aj, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.93, 0.9, 0.78))
+
+
+## As zonas de comércio, com a cor de quem manda e as setas por onde a riqueza escorre.
+func _pintar_zonas(ci: CanvasItem, f: Font, ft: Font) -> void:
+	if m.zonas.size() != Geografia.ZONAS.size():
+		return
+	var meio: Array[Vector2] = []
+	for z: Dictionary in Geografia.ZONAS:
+		meio.append(arte_para_ecra(_p(z["x"], z["y"])))
+	for k in meio.size():
+		for o: int in Geografia.ZONAS[k]["liga"]:
+			var u := (meio[o] - meio[k]).normalized()
+			var a := meio[k] + u * 26.0
+			var b := meio[o] - u * 26.0
+			var n := Vector2(-u.y, u.x)
+			ci.draw_line(a, b, Color(0.08, 0.05, 0.02, 0.55), 5.0)
+			ci.draw_line(a, b, Color(1.0, 0.84, 0.40, 0.75), 2.0)
+			ci.draw_colored_polygon(PackedVector2Array([b + u * 7.0, b - u * 5.0 + n * 6.0, b - u * 5.0 - n * 6.0]), Color(1.0, 0.84, 0.40, 0.95))
+			var fl := fposmod(_t * 0.22 + k * 0.17, 1.0)
+			ci.draw_circle(a.lerp(b, fl), 2.6, Color(1.0, 0.97, 0.78))
+	for k in meio.size():
+		var z: Dictionary = Geografia.ZONAS[k]
+		var e := m.zonas[k]
+		var cor: Color = Mundo.REINOS[int(e["dono"])]["cor"] if int(e["dono"]) >= 0 else Color(0.5, 0.5, 0.5)
+		var r := 13.0 + sqrt(float(e["vale"])) * 0.62
+		ci.draw_circle(meio[k], r + 3.0, Color(0.07, 0.05, 0.05, 0.75))
+		ci.draw_circle(meio[k], r, Color(cor, 0.92))
+		ci.draw_arc(meio[k], r, 0, TAU, 36, Color("ffd766"), 2.0)
+		if float(e["tua"]) > 0.01:
+			ci.draw_arc(meio[k], r + 3.0, -PI / 2.0, -PI / 2.0 + TAU * float(e["tua"]), 36, Color("8fd0ff"), 4.0)
+		var v := str(roundi(float(e["vale"])))
+		var wv := ft.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		ci.draw_string_outline(ft, meio[k] + Vector2(-wv / 2.0, 5), v, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.05, 0.04, 0.04, 0.9))
+		ci.draw_string(ft, meio[k] + Vector2(-wv / 2.0, 5), v, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("fff2cc"))
+		if get_viewport().get_mouse_position().distance_to(meio[k]) < r + 8.0:
+			var nm := Lingua.t(String(z["nome"])) + " · " + (Lingua.t(String(Mundo.REINOS[int(e["dono"])]["curto"])) if int(e["dono"]) >= 0 else Lingua.t("ninguém")) + " · " + Lingua.t("a tua parte: %d%%") % roundi(float(e["tua"]) * 100.0)
+			var cxn := Rect2(meio[k] + Vector2(-f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x / 2.0 - 8, -r - 32.0), Vector2(f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 16, 25))
+			ci.draw_rect(cxn, Color(0.07, 0.05, 0.05, 0.94))
+			ci.draw_rect(cxn, Color("ffd766"), false, 1.0)
+			ci.draw_string(f, cxn.position + Vector2(8, 19), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("fff2cc"))
 
 
 var _rotas_feitas := {}

@@ -14,6 +14,7 @@ const TECLAS := [
 	["B", "mandar batedores espreitar um sítio (depois clica no mapa)."],
 	["M", "ver o mundo inteiro, com as rotas de comércio (ou afasta tudo com a roda do rato)."],
 	["E", "entrar na povoação onde estás."],
+	["Duplo clique numa terra tua", "governá-la de longe: erguer distritos e decidir nos cercos."],
 	["C", "pôr a câmara em cima da tua hoste."],
 	["W A S D, setas ou bordas do ecrã", "mover a câmara. Roda do rato: aproximar e afastar."],
 	["Esc", "menu."],
@@ -372,7 +373,8 @@ func entrar() -> void:
 	var eu := jogo.mundo.jogador()
 	if eu == null or eu.em_pov < 0:
 		return
-	if jogo.mundo.em_guerra(0, int(jogo.mundo.pov[eu.em_pov]["lado"])):
+	var pv := jogo.mundo.pov[eu.em_pov]
+	if pv["tipo"] == "aldeia" and int(pv["lado"]) != Mundo.PIRATAS and jogo.mundo.em_guerra(0, int(pv["lado"])):
 		ui._avisar(Lingua.t("Fecham-te as portas na cara: aqui és inimigo."))
 		return
 	cidade.abrir(eu.em_pov)
@@ -469,6 +471,15 @@ func _coluna_hoste(h: Hoste, inimiga: bool) -> Control:
 
 # ---------- todos os dias ----------
 
+func _saldo(m: Mundo, eu: Hoste) -> int:
+	var s := -Comercio.soldos(eu) + (30 + eu.homens() if m.jurado > 0 else 0)
+	for i in Cidades.minhas(m):
+		s += Cidades.renda(m, i)
+	for z in m.zonas:
+		s += roundi(float(z["ganhas"]))
+	return s
+
+
 func _process(delta: float) -> void:
 	if not tudo.visible or jogo.mundo == null:
 		return
@@ -511,6 +522,8 @@ func _process(delta: float) -> void:
 				_dica_txt.text += " · " + Lingua.t("inimigo")
 			if p.has("cais"):
 				_dica_txt.text += " · " + Lingua.t("tem porto")
+			if Cidades.e_tua(m, int(pb["pov"])):
+				_dica_txt.text += " · " + Lingua.t("duplo clique para governar")
 	_dica.visible = mostra
 	if mostra:
 		var jan := ui.raiz.size
@@ -533,7 +546,7 @@ func _process(delta: float) -> void:
 	_data.text = Lingua.t("Dia %d · %02d:00") % [m.dia(), hh]
 	var eu0 := m.jogador()
 	if eu0 != null:
-		_placar.text = Lingua.t("Ouro: %d  (−%d por dia)") % [eu0.ouro, Comercio.soldos(eu0)]
+		_placar.text = Lingua.t("Ouro: %d  (%s%d por dia)") % [eu0.ouro, "+" if _saldo(m, eu0) >= 0 else "−", absi(_saldo(m, eu0))]
 		var ve := m.vento()
 		_tempo_txt.text = Lingua.t(String(Mundo.TEMPOS[m.tempo_em(eu0.x, eu0.y)]["nome"])) + (" · " + Lingua.t("vento para %s") % PainelPovoacao.rumo(Vector2.from_angle(ve)) if not eu0.navios.is_empty() else "")
 	var vels := [1.0, 3.0, 8.0]
@@ -568,6 +581,11 @@ func _process(delta: float) -> void:
 		estado = Lingua.t("Parada em %s.") % Lingua.t(String(p2["nome"]))
 	else:
 		estado = Lingua.t("Parada. Clique direito no mapa para marchar.")
+	if not m.cerco.is_empty():
+		estado = Lingua.t("A cercar %s. Tecla E para dar ordens.") % Lingua.t(String(m.pov[int(m.cerco["pov"])]["nome"]))
+	for bq: String in m.bencaos:
+		if Cidades.abencoado(m, bq):
+			estado += "\n✦ " + Lingua.t("%s: mais %d horas") % [Lingua.t(String(Cidades.NOMES_B[bq])), ceili(float(m.bencaos[bq]) - m.hora)]
 	_h_estado.text = estado
 	# o registo apaga-se sozinho
 	for l2 in _registo.get_children():

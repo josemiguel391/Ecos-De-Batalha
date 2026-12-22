@@ -99,4 +99,4 @@ int main(int c,char**v){
 	for(int i=0;i<9000;i++){ int x=rr(56,396),y=rr(50,325),w=rr(10,14),d=rr(10,12); if(livre(x,y,w,d,1)){ casa(x,y,w,d,rr(9,13),i&1,tel[rr(0,5)]); ocupa(x,y,w,d); nc++; } }
 	for(int i=0;i<900;i++){ int x=rr(60,396),y=rr(60,330); if(livre(x-4,y-4,8,8,0)&&chao(x,y)==5&&rf()<0.25f){ arvore(x,y,0); ocupa(x-7,y-7,14,14);} }
 	fprintf(stderr,"casas %d\n",nc);
-	int oy=N2+230-62; Foto f=fotografar(oy,oy+220); gravar(v[1],f.cor,f.w,f.h); gravar(v[2],f.luz,f.w,f.h); printf("%d %d 0 -222 228 200\n",(int)cx,oy+212); return 0; }
+	SO=c>3; CX=(int)cx; FY=424; corta(P1,8,9); int oy=N2+230-62; Foto f=fotografar(oy,oy+220); if(SO){ gravar(v[1],f.cor,f.w,f.h); gravar(v[2],f.luz,f.w,f.h); printf("%d %d 0 %g %g %g\n",CX,oy+FY/2,CMY-FY,CRX,CRY); return 0; } gravar(v[1],f.cor,f.w,f.h); gravar(v[2],f.luz,f.w,f.h); printf("%d %d 0 -222 228 200\n",(int)cx,oy+212); return 0; }

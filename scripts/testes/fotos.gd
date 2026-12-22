@@ -30,6 +30,10 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _acampamento()
 		"mundo":
 			await _mundo()
+		"novo":
+			await _novo()
+		"cidades":
+			await _cidades()
 		"mar":
 			await _mar()
 		"terras":
@@ -453,7 +457,7 @@ func _mundo() -> void:
 	await _foto("a_mundo_aberto")
 	mp.ver_mundo(false)
 	ui.tudo.visible = false
-	for c: Array in [["b_serenna", "Serenna", 0, -330, 14.0, 2], ["b_caveira", "Porto Caveira", 0, -330, 18.7, 2], ["b_fiorino", "Porto Fiorino", 0, -150, 14.0, 2], ["b_enseada", "Enseada do Enforcado", 0, -150, 22.0, 2], ["b_korvath", "Korvath", 100, 0, 18.0, 1],
+	for c: Array in [["b_serenna", "Serenna", 0, -330, 14.0, 2], ["b_caveira", "Porto Fortuna", 0, -330, 18.7, 2], ["b_fiorino", "Porto Fiorino", 0, -150, 14.0, 2], ["b_enseada", "Enseada do Enforcado", 0, -150, 22.0, 2], ["b_korvath", "Korvath", 100, 0, 18.0, 1],
 			["b_skjold", "Skjoldheim", 0, -300, 12.0, 1], ["b_helara", "Helara", 0, -200, 12.0, 1], ["b_nefaris", "Nefaris", -200, 0, 12.0, 1], ["b_shenhai", "Shenhai", 0, 0, 12.0, 1], ["b_aldermar", "Torre de Aldermar", 0, 0, 12.0, 1], ["b_portao", "Portão de Cinza", 0, 300, 12.0, 1], ["b_medjara", "Medjara", -200, 300, 12.0, 1]]:
 		var p: Dictionary = m.pov[m.pov_de(c[1])]
 		m.hora = c[4]
@@ -542,6 +546,94 @@ func _mar() -> void:
 
 
 ## Batalhas em cada terra e com cada tempo.
+## As cidades por distritos, uma a uma.
+func _cidades() -> void:
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	var m := jogo.mundo
+	mp.pausa = true
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	m._ver(0.0)
+	mp._tex_exp = []
+	jogo.interface.painel_mapa.tudo.visible = false
+	for c: Array in [["serenna", "Serenna", 60, 30, 13.0, 1], ["basil", "Basilópolis", -40, 40, 13.0, 1], ["basil_noite", "Basilópolis", 0, -20, 20.5, 2], ["fortuna", "Porto Fortuna", 0, 0, 13.0, 1], ["fortuna_noite", "Porto Fortuna", 0, 0, 21.5, 2], ["skjold", "Skjoldheim", 0, 0, 12.0, 1], ["shenhai", "Shenhai", 0, 0, 12.0, 1], ["korvath", "Korvath", 0, 0, 12.0, 1], ["aldermar", "Torre de Aldermar", 0, 0, 12.0, 2], ["helara", "Helara", 0, 0, 12.0, 1], ["nefaris", "Nefaris", 0, 0, 12.0, 1], ["mirtos", "Porto Mirtos", 0, 0, 12.0, 2], ["aldeia", "Vale Fundo", 0, 0, 12.0, 2], ["enseada", "Enseada do Enforcado", 0, 0, 12.0, 2]]:
+		var p: Dictionary = m.pov[m.pov_de(c[1])]
+		m.hora = c[4]
+		await _ir(float(p["x"]) + c[2], float(p["y"]) + c[3], c[5])
+		await _foto("c_" + String(c[0]))
+	m.hora = 12.0
+	for d: Array in [["deserto", 11900, 11300], ["neve", 5200, 2500], ["cinza", 6000, 5300], ["estepe", 14800, 6000], ["jardim", 13300, 2300], ["canal", 10380, 7000]]:
+		await _ir(d[1], d[2], 2 if d[0] != "canal" else 1)
+		await _foto("e_" + String(d[0]))
+
+
+## Distritos, zonas de comércio, cerco, assalto e ponte.
+func _novo() -> void:
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	var m := jogo.mundo
+	var eu := m.jogador()
+	mp.pausa = true
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	m._ver(0.0)
+	mp._tex_exp = []
+	eu.ouro = 3000
+	m.hora = 12.0
+	var pm := jogo.interface.painel_mapa
+	var c := pm.cidade
+	for q: Array in [["basil", "Basilópolis", "cidade"], ["fortuna", "Porto Fortuna", "cidade"], ["mirtos", "Porto Mirtos", "gente"], ["zona", "Serenna", "mercado"], ["dipl", "Serenna", "senhor"]]:
+		var i := m.pov_de(q[1])
+		eu.x = m.porta(i).x
+		eu.y = m.porta(i).y
+		eu.em_pov = i
+		mp.centrar_na_hoste()
+		mp.centro = mp._centro_alvo
+		await _espera(2.0)
+		c.abrir(i)
+		c._aba = q[2]
+		c.refazer()
+		await _espera(0.6)
+		await _foto("n_" + String(q[0]))
+		c.fechar()
+	mp.ver_mundo(true)
+	await _espera(0.5)
+	await _foto("n_mundo")
+	mp.ver_mundo(false)
+	eu.unidades = [{"tipo": "general", "nome": "Tu e os companheiros", "homens": 11, "max": 11}]
+	for t: String in ["pesada", "lanceiros", "pesada", "lanceiros", "arqueiros", "arqueiros", "levas"]:
+		eu.unidades.append({"tipo": t, "nome": Tipos.de(t).nome, "homens": Tipos.de(t).homens, "max": Tipos.de(t).homens})
+	var k := m.pov_de("Porto Mirtos")
+	eu.x = m.porta(k).x
+	eu.y = m.porta(k).y
+	eu.em_pov = k
+	Cidades.comecar_cerco(m, k)
+	m.cerco["ariete"] = 1
+	m.cerco["escadas"] = 1
+	m.cerco["trabuco"] = 2
+	m.cerco["muralha"] = 45.0
+	mp.centrar_na_hoste()
+	mp.centro = mp._centro_alvo
+	await _espera(1.5)
+	c.abrir(k)
+	await _espera(0.5)
+	await _foto("n_cerco")
+	c.fechar()
+	Cidades.assaltar(m)
+	jogo.batalha_do_mapa()
+	jogo.campo.comecar()
+	await _espera(2.0)
+	await _foto("n_assalto")
+	jogo.campo.velocidade = 4.0
+	await _espera(9.0)
+	await _foto("n_assalto2")
+	m.encontro = {}
+	m.guarnicao = {}
+	m.cerco = {}
+	jogo.ir_para_mapa()
+
+
 func _terras() -> void:
 	jogo.comecar_campanha()
 	var m := jogo.mundo

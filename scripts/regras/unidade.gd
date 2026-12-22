@@ -30,6 +30,9 @@ var homens_max := 0
 var moral := 0.0
 var moral_base := 0.0
 var folego := 100.0
+var lado_muro := 0             ## num assalto: 1 = fora das muralhas, -1 = lá dentro
+var mult_golpe := 1.0         ## armas da forja e bênçãos
+var mult_guarda := 1.0
 var flechas := 0
 var estado := OK
 var ordem: Ordem = null

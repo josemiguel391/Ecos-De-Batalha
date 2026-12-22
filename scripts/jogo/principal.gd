@@ -51,6 +51,7 @@ func _ready() -> void:
 	add_child(mapa)
 	move_child(mapa, campo.get_index() + 1)
 	_mostrar_mapa(false)
+	mapa.governar.connect(func(i: int) -> void: interface.painel_mapa.cidade.abrir(i, true))
 	mapa.aviso.connect(func(t: String, _l: int) -> void: interface._avisar(t))
 	campo.som.connect(som.tocar_em)
 	interface.ligar(self, campo)

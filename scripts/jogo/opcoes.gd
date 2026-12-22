@@ -8,6 +8,7 @@ static var vol_geral := 0.8        ## 0 a 1
 static var vol_ambiente := 0.6
 static var vol_efeitos := 0.85
 static var rato_bordas := true     ## o rato encostado à borda do ecrã move a câmara
+static var efeitos := true         ## água viva, claridade e cor do ar (desligar em computadores fracos)
 static var _lido := false
 
 
@@ -21,6 +22,7 @@ static func ler() -> void:
 	vol_geral = float(cfg.get_value("som", "geral", vol_geral))
 	vol_ambiente = float(cfg.get_value("som", "ambiente", vol_ambiente))
 	vol_efeitos = float(cfg.get_value("som", "efeitos", vol_efeitos))
+	efeitos = bool(cfg.get_value("imagem", "efeitos", efeitos))
 	rato_bordas = bool(cfg.get_value("camara", "rato_bordas", rato_bordas))
 
 
@@ -31,6 +33,7 @@ static func gravar() -> void:
 	cfg.set_value("som", "ambiente", vol_ambiente)
 	cfg.set_value("som", "efeitos", vol_efeitos)
 	cfg.set_value("camara", "rato_bordas", rato_bordas)
+	cfg.set_value("imagem", "efeitos", efeitos)
 	cfg.save(FICHEIRO)
 
 

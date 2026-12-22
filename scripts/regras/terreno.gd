@@ -7,6 +7,8 @@ var florestas: Array[Dictionary] = []
 var ecos: Array[Dictionary] = []
 var rio := {}                 ## vazio se não houver rio
 var tem_rio := false
+var ponte := false            ## a passagem é uma ponte de pedra: não atrasa nem desordena
+var muralha := false          ## o "rio" é uma muralha: não se passa, mas atira-se por cima
 var rio_pts := PackedVector2Array()
 var rio_larg := 0.0
 var rio_min_y := 0.0
@@ -47,6 +49,8 @@ static func criar(cen: Dictionary, ecos_cronica: Array = []) -> Terreno:
 			t.vaus.append(v.duplicate())
 		t.rio = r
 		t.tem_rio = true
+		t.ponte = r.get("ponte", false)
+		t.muralha = r.get("muralha", false)
 	return t
 
 

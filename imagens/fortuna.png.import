@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dncn6uuctf1cf"
-path="res://.godot/imported/caveira_luzes.png-cfe786dc5dbeb83bad56933dc1f2b208.ctex"
+uid="uid://bv7bx6y01cncm"
+path="res://.godot/imported/fortuna.png-10df0e3a30bc79512bbe73adc3ae7738.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://imagens/caveira_luzes.png"
-dest_files=["res://.godot/imported/caveira_luzes.png-cfe786dc5dbeb83bad56933dc1f2b208.ctex"]
+source_file="res://imagens/fortuna.png"
+dest_files=["res://.godot/imported/fortuna.png-10df0e3a30bc79512bbe73adc3ae7738.ctex"]
 
 [params]
 

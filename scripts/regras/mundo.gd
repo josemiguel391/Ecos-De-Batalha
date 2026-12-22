@@ -21,7 +21,7 @@ const REINOS := [
 	{"nome": "Corte da Harmonia Eterna", "curto": "Harmonia Eterna", "clara": Color("8fe0b4"), "escura": Color("1c5f4c"), "cor": Color("35a274")},
 	{"nome": "Reino de Aldermar", "curto": "Aldermar", "clara": Color("a9b8ff"), "escura": Color("262a6e"), "cor": Color("4a52b8")},
 	{"nome": "República de Serenna", "curto": "Serenna", "clara": Color("f6b9d8"), "escura": Color("6a1f4c"), "cor": Color("c2487f")},
-	{"nome": "Irmandade da Caveira", "curto": "Piratas", "clara": Color("d8d2c0"), "escura": Color("1b1820"), "cor": Color("4a4450")},
+	{"nome": "República dos Corsários", "curto": "Corsários", "clara": Color("d8d2c0"), "escura": Color("1b1820"), "cor": Color("4a4450")},
 	{"nome": "Salteadores", "curto": "Bandidos", "clara": Color("d9c08c"), "escura": Color("3e3222"), "cor": Color("7a6644")},
 ]
 
@@ -31,11 +31,11 @@ const PASSOS := Geografia.PASSOS
 
 ## Nomes de mares e vales, para o mapa.
 const LUGARES := [
-	{"nome": "Mar de Bruma", "x": 900.0, "y": 4600.0}, {"nome": "Mar Estreito", "x": 7000.0, "y": 7900.0}, {"nome": "Golfo do Lobo", "x": 2600.0, "y": 3400.0},
-	{"nome": "Baía das Runas", "x": 2700.0, "y": 4950.0}, {"nome": "Lagoa do Rei", "x": 2450.0, "y": 6550.0}, {"nome": "Golfo dos Mármores", "x": 2600.0, "y": 9400.0},
-	{"nome": "Mar dos Enforcados", "x": 7700.0, "y": 11950.0}, {"nome": "Mar da Aurora", "x": 15000.0, "y": 7100.0}, {"nome": "Golfo dos Grous", "x": 14100.0, "y": 3900.0},
-	{"nome": "Mar do Norte", "x": 7700.0, "y": 1300.0}, {"nome": "Vale do Corvo", "x": 3000.0, "y": 7300.0}, {"nome": "Estepe dos Cavalos", "x": 12200.0, "y": 5300.0},
-	{"nome": "Mar de Dunas", "x": 11600.0, "y": 9300.0}, {"nome": "Vale do Lótus", "x": 11500.0, "y": 3500.0}, {"nome": "Terra Queimada", "x": 5700.0, "y": 4500.0},
+	{"nome": "Mar de Bruma", "x": 1080.0, "y": 5520.0}, {"nome": "Mar Estreito", "x": 8400.0, "y": 9480.0}, {"nome": "Golfo do Lobo", "x": 3120.0, "y": 4080.0},
+	{"nome": "Baía das Runas", "x": 3240.0, "y": 5940.0}, {"nome": "Lagoa do Rei", "x": 2940.0, "y": 7860.0}, {"nome": "Golfo dos Mármores", "x": 3120.0, "y": 11280.0},
+	{"nome": "Mar dos Enforcados", "x": 9240.0, "y": 14340.0}, {"nome": "Mar da Aurora", "x": 18000.0, "y": 8520.0}, {"nome": "Golfo dos Grous", "x": 16920.0, "y": 4680.0},
+	{"nome": "Mar do Norte", "x": 9240.0, "y": 1560.0}, {"nome": "Vale do Corvo", "x": 3600.0, "y": 8760.0}, {"nome": "Estepe dos Cavalos", "x": 14640.0, "y": 6360.0},
+	{"nome": "Mar de Dunas", "x": 13920.0, "y": 11160.0}, {"nome": "Vale do Lótus", "x": 13800.0, "y": 4200.0}, {"nome": "Terra Queimada", "x": 6840.0, "y": 5400.0},
 ]
 
 ## As rotas de comércio com nome. As caravanas e os navios andam por elas para lá e para cá.
@@ -47,11 +47,11 @@ const ROTAS := [
 	{"nome": "Rota da Seda", "mar": false, "lado": 5, "bem": "seda", "por": ["Shenhai", "Lótus", "Três Poços", "Porto Fiorino"]},
 	{"nome": "Rota das Especiarias", "mar": false, "lado": 4, "bem": "especiarias", "por": ["Nefaris", "Medjara", "Três Poços", "Porto Fiorino"]},
 	{"nome": "Rota do Sal", "mar": false, "lado": 4, "bem": "sal", "por": ["Sal-Amun", "Nefaris", "Palmeiral", "Tamareira", "Porto Lanterna"]},
-	{"nome": "Travessia do Mar Estreito", "mar": true, "lado": 7, "bem": "seda", "por": ["Atalaia de Ribamar", "Serenna", "Porto Fiorino"]},
+	{"nome": "Travessia do Mar Estreito", "mar": true, "lado": 7, "bem": "seda", "por": ["Atalaia de Ribamar", "Serenna", "Basilópolis"]},
 	{"nome": "Rota do Norte", "mar": true, "lado": 2, "bem": "peles", "por": ["Ravnfjord", "Nordvik", "Cinzal", "Pescara", "Serenna"]},
-	{"nome": "Rota dos Mármores", "mar": true, "lado": 3, "bem": "vinho", "por": ["Thalassa", "Costa Branca", "Porto Mirtos", "Serenna"]},
+	{"nome": "Rota dos Mármores", "mar": true, "lado": 3, "bem": "vinho", "por": ["Thalassa", "Costa Branca", "Porto Mirtos", "Serenna", "Cinzal"]},
 	{"nome": "Rota das Dunas", "mar": true, "lado": 7, "bem": "especiarias", "por": ["Serenna", "Porto Lanterna", "Tamareira", "Areal", "Duna Alta"]},
-	{"nome": "Rota do Oriente", "mar": true, "lado": 5, "bem": "seda", "por": ["Tsurugi", "Pescara", "Serenna"]},
+	{"nome": "Rota do Oriente", "mar": true, "lado": 5, "bem": "seda", "por": ["Tsurugi", "Pescara", "Serenna", "Porto Lanterna"]},
 ]
 
 const VISAO := {"hoste": 430.0, "batedor": 560.0, "cidade": 620.0, "vila": 500.0, "aldeia": 330.0}
@@ -72,7 +72,7 @@ const NOMES_TROPAS := {
 	5: {"retentores": ["Retentores do Grou", "Lâminas de Shenhai", "Casa do Lótus"], "arqcav": ["Cavaleiros do Vento"], "levas": ["Gente dos Arrozais"], "arqueiros": ["Arcos de Bambu"], "general": ["Senhor da Guerra"]},
 	6: {"lanceiros": ["Lanceiros da Torre", "Lanceiros do Vale", "Lanceiros da Ponte", "Lanceiros de Ribamar"], "pesada": ["Guarda de Ferro", "Escudos do Rei"], "levas": ["Milícia da Aldeia", "Gente de Vale Fundo"], "arqueiros": ["Arqueiros do Bosque", "Arqueiros da Ribeira"], "cavalaria": ["Cavaleiros do Grifo", "Cavaleiros da Aurora"], "general": ["Marechal de Aldermar"]},
 	7: {"besteiros": ["Besteiros de Serenna", "Besteiros do Doge"], "lanceiros": ["Lanças da Lagoa"], "pesada": ["Guarda do Doge"], "levas": ["Estivadores do Cais"], "general": ["O Condottiero"]},
-	8: {"corsarios": ["Irmãos da Caveira", "Cães do Mar", "Afogados"], "besteiros": ["Atiradores do Mastro"], "levas": ["Ratos do Porão"], "general": ["Capitão e o seu papagaio"]},
+	8: {"corsarios": ["Irmãos da Costa", "Cães do Mar", "Afogados"], "besteiros": ["Atiradores do Mastro"], "levas": ["Ratos do Porão"], "general": ["Capitão e o seu papagaio"]},
 	9: {"levas": ["Salteadores", "Desertores", "Gente sem terra"], "arqueiros": ["Caçadores furtivos"], "lanceiros": ["Lanças quebradas"], "general": ["O chefe do bando"]},
 }
 
@@ -100,6 +100,13 @@ var batedores: Array[Dictionary] = []    ## {"id", "x", "y", "caminho", "fase": 
 var bat_perdidos: Array[float] = []      ## horas que faltam para cada grupo perdido ser substituído
 var explorado := PackedByteArray()       ## 255 onde a tua gente já esteve ou já viu
 var visivel := PackedByteArray()         ## 255 onde a tua gente está a ver agora
+var bencaos := {}                        ## bênção -> hora a que acaba (ver cidades.gd)
+var visitas := {}                        ## monumentos e ruínas onde já paraste -> a que hora
+var feitorias := {}                      ## zona de comércio -> nível da tua feitoria
+var aliados: Array[int] = []
+var cerco := {}                          ## o cerco que tens montado, ou vazio
+var guarnicao := {}                      ## a guarnição que está agora em campo, ou vazio
+var zonas: Array[Dictionary] = []        ## contas das zonas de comércio (refazem-se todos os dias)
 var em_batalha := false                  ## está a meio de uma batalha (só conta em Marechal: sair a meio é recuar)
 var _fixa := PackedByteArray()           ## o que as povoações veem sozinhas
 var _prox_visao := 0.0
@@ -108,11 +115,34 @@ var _prox_hoste := 0
 var _relogio := 0.0
 var _tique := 0
 var _dia := 1
+var _andava := false
+var _minhas: Array[int] = []             ## as terras tuas, contadas uma vez por passo
 
 # as três grelhas: a pé, de barco, e as duas juntas (para quem tem navios); são iguais em todas as campanhas
 static var _terra_g: AStarGrid2D
 static var _mar_g: AStarGrid2D
 static var _ambos_g: AStarGrid2D
+
+
+static var _canal := Vector2.ZERO
+static var _canal_cel: Array[Vector2i] = []
+static var _corrente := false
+
+
+## No canal que liga os dois mares, entre as duas correntes.
+static func no_canal(x: float, y: float) -> bool:
+	return absf(y - _canal.y - 430.0) < 600.0 and absf(x - (_canal.x - (y - _canal.y) * 0.19)) < 150.0
+
+
+## A corrente do canal sobe para quem está em guerra com o dono dele.
+func _por_corrente(sim: bool) -> void:
+	if sim == _corrente:
+		return
+	_corrente = sim
+	for c in _canal_cel:
+		_mar_g.set_point_solid(c, sim)
+		if TerrenoMundo.custo((c.x + 0.5) * CEL, (c.y + 0.5) * CEL) <= 0.0:
+			_ambos_g.set_point_solid(c, sim)
 
 
 static func _fazer_grelhas() -> void:
@@ -148,6 +178,13 @@ static func _fazer_grelhas() -> void:
 					gs[2].set_point_weight_scale(cel, 5.0)
 			if mk & TerrenoMundo.MAR == 0:
 				gs[1].set_point_solid(cel, true)
+	for c2: Dictionary in PASSOS:
+		if c2["tipo"] == "canal":
+			_canal = Vector2(c2["x"], c2["y"])
+	for gy2 in range(int(_canal.y / CEL) - 40, int(_canal.y / CEL) + 60):
+		for gx2 in range(int(_canal.x / CEL) - 30, int(_canal.x / CEL) + 30):
+			if no_canal((gx2 + 0.5) * CEL, (gy2 + 0.5) * CEL) and not gs[1].is_point_solid(Vector2i(gx2, gy2)):
+				_canal_cel.append(Vector2i(gx2, gy2))
 	_terra_g = gs[0]
 	_mar_g = gs[1]
 	_ambos_g = gs[2]
@@ -166,6 +203,11 @@ static func _base() -> Mundo:
 		c["mocos"] = {"cidade": 70.0, "vila": 40.0, "aldeia": 22.0}[p["tipo"]]
 		c["mexido"] = {}
 		c["cerco"] = 0.0
+		c["tam"] = 100.0                 # 100 é a cidade como nasce; mais, cresce para fora das muralhas
+		c["obra"] = {}
+		c["leis"] = []
+		c["folga"] = 0.0
+		c["distritos"] = Cidades.iniciais(m.pov.size(), c)
 		m.pov.append(c)
 	m.explorado.resize(NX * NY)
 	m._fixa.resize(NX * NY)
@@ -198,6 +240,7 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 	for _k in 6:
 		m._nova_frota()
 	m._ver(0.0)
+	Cidades.contas_do_comercio(m)
 	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Vai a Vale Fundo (clique direito) arranjar gente e trabalho.")})
 	return m
 
@@ -205,12 +248,12 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
-const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco"]
+	"explorado", "em_batalha", "bat_perdidos", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 3, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 4, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -225,7 +268,7 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) != 3 or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) != 4 or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
 	if not d.has_all(_GUARDAR):
 		return null
@@ -242,8 +285,9 @@ static func de_dic(d: Dictionary) -> Mundo:
 	for i in m.pov.size():
 		for k2: String in _POV:
 			m.pov[i][k2] = d["pov"][i][k2]
-	for f in m.feudos:
+	for f in Cidades.minhas(m):
 		m._fixar(f)
+	Cidades.contas_do_comercio(m)
 	m.rng.seed = d["rng"][0]
 	m.rng.state = d["rng"][1]
 	m._ver(0.0)
@@ -286,6 +330,13 @@ func largar() -> void:
 		pov[f].erase("teu")
 	feudos.clear()
 	_fixa.fill(0)
+	for i in Cidades.minhas(self):
+		_fixar(i)
+
+
+## Atalho para traduzir (usado por cidades.gd).
+func L(txt: Variant) -> String:
+	return Lingua.t(String(txt))
 
 
 func pov_de(nome: String) -> int:
@@ -462,6 +513,8 @@ func visao_da_hoste(h: Hoste) -> float:
 	var hd := hora_do_dia()
 	if hd < 5.5 or hd > 21.0:
 		r *= 0.75
+	if Cidades.abencoado(self, "vista"):
+		r *= 1.5
 	return r * float(TEMPOS[tempo_em(h.x, h.y)]["vista"])
 
 
@@ -475,7 +528,7 @@ func ve(x: float, y: float, escondido: bool = false) -> bool:
 	for b in batedores:
 		if p.distance_to(Vector2(b["x"], b["y"])) < float(VISAO["batedor"]) * k:
 			return true
-	for f in feudos:
+	for f in _minhas:
 		if p.distance_to(Vector2(pov[f]["x"], pov[f]["y"])) < float(VISAO[pov[f]["tipo"]]) * k:
 			return true
 	return false
@@ -488,6 +541,7 @@ func conhecido(x: float, y: float) -> bool:
 
 
 func _ver(dt: float) -> void:
+	_minhas = Cidades.minhas(self)
 	for h in hostes:
 		if h.lado == 0:
 			continue
@@ -684,13 +738,12 @@ static func na_serra(x: float, y: float, folga: float = 0.0) -> bool:
 
 
 ## Dentro das muralhas de uma cidade (ou vila): anda-se à volta delas. Devolve o índice da povoação, ou -1.
-static func na_cidade(x: float, y: float, folga: float = 0.0, aldeias: bool = false) -> int:
+static func na_cidade(x: float, y: float, aldeias: bool = false) -> int:
 	for i in POVOACOES.size():
 		var p: Dictionary = POVOACOES[i]
 		if p["tipo"] == "aldeia" and not aldeias:
 			continue
-		var mo: Dictionary = Modelos.M[p["modelo"]]
-		if ((Vector2(x, y) - Vector2(p["x"], p["y"]) - (mo["meio"] as Vector2)) / ((mo["raio"] as Vector2) + Vector2(folga, folga))).length_squared() < 1.0:
+		if Planta.dentro(i, Vector2(x - float(p["x"]), y - float(p["y"])), p["tipo"] == "aldeia"):
 			return i
 	return -1
 
@@ -734,6 +787,7 @@ func _livre(g: AStarGrid2D, c: Vector2i) -> Vector2i:
 
 ## Por onde pode andar esta hoste: a pé, só por mar, ou pelos dois se tiver navios que cheguem para toda a gente.
 func grelha_de(h: Hoste) -> AStarGrid2D:
+	_por_corrente(not no_canal(h.x, h.y) and h.lado != Cidades.dono_do_canal(self) and em_guerra(h.lado, Cidades.dono_do_canal(self)))
 	if h.classe == "frota" or h.classe == "mercante":
 		return _mar_g
 	return _ambos_g if h.lugares() >= h.homens() and not h.navios.is_empty() else _terra_g
@@ -814,7 +868,7 @@ func mandar_para_povoacao(h: Hoste, i: int) -> void:
 
 
 func povoacao_em(x: float, y: float, raio: float = 70.0) -> int:
-	var dentro := na_cidade(x, y, 0.0, true)
+	var dentro := na_cidade(x, y, true)
 	if dentro >= 0:
 		return dentro
 	for i in pov.size():
@@ -853,13 +907,20 @@ func passo(dt: float) -> void:
 	_andar_batedores(dt)
 	_ver(dt)
 	_relogio -= dt
+	var eu0 := jogador()
+	if eu0 != null:
+		if _andava and not eu0.a_andar:
+			Cidades.ao_parar(self, eu0)
+		_andava = eu0.a_andar
+		Cidades.portagem(self, eu0)
 	if _relogio <= 0.0:
+		Cidades.andar_cerco(self, 0.25)
 		_relogio = 0.25
 		_tique += 1
 		for k in range(hostes.size() - 1, -1, -1):
 			var h2 := hostes[k]
 			_descansar(h2, 0.25)
-			if h2.lado != 0 and (h2.id + _tique) % 3 == 0:
+			if h2.lado != 0 and h2.classe != "guarnicao" and (h2.id + _tique) % 3 == 0:
 				_pensar(h2, 0.75)
 		_saques(0.25)
 		_lutas_do_mundo()
@@ -900,11 +961,13 @@ func _andar(h: Hoste, dt: float) -> void:
 	var v := h.velocidade()
 	if h.no_mar:
 		# à vela: de vento em popa anda-se mais, contra o vento menos
-		v = h.vel_mar() * (1.0 + 0.24 * cos(h.dir - vento())) * float(TEMPOS[tempo_em(h.x, h.y)]["anda"])
+		v = h.vel_mar() * (1.24 if h.lado == 0 and Cidades.abencoado(self, "vento") else 1.0 + 0.24 * cos(h.dir - vento())) * float(TEMPOS[tempo_em(h.x, h.y)]["anda"])
 	else:
 		v *= ritmo(h.x, h.y)
 		if h.classe == "caravana":
 			v *= 0.72
+		if h.lado == 0 and Cidades.abencoado(self, "marcha"):
+			v *= 1.18
 		if h.carregado() > h.porao():
 			v *= 0.7
 	var resta := v * dt
@@ -923,7 +986,7 @@ func _andar(h: Hoste, dt: float) -> void:
 			h.y += (alvo_p.y - h.y) / d * resta
 			resta = 0.0
 	if not h.navios.is_empty() and h.classe not in ["frota", "mercante"]:
-		var agora := TerrenoMundo.custo(h.x, h.y) <= 0.0
+		var agora := TerrenoMundo.custo(h.x, h.y) <= 0.0 or (h.no_mar and TerrenoMundo.marcas(h.x, h.y) & TerrenoMundo.MAR != 0)
 		if agora != h.no_mar:
 			h.no_mar = agora
 			if h.lado == 0:
@@ -936,7 +999,7 @@ func _descansar(h: Hoste, dt: float) -> void:
 	if h.lado == 0:
 		# os teus companheiros curam-se; as outras fileiras enchem-se com ouro
 		for u in h.unidades:
-			if u["tipo"] == "general" and int(u["homens"]) < int(u["max"]) and rng.randf() < (0.09 if em_casa else 0.02) * dt * 4.0:
+			if u["tipo"] == "general" and int(u["homens"]) < int(u["max"]) and rng.randf() < ((0.09 * (1.0 + 0.6 * Cidades.nivel(self, h.em_pov, "templo"))) if em_casa else 0.02) * dt * 4.0:
 				u["homens"] = int(u["homens"]) + 1
 		return
 	var por_hora := 0.03 if em_casa else 0.004
@@ -948,10 +1011,10 @@ func _descansar(h: Hoste, dt: float) -> void:
 
 func _povoacoes(dt: float) -> void:
 	for p in pov:
-		var mx: float = {"cidade": 90.0, "vila": 50.0, "aldeia": 26.0}[p["tipo"]]
+		var mx := Cidades.mocos_max(p)
 		if float(p["saque"]) <= 0.0:
 			p["mocos"] = minf(mx, float(p["mocos"]) + mx * 0.006 * dt)
-			var gm: float = {"cidade": 420.0, "vila": 170.0, "aldeia": 0.0}[p["tipo"]]
+			var gm := Cidades.guarda_max(p)
 			p["guarda"] = minf(gm, float(p["guarda"]) + gm * 0.004 * dt)
 		var d: Dictionary = p["mexido"]
 		for k: String in d.keys():
@@ -965,7 +1028,9 @@ func _dia_novo() -> void:
 	var eu := jogador()
 	if eu != null:
 		var paga := Comercio.soldos(eu)
-		var renda := feudos.size() * 35
+		var renda := Cidades.dia(self)
+		var trocas := Cidades.contas_do_comercio(self)
+		renda += trocas
 		if jurado > 0:
 			renda += 30 + eu.homens()
 		eu.ouro += renda - paga
@@ -1032,7 +1097,7 @@ func _saques(dt: float) -> void:
 			if float(p["saque"]) <= 0.0 and conhecido(p["x"], p["y"]):
 				_ev({"tipo": "refeita", "texto": Lingua.t("%s voltou a erguer-se.") % Lingua.t(String(p["nome"])), "nome": String(p["nome"])})
 			continue
-		if p["tipo"] == "cidade":
+		if p["tipo"] == "cidade" or (not cerco.is_empty() and int(cerco["pov"]) == i):
 			continue
 		var quem: Hoste = null
 		for h in hostes:
@@ -1040,26 +1105,49 @@ func _saques(dt: float) -> void:
 				quem = h
 		if quem == null:
 			p["cerco"] = maxf(0.0, float(p["cerco"]) - dt)
+			if float(p["cerco"]) <= 0.0 and not (p["leis"] as Array).is_empty():
+				p["leis"] = []
+				p["folga"] = 0.0
 			continue
+		var meu := Cidades.e_tua(self, i)
+		if meu and float(p["cerco"]) <= 0.0:
+			_ev({"tipo": "cercada", "lado": 1, "texto": Lingua.t("%s está cercada por %s! Aguenta umas %d horas.") % [Lingua.t(String(p["nome"])), Lingua.t(quem.nome), int(Cidades.aguenta(self, i))]})
+			_chamar_aliados(i)
 		p["cerco"] = float(p["cerco"]) + dt
-		if p["tipo"] == "aldeia" and float(p["cerco"]) > 5.0:
+		if p["tipo"] == "aldeia" and float(p["cerco"]) > Cidades.aguenta(self, i):
 			p["cerco"] = 0.0
 			p["saque"] = 96.0
 			p["mocos"] = 0.0
+			p["tam"] = maxf(60.0, float(p["tam"]) - 16.0)
 			quem.ouro += 60
 			quem.ia_alvo = -1
 			_ev({"tipo": "saque", "lado": 1, "longe": not conhecido(p["x"], p["y"]), "texto": Lingua.t("%s foi saqueada por %s.") % [Lingua.t(String(p["nome"])), Lingua.t(quem.nome)], "nome": String(p["nome"])})
-		elif p["tipo"] == "vila" and float(p["cerco"]) > 14.0:
+		elif p["tipo"] == "vila" and float(p["cerco"]) > Cidades.aguenta(self, i):
 			p["cerco"] = 0.0
 			quem.ia_alvo = -1
 			if quem.forca() * rng.randf_range(0.8, 1.2) > float(p["guarda"]) * 1.7:
 				_aplicar_perdas_simples(quem, 0.25)
 				p["lado"] = quem.lado
 				p["guarda"] = 70.0
+				p["tam"] = maxf(60.0, float(p["tam"]) - 10.0)
+				p.erase("teu")
+				feudos.erase(i)
 				_ev({"tipo": "conquista", "lado": 1, "texto": Lingua.t("%s caiu! Agora manda lá: %s.") % [Lingua.t(String(p["nome"])), Lingua.t(String(REINOS[quem.lado]["nome"]))]})
 			else:
 				_aplicar_perdas_simples(quem, 0.35)
 				p["guarda"] = float(p["guarda"]) * 0.7
+
+
+## Quem é teu aliado manda a hoste mais próxima quando te cercam uma terra.
+func _chamar_aliados(i: int) -> void:
+	for h in hostes:
+		if h.lado in aliados and h.classe == "hoste" and h.descanso <= 0.0 and Vector2(h.x, h.y).distance_to(porta(i)) < 4200.0:
+			for o in hostes:
+				if o.ia_alvo == i and em_guerra(h.lado, o.lado) and not o.no_mar:
+					h.ia_estado = "caca"
+					mandar_perseguir(h, o)
+					_ev({"tipo": "aliados", "texto": Lingua.t("%s marcha em teu socorro.") % Lingua.t(h.nome)})
+					return
 
 
 ## As lutas em que tu não entras resolvem-se sozinhas.
@@ -1069,7 +1157,7 @@ func _lutas_do_mundo() -> void:
 		if i >= hostes.size():
 			continue
 		var a := hostes[i]
-		if a.lado == 0 or a.descanso > 0.0 or a.em_pov >= 0:
+		if a.lado == 0 or a.descanso > 0.0 or a.em_pov >= 0 or a.classe == "guarnicao":
 			continue
 		for b in hostes:
 			if b == a or b.lado == 0 or b.no_mar != a.no_mar or b.descanso > 0.0 or b.em_pov >= 0 or absf(a.x - b.x) > ENCONTRO or absf(a.y - b.y) > ENCONTRO or not em_guerra(a.lado, b.lado):
@@ -1153,7 +1241,9 @@ func _pensar_ladrao(h: Hoste) -> void:
 	for o in hostes:
 		if o.no_mar != h.no_mar or not em_guerra(h.lado, o.lado) or o.em_pov >= 0 or not o.viva():
 			continue
-		var d := aqui.distance_to(Vector2(o.x, o.y))
+		if o.lado == 0 and h.lado == PIRATAS and Cidades.abencoado(self, "bandeira"):
+			continue
+		var d := aqui.distance_to(Vector2(o.x, o.y)) * (2.2 if o.lado == 0 and Cidades.abencoado(self, "fumo") else 1.0)
 		var rz := f / maxf(1.0, o.forca())
 		if rz > 0.9 and d < dp and o.descanso <= 0.0:
 			dp = d
@@ -1196,7 +1286,7 @@ func _pensar_senhor(h: Hoste) -> void:
 		for o in hostes:
 			if o.no_mar or o.em_pov >= 0 or not em_guerra(h.lado, o.lado) or not o.viva():
 				continue
-			var d := aqui.distance_to(Vector2(o.x, o.y))
+			var d := aqui.distance_to(Vector2(o.x, o.y)) * (2.2 if o.lado == 0 and Cidades.abencoado(self, "fumo") else 1.0)
 			if d < dm:
 				dm = d
 				melhor = o
@@ -1260,7 +1350,7 @@ func _pensar_senhor(h: Hoste) -> void:
 
 func _procurar_encontros() -> void:
 	var eu := jogador()
-	if eu == null or not eu.viva():
+	if eu == null or not eu.viva() or not encontro.is_empty():
 		return
 	for h in hostes:
 		if h.lado == 0 or h.no_mar != eu.no_mar or not h.viva() or absf(h.x - eu.x) > ENCONTRO or absf(h.y - eu.y) > ENCONTRO:
@@ -1268,6 +1358,8 @@ func _procurar_encontros() -> void:
 		var quem := 0 if eu.alvo_hoste == h.id else 1
 		if quem == 1:
 			# quem não te quer mal passa por ti; nas povoações ninguém te toca
+			if h.lado == PIRATAS and Cidades.abencoado(self, "bandeira"):
+				continue
 			if not em_guerra(0, h.lado) or h.descanso > 0.0 or eu.em_pov >= 0 or (h.classe in ["caravana", "mercante"]) or h.alvo_hoste != eu.id:
 				continue
 		if eu.descanso > 0.0 and h.descanso > 0.0:
@@ -1284,7 +1376,10 @@ func _procurar_encontros() -> void:
 func deixar_ir() -> void:
 	var eles := hoste(int(encontro["b"]))
 	encontro = {}
-	if eles != null:
+	if not guarnicao.is_empty():
+		guarnicao = {}
+		hostes.erase(eles)
+	elif eles != null:
 		eles.ia_espera = 0.0
 
 
@@ -1295,6 +1390,11 @@ func recuar(pesado: bool = false) -> void:
 	encontro = {}
 	if eu == null:
 		return
+	if not guarnicao.is_empty():
+		if eles != null and int(guarnicao["hoste"]) == eles.id:
+			hostes.erase(eles)
+		guarnicao = {}
+		cerco = {}
 	var perdas := 0
 	for u in eu.unidades:
 		var tira := int(float(u["homens"]) * (rng.randf_range(0.2, 0.32) if pesado else rng.randf_range(0.04, 0.12)))
@@ -1348,10 +1448,29 @@ func depois_da_batalha(vencedor: int) -> void:
 	var eu := hoste(int(encontro["a"]))
 	var eles := hoste(int(encontro["b"]))
 	var atacaste: bool = int(encontro["quem"]) == 0
+	var assalto := encontro.has("assalto")
 	encontro = {}
 	if eu == null or eles == null:
 		return
 	var inocente := not em_guerra(0, eles.lado)
+	if not guarnicao.is_empty() and eles != null and int(guarnicao["hoste"]) == eles.id:
+		var despojo := eles.ouro if vencedor == 0 else 0
+		eu.ouro += despojo
+		if vencedor == 0:
+			vencidas += 1
+			eu.vitorias += 1
+		else:
+			derrotas += 1
+			cerco = {}
+			eu.descanso = 10.0
+			_fugir(eu)
+			_ev({"tipo": "derrota", "lado": 1, "texto": Lingua.t("O assalto falhou. A companhia recuou para longe das muralhas.") if assalto else Lingua.t("A guarnição desfez o acampamento. O cerco acabou.")})
+		for u0 in eu.unidades:
+			if u0["tipo"] == "general":
+				u0["homens"] = maxi(int(u0["homens"]), 5)
+		Cidades.depois_da_guarnicao(self, eles, assalto, vencedor == 0)
+		_limpar(eu)
+		return
 	if inocente and atacaste:
 		mudar_relacao(eles.lado, -40.0 if eles.classe != "hoste" else -60.0)
 		_ev({"tipo": "fama", "lado": 1, "texto": Lingua.t("%s não te perdoa este ataque.") % Lingua.t(String(REINOS[eles.lado]["nome"]))})
@@ -1432,7 +1551,7 @@ func _dar_feudo() -> void:
 		if i not in feudos:
 			feudos.append(i)
 			_fixar(i)
-			_ev({"tipo": "feudo", "texto": Lingua.t("Pelos teus feitos, deram-te %s! Rende 35 de ouro por dia.") % Lingua.t(String(pov[i]["nome"]))})
+			_ev({"tipo": "feudo", "texto": Lingua.t("Pelos teus feitos, deram-te %s! A renda é tua, e podes lá construir.") % Lingua.t(String(pov[i]["nome"]))})
 			return
 
 

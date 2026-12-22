@@ -10,7 +10,8 @@ uso: python3 ferramentas/mundo.py [previa.png]
 import os, sys
 import numpy as np, cv2
 
-L, A, P = 16000, 12000, 8
+L, A, P = 19200, 14400, 8
+E = L / 16000                       # as posições em baixo foram escolhidas num mundo de 16000 x 12000
 W, H = L // P, A // P
 aqui = os.path.dirname(os.path.abspath(__file__))
 planta = cv2.imread(os.path.join(aqui, 'planta.png')); ph, pw = planta.shape[:2]
@@ -35,11 +36,19 @@ t[0] = t[-1] = 0; t[:, 0] = t[:, -1] = 0
 sd = cv2.resize(sinal(t), (W, H), interpolation=cv2.INTER_CUBIC) * ESC
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); X, Y = xx * P, yy * P
 def ilha(px, py, rx, ry):            # terra a mais, para caber uma cidade
-    global sd; cx, cy = M(px, py); q = np.hypot((X - cx) / rx, (Y - cy) / ry); sd = np.maximum(sd, (1 - q) * min(rx, ry))
+    global sd; rx, ry = rx * 1.15, ry * 1.15; cx, cy = M(px, py); q = np.hypot((X - cx) / rx, (Y - cy) / ry); sd = np.maximum(sd, (1 - q) * min(rx, ry))
 def limpar(px, py, r):               # tirar terra
     global sd; cx, cy = M(px, py); sd = np.minimum(sd, np.hypot(X - cx, Y - cy) - r)
 sd += np.where(Y > 9000, np.clip(1 - np.hypot((X - M(545, 700)[0]) / 2000, (Y - M(545, 700)[1]) / 1700), 0, 1) * 60, 0)   # os atóis um pouco mais gordos
 for i in [(548, 706, 330, 270), (452, 684, 250, 210), (640, 742, 270, 200), (502, 640, 190, 150), (424, 480, 330, 330), (545, 250, 210, 190), (562, 380, 190, 170)]: ilha(*i)
+def fita(pts, larg):                 # uma língua de terra ao longo de uma linha; a largura muda de ponto para ponto
+    global sd; q = [M(*p) for p in pts]; m = np.full((H, W), -9e9, np.float32)
+    for (a, b), l0, l1 in zip(zip(q[:-1], q[1:]), larg[:-1], larg[1:]):
+        ux, uy = b[0] - a[0], b[1] - a[1]; f = np.clip(((X - a[0]) * ux + (Y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1); m = np.maximum(m, (l0 + (l1 - l0) * f) * ESC - np.hypot(X - a[0] - ux * f, Y - a[1] - uy * f))
+    sd = np.maximum(sd, m)
+# a ilha da República quase toca no continente do nascente: entre os dois só passa o canal
+fita([(545, 404), (580, 402), (612, 398), (660, 392)], [36, 30, 26, 34])
+CANAL = [(588, 340), (586, 372), (581, 402), (574, 434), (570, 470)]; CANAL_L = 9.5
 sd = cv2.GaussianBlur(sd, (0, 0), 1.2) + ruido(260, 5, 3, .62) * 17
 terra = (sd > 0).astype(np.uint8)
 n, lab, st, _ = cv2.connectedComponentsWithStats(terra, connectivity=4)
@@ -50,6 +59,10 @@ for i in range(1, n):
     if st[i, 4] < 6000: terra[lab == i] = 1
 terra = (cv2.GaussianBlur(terra.astype(np.float32), (0, 0), 1.1) > .5).astype(np.uint8)
 dist = sinal(terra) * P
+q_ = [M(*p) for p in CANAL]; dc = np.full((H, W), 9e9, np.float32)
+for a, b in zip(q_[:-1], q_[1:]):
+    ux, uy = b[0] - a[0], b[1] - a[1]; f = np.clip(((X - a[0]) * ux + (Y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1); dc = np.minimum(dc, np.hypot(X - a[0] - ux * f, Y - a[1] - uy * f))
+no_canal = (dc < CANAL_L * ESC / 2 + 60) & (dist > -40); terra[dc < CANAL_L * ESC / 2] = 0; dist = sinal(terra) * P
 
 # ---------- rios (da nascente à foz) ----------
 RIOS = [
@@ -75,16 +88,22 @@ for nome, larg, pts in RIOS:
     d = cv2.resize(cv2.distanceTransform(m, cv2.DIST_L2, 5), (W, H), interpolation=cv2.INTER_AREA) * P / 2
     d = cv2.remap(d, xx + wx / P, yy + wy / P, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     if nome == 'Rio Dourado': ouro = d
-    rio = np.maximum(rio, larg / 2 * np.clip(.4 + np.hypot(X - q[0][0], Y - q[0][1]) / 900, 0, 1) - d)
+    rio = np.maximum(rio, larg * 1.12 / 2 * np.clip(.4 + np.hypot(X - q[0][0], Y - q[0][1]) / 900, 0, 1) - d)
 
+cx_, cy_ = M(581, 404); PC = (cx_, cy_); trav = (np.abs(Y - cy_) < 34) & (np.abs(X - cx_) < CANAL_L * ESC / 2 + 26) & (dist < 6); rio[trav] = 60      # aqui passa a ponte do canal
 # ---------- regiões: (tipo, x, y, raio x, raio y) em pixels da imagem ----------
-REG = [(1,250,110,235,118),(1,430,140,80,95),(1,90,190,80,90),(1,655,92,70,34),(1,880,108,80,30),(2,385,288,112,82),(5,290,670,240,122),(5,440,570,70,60),
+REG = [(1,250,110,235,118),(1,430,140,80,95),(1,90,190,80,90),(1,655,92,70,34),(1,880,108,80,30),(2,370,295,200,150),(5,290,670,240,122),(5,440,570,70,60),
        (4,760,190,270,125),(7,800,372,260,112),(3,810,600,265,150),(6,545,705,130,95),(6,645,655,42,42),(5,520,420,90,70)]
 melhor = np.zeros((H, W), np.float32); reg = np.zeros((H, W), np.uint8)
 for k, (tp, x, y, rx, ry) in enumerate(REG):
     cx, cy = M(x, y); d = 1 - ((X - cx) / rx / ESC) ** 2 - ((Y - cy) / ry / ESC) ** 2 + ruido(700, 4, 40 + k) * .10
     if tp in (6, 5) and rx < 50: d *= 4
     m = d > melhor; melhor[m] = d[m]; reg[m] = tp
+# a terra queimada enche o anel de montanhas e acaba nelas
+ANEL = [(291,229),(320,222),(365,216),(410,222),(452,228),(474,250),(481,280),(471,308),(465,336),(440,368),(395,372),(350,362),(310,352),(275,335),(256,305),(262,280),(276,256)]
+anel = np.zeros((H, W), np.uint8); cv2.fillPoly(anel, [np.round(alisar([M(*p) for p in ANEL + ANEL[:1]], 2) / P).astype(np.int32)], 1); d_anel = sinal(anel) * P + ruido(160, 3, 78) * 9
+fora_ = (reg == 2) & (d_anel <= 0); reg[fora_] = np.where(Y[fora_] < M(0, 236)[1] + ruido(300, 3, 79)[fora_] * 60, 1, 0); reg[d_anel > 0] = 2
+reg[no_canal & (reg != 0)] = 5; reg[(dist > -400) & (np.abs(X - M(505, 0)[0]) < 95 * ESC) & (np.abs(Y - M(0, 405)[1]) < 46 * ESC) & (reg == 0)] = 5
 reg[(reg == 3) & (ouro + ruido(300, 3, 77) * 30 < 170)] = 6          # as margens verdes do Rio Dourado
 
 im = np.dstack([np.clip(np.round(rio) + 128, 0, 255), reg * 30.0, np.clip(np.round(dist / 4) + 128, 0, 255)]).astype(np.uint8)
@@ -113,23 +132,27 @@ for l in open(os.path.join(aqui, '..', 'scripts', 'regras', 'modelos.gd')):
 POV = [
     ('Torre de Aldermar','cidade',6,3500,6350), ('Guarda do Vale','vila',6,2050,7250), ('Atalaia de Ribamar','vila',6,5350,5900),
     ('Vale Fundo','aldeia',6,2700,5850), ('Ribeira','aldeia',6,4400,7650), ('Pedra Alta','aldeia',6,3300,7900), ('Ponte Velha','aldeia',6,3900,6950), ('Foz do Corvo','aldeia',6,5000,6850), ('Ilha Verde','aldeia',6,6150,7150), ('Ponta Ruiva','aldeia',6,2000,5350),
-    ('Korvath','cidade',1,5600,3950), ('Cinzal','vila',1,6900,4550), ('Portão de Cinza','vila',1,5000,4850), ('Charneca','aldeia',1,4300,4500), ('Norte Velho','aldeia',1,4700,3500), ('Gralha','aldeia',1,6500,3650), ('Fojo','aldeia',1,6000,4950),
+    ('Korvath','cidade',1,5600,3950), ('Cinzal','vila',1,7330,3950), ('Cova do Lobo','aldeia',1,3150,3950), ('Portão de Cinza','vila',1,5000,4850), ('Charneca','aldeia',1,4300,4500), ('Norte Velho','aldeia',1,4700,3500), ('Gralha','aldeia',1,6500,3650), ('Fojo','aldeia',1,6000,4950),
     ('Skjoldheim','cidade',2,3300,1800), ('Ravnfjord','vila',2,5950,1350), ('Hvitvik','vila',2,1100,2550), ('Ulvdal','aldeia',2,2150,1950), ('Isbre','aldeia',2,4700,1750), ('Nordvik','aldeia',2,6200,2500), ('Skarn','aldeia',2,3900,2700),
     ('Helara','cidade',3,4500,9750), ('Porto Mirtos','vila',3,6150,8550), ('Thalassa','vila',3,1900,10550), ('Olival','aldeia',3,4150,9000), ('Figueiral','aldeia',3,5300,8450), ('Vinha Alta','aldeia',3,3200,10650), ('Costa Branca','aldeia',3,5450,10000),
-    ('Serenna','cidade',7,7600,6200), ('Porto Fiorino','vila',7,9750,5250), ('Porto Lanterna','vila',7,8750,7150), ('Salinas','aldeia',7,8250,5500), ('Pescara','aldeia',7,8000,3550), ('Três Poços','aldeia',7,10900,5250),
+    ('Serenna','cidade',7,8020,6060), ('Porto Fiorino','vila',7,9750,5250), ('Basilópolis','cidade',3,9120,6000), ('Porto Lanterna','vila',7,8750,7150), ('Salinas','aldeia',7,8250,5500), ('Pescara','aldeia',7,8000,3550), ('Três Poços','aldeia',7,10900,5250),
     ('Shenhai','cidade',5,12300,3150), ('Kiyomi','vila',5,9200,2500), ('Tsurugi','vila',5,14050,2350), ('Arrozal','aldeia',5,10700,2300), ('Bambual','aldeia',5,13400,3350), ('Lótus','aldeia',5,10700,3800), ('Neve Alta','aldeia',5,9950,1350), ('Posto dos Ventos','aldeia',5,13700,5200),
     ('Nefaris','cidade',4,12200,8500), ('Kharun','vila',4,10450,10050), ('Medjara','vila',4,11700,6500), ('Sal-Amun','vila',4,14200,8450), ('Palmeiral','aldeia',4,10500,8400), ('Tamareira','aldeia',4,9500,8000), ('Duna Alta','aldeia',4,13300,9900), ('Areal','aldeia',4,11200,10750),
-    ('Porto Caveira','cidade',8,8050,10620), ('Enseada do Enforcado','vila',8,9450,11150), ('Rum Velho','aldeia',8,7350,9620), ('Ilhéu da Moeda','aldeia',8,8000,11520), ('Boca do Tubarão','aldeia',8,6560,10270),
+    ('Porto Fortuna','cidade',8,8050,10620), ('Enseada do Enforcado','vila',8,9450,11150), ('Rum Velho','aldeia',8,7350,9620), ('Ilhéu da Moeda','aldeia',8,8000,11520), ('Boca do Tubarão','aldeia',8,6560,10270),
 ]
-CAP = {1:'korvath',2:'skjoldheim',3:'helara',4:'nefaris',5:'shenhai',6:'capital',7:'serenna',8:'caveira'}
+CAP = {1:'korvath',2:'skjoldheim',3:'helara',4:'nefaris',5:'shenhai',6:'capital',7:'serenna',8:'fortuna'}
 VIL = {1:'vila_1',2:'vila_2',3:'mirtos',4:'kharun',5:'kiyomi',6:'vila_0',7:'fiorino',8:'enseada'}
-ALD = {1:'aldeia_1',2:'aldeia_2',3:'aldeia_3',4:'aldeia_4',5:'aldeia_5',6:'aldeia_0',7:'aldeia_6',8:'aldeia_7'}
+ALD = {1:'aldeia_1',2:'aldeia_2',3:'aldeia_3',4:'aldeia_4',5:'aldeia_5',6:'aldeia_6',7:'aldeia_7',8:'aldeia_8'}
+# quanto cada povo já cresceu: os nórdicos vivem em povoados pequenos, a República e o Império em cidades enormes
+DEV = {1:.80,2:.42,3:1.05,4:1.0,5:1.35,6:1.12,7:1.3,8:.62}; CASAS = {'cidade':205,'vila':66,'aldeia':15}
+VALE = {6:'nobre',1:'forja',2:'estaleiro',3:'templo',4:'celeiro',5:'mercado',7:'porto',8:'porto'}
 # cordilheiras: pontos (pixels da planta original) e os passos que ficam abertos
 SERRAS = [
     ('Espinha do Gigante', [(120,165),(160,140),(205,118),(250,95),(268,75)], [], 's'),
     ('Dentes do Norte', [(295,150),(320,160),(335,130)], [], 's'),
     ('Montes da Geada', [(278,232),(320,222),(365,216),(410,222),(452,228)], [(291,229,'Passo da Geada')], 's'),
-    ('Montes de Cinza', [(248,300),(275,335),(310,352),(350,362),(395,372),(440,368),(478,350)], [(347,362,'Portão de Cinza'),(458,360,'Passo do Corvo')], 'c'),
+    ('Dentes de Ferro', [(278,238),(274,258),(262,280),(255,302)], [(269,268,'Goela do Lobo')], 'c'), ('Muro do Nascente', [(452,228),(474,250),(481,280),(471,308),(465,336)], [(480,287,'Porta de Brasas')], 'c'),
+    ('Montes de Cinza', [(248,300),(275,335),(310,352),(350,362),(395,372),(440,368),(478,350)], [(347,362,'Portão de Cinza'),(456,360,'Passo do Corvo')], 'c'),
     ('Serra do Corvo', [(330,262),(340,290)], [], 'c'), ('Serra das Brasas', [(430,255),(445,280)], [], 'c'),
     ('Serra da Fronteira', [(165,440),(190,470),(178,500)], [], 'v'),
     ('Muralha de Helara', [(210,560),(245,566),(285,572),(330,570),(375,565),(420,558),(452,548)], [(300,572,'Portas de Helara'),(398,561,'Passo das Oliveiras')], 'v'),
@@ -144,25 +167,27 @@ MON = [('arvore_mae','Árvore-Mãe',2750,6550),('vulcao','Monte Brasa',5450,3300
        ('circulo','Pedras do Vento',12800,5600),('farol','Farol dos Afogados',9150,10250),('colosso','O Rei Afogado',14700,5600)]
 rg2 = np.random.default_rng(7)
 ocup = []                                                     # (x, y, rx, ry)
-def livre(x, y, rx, ry, folga=0, mar=0, rioq=0):
+def livre(x, y, rx, ry, folga=0, mar=0, rioq=0, res=None):
     for a in np.linspace(0, 6.283, 17)[:-1]:
         for f in (1.0, .55):
             u, v = x + np.cos(a) * rx * f, y + np.sin(a) * ry * f
             if not (60 < u < L - 60 and 60 < v < A - 60) or em(dist, u, v) < mar or em(rio, u, v) > -rioq: return False
+    if res: rx, ry = res
     return all(np.hypot((x - o[0]) / (rx + o[2] + folga), (y - o[1]) / (ry + o[3] + folga)) > 1 for o in ocup)
-def perto(x, y, rx, ry, folga, mar, rioq, ate=1400, porta=0):
+def perto(x, y, rx, ry, folga, mar, rioq, ate=1400, porta=0, res=None):
     for r in range(0, ate, 40):
         for a in np.linspace(0, 6.283, max(1, r // 25) + 1)[:-1]:
             if porta and min(em(dist, x + np.cos(a) * r + d, y + np.sin(a) * r + porta + e) for d in (-60, 0, 60) for e in (30, 90, 130)) < 25: continue
-            if livre(x + np.cos(a) * r, y + np.sin(a) * r, rx, ry, folga, mar, rioq): return x + np.cos(a) * r, y + np.sin(a) * r
+            if livre(x + np.cos(a) * r, y + np.sin(a) * r, rx, ry, folga, mar, rioq, res): return x + np.cos(a) * r, y + np.sin(a) * r
     raise SystemExit('não cabe em %d,%d' % (x, y))
 pov = []
 for nome, tipo, reino, x, y in POV:
-    mod = {'cidade': CAP, 'vila': VIL, 'aldeia': ALD}[tipo][reino]; _, my, rx, ry = modelos[mod]
+    x, y = x * E, y * E; casas = int(CASAS[tipo] * DEV[reino] * (1.3 if nome == 'Basilópolis' else 1)); res = 40 + 19 * np.sqrt(casas) + (30 if tipo != 'aldeia' else 20)
+    mod = 'basilopolis' if nome == 'Basilópolis' else {'cidade': CAP, 'vila': VIL, 'aldeia': ALD}[tipo][reino]; _, my, rx, ry = modelos[mod]
     aq = reino == 8 or mod == 'enseada'
-    X0, Y0 = perto(x, y + my, rx * (.8 if aq else 1), ry * (.8 if aq else 1), 70, 0 if aq else 25, 25, porta=0 if aq else -my)
+    X0, Y0 = perto(x, y + my, rx * (.72 if aq else 1), ry * (.72 if aq else 1), 30, 0 if aq else 25, 25, porta=0 if aq else -my, res=(res, res))
     if np.hypot(X0 - x, Y0 - my - y) > 500: print('longe:', nome, round(X0), round(Y0 - my))
-    ocup.append((X0, Y0, rx, ry)); pov.append([nome, tipo, reino, round(X0), round(Y0 - my), mod])
+    ocup.append((X0, Y0, res, res)); pov.append([nome, tipo, reino, round(X0), round(Y0 - my), mod])
 def na(p, cel=False): return M(*p)
 passos = []; serras = []
 for nome, x, y in [(p[2], *M(p[0], p[1])) for s in SERRAS for p in s[2]]: passos.append([nome, 'passo', x, y])
@@ -185,6 +210,7 @@ for nome, pts, ps, tipo in SERRAS:
             if all(np.hypot(x - M(*p[:2])[0], y - M(*p[:2])[1]) > rx + 75 for p in ps) and livre(x, y, rx * .5, ry * .5, -5, 10, 5):
                 serras.append([peq, round(x), round(y), None]); ocup.append((x, y, rx * .7, ry * .7))
 for mod, nome, x, y in MON:
+    x, y = x * E, y * E
     _, _, rx, ry = modelos[mod]; x, y = perto(x, y, rx, ry, 50, 0 if mod == 'farol' else 20, 20); serras.append([mod, round(x), round(y), nome]); ocup.append((x, y, rx, ry))
 
 # ---------- a grelha: quanto custa andar em cada quadrado ----------
@@ -197,9 +223,10 @@ for s in serras:
     _, _, rx, ry = modelos[s[0]]; bloq |= ((gx - s[1]) / rx) ** 2 + ((gy - s[2]) / ry) ** 2 < 1
 for p in pov:
     _, my, rx, ry = modelos[p[5]]
-    if p[1] != 'aldeia': bloq |= ((gx - p[3]) / rx) ** 2 + ((gy - p[4] - my) / ry) ** 2 < 1
+    bloq |= ((gx - p[3]) / rx) ** 2 + ((gy - p[4] - my) / ry) ** 2 < 1
 bloq[:1] = bloq[-1:] = True; bloq[:, :1] = bloq[:, -1:] = True
-terra_g = (cd > 6) & ~bloq; molhado = (cr > 0) & terra_g
+trav_g = (np.abs(gy - PC[1]) < 24) & (np.abs(gx - PC[0]) < CANAL_L * ESC / 2 + 40)
+terra_g = ((cd > 6) | trav_g) & ~bloq; molhado = (cr > 0) & terra_g
 def rota(custos, a, z):
     c = np.where(np.isfinite(custos), custos, 1e6)
     if not hasattr(rota, 'g') or rota.c is not custos:
@@ -218,9 +245,9 @@ def porta(p): return (p[3], p[4] + 45)
 def de(nome): return next(p for p in pov if p[0] == nome)
 ruidoc = cv2.resize(ruido(500, 3, 55), (GX, GY))
 LIG = '''Torre de Aldermar>Ponte Velha>Ribeira>Pedra Alta>Guarda do Vale>Vale Fundo>Torre de Aldermar|Vale Fundo>Ponta Ruiva|Torre de Aldermar>Atalaia de Ribamar|Ponte Velha>Foz do Corvo|Torre de Aldermar>Portão de Cinza>Korvath>Norte Velho>Skarn>Skjoldheim
-Korvath>Gralha>Cinzal>Fojo>Portão de Cinza|Portão de Cinza>Charneca>Norte Velho|Fojo>Atalaia de Ribamar|Skjoldheim>Ulvdal>Hvitvik|Skjoldheim>Isbre>Ravnfjord|Isbre>Nordvik
+Korvath>Gralha>Cinzal|Gralha>Fojo>Portão de Cinza|Portão de Cinza>Charneca>Norte Velho|Charneca>Cova do Lobo>Skarn|Fojo>Atalaia de Ribamar|Skjoldheim>Ulvdal>Hvitvik|Skjoldheim>Isbre>Ravnfjord|Isbre>Nordvik
 Pedra Alta>Olival>Helara>Vinha Alta>Thalassa|Ribeira>Figueiral>Porto Mirtos|Figueiral>Helara>Costa Branca
-Porto Fiorino>Três Poços>Medjara>Nefaris|Porto Fiorino>Lótus>Shenhai|Lótus>Arrozal>Kiyomi|Arrozal>Neve Alta|Shenhai>Bambual>Tsurugi|Bambual>Posto dos Ventos>Medjara|Porto Lanterna>Tamareira>Palmeiral>Kharun>Areal>Duna Alta>Nefaris|Nefaris>Sal-Amun|Palmeiral>Nefaris|Porto Lanterna>Porto Fiorino'''
+Serenna>Basilópolis>Porto Fiorino>Três Poços>Medjara>Nefaris|Porto Fiorino>Lótus>Shenhai|Lótus>Arrozal>Kiyomi|Arrozal>Neve Alta|Shenhai>Bambual>Tsurugi|Bambual>Posto dos Ventos>Medjara|Porto Lanterna>Tamareira>Palmeiral>Kharun>Areal>Duna Alta>Nefaris|Nefaris>Sal-Amun|Palmeiral>Nefaris|Porto Lanterna>Porto Fiorino'''
 estr = []; usado = np.zeros((GY, GX), bool)
 for ramo in LIG.replace('\n', '|').split('|'):
     ns = ramo.split('>')
@@ -246,21 +273,62 @@ for e in estr:
             j = i
             while j < len(v) and v[j]: j += 1
             m = pts[(i + j) // 2]; d = pts[min(len(pts) - 1, j + 3)] - pts[max(0, i - 3)]
-            if all(np.hypot(m[0] - o[0], m[1] - o[1]) > 170 for o in pontes): pontes.append([m[0], m[1], float(np.arctan2(d[1], d[0])), float(np.hypot(*d))])
+            if all(np.hypot(m[0] - o[0], m[1] - o[1]) > 170 for o in pontes): pontes.append([m[0], m[1], float(np.arctan2(d[1], d[0])), float(np.hypot(*d)) + (44 if np.hypot(m[0] - PC[0], m[1] - PC[1]) < 200 else 0)])
             i = j
         i += 1
 NPONTE = iter(['Ponte dos Reis','Ponte do Corvo','Ponte das Runas','Ponte do Ferro','Ponte Branca','Ponte do Lobo','Ponte da Vinha','Ponte de Jade','Ponte Dourada','Ponte dos Cavalos','Ponte do Sal','Ponte da Aurora','Ponte do Meio','Ponte Torta','Ponte dos Grous','Ponte da Areia','Ponte Nova','Ponte Longa','Ponte da Feira','Ponte Velha','Ponte da Bruma'])
-for p in pontes: passos.append([next(NPONTE, 'Ponte'), 'ponte', p[0], p[1]])
-for nome, x, y in [('Estreito de Serenna',6500,5750),('Goela do Norte',7950,2650),('Garganta de Serenna',9000,6300),('Recife dos Enforcados',8700,9650),('Boca do Delta',9000,10450),('Canal Verde',5550,7600),('Porta do Sul',7100,8600)]:
+for p in pontes: passos.append(['Ponte dos Dois Mares' if np.hypot(p[0] - PC[0], p[1] - PC[1]) < 200 else next(NPONTE, 'Ponte'), 'ponte', p[0], p[1]])
+for nome, x, y in [('Estreito de Serenna',6500,5750),('Goela do Norte',8000,2650),('Recife dos Enforcados',8700,9650),('Boca do Delta',9000,10450),('Canal Verde',5550,7600),('Porta do Sul',7100,8600)]:
+    x, y = x * E, y * E
     passos.append([nome, 'estreito', x, y])
+for i_, nome in ((1, 'Canal de Serenna'),): passos.append([nome, 'canal', *M(585, 380)])
 # ---------- matas: espalhadas por ruído, longe de cidades e estradas ----------
 estrada_px = np.ones((H, W), np.uint8)
 for e in estr: cv2.polylines(estrada_px, [np.round(alisar(e, 2) / P * 16).astype(np.int32)], False, 0, 1, cv2.LINE_8, 4)
 de_estr = cv2.distanceTransform(estrada_px, cv2.DIST_L2, 5) * P
+PLANO = {'cidade': ['mercado','templo','quartel','forja','celeiro','nobre'], 'vila': ['mercado','templo','quartel','forja','celeiro'], 'aldeia': ['celeiro']}
+# ================= as cidades crescem =================
+import urbes, base64, struct
+PLANO_P = ['porto', 'estaleiro']
+mar_g = (cd < -28) & ~bloq; _, labm = cv2.connectedComponents(mar_g.astype(np.uint8), connectivity=4); mar_g = labm == np.bincount(labm[mar_g]).argmax()
+def leitor(campo_, x0, y0): return lambda x, y: cv2.remap(campo_, ((x + x0) / P).astype(np.float32), ((y + y0) / P).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+estr_l = [alisar(e, 2) for e in estr]; cidade_g = np.zeros((GY, GX), bool); corr = np.zeros((GY, GX), bool); URB = []; zona_px = np.zeros((H, W), np.uint8)
+for i, p in enumerate(pov):
+    d = np.where(mar_g, np.hypot(gx - p[3], gy - p[4]), 9e9); k = np.unravel_index(d.argmin(), d.shape); lim = {'cidade': 620, 'vila': 520, 'aldeia': 380}[p[1]]
+    p.append((int(gx[k]), int(gy[k])) if d[k] < lim else None); n_c = int(CASAS[p[1]] * DEV[p[2]] * (1.3 if p[0] == 'Basilópolis' else 1)); q_ = list(PLANO[p[1]])
+    if p[2] == 2 and p[1] == 'cidade': q_.remove('nobre')
+    if p[6]: q_ += PLANO_P if p[1] != 'aldeia' else ['porto']
+    elif p[1] == 'aldeia' and (VALE[p[2]] == 'forja' or i % 3 == 0): q_.append('forja')
+    _, my, rx, ry = modelos[p[5]]
+    u = urbes.crescer(100 + i, p[2], p[1], n_c, (my, rx, ry), leitor(dist, p[3], p[4]), leitor(rio, p[3], p[4]), [e - (p[3], p[4]) for e in estr_l], (p[6][0] - p[3], p[6][1] - p[4]) if p[6] else None, q_, 3 if p[0] == 'Basilópolis' else p[1] != 'aldeia' and p[2] != 8); URB.append(u)
+    z, R_ = u['zona']; n_ = z.shape[0]; ch = u['cheio']
+    for a in range(int((p[4] - R_) // C), int((p[4] + R_) // C) + 1):
+        for b in range(int((p[3] - R_) // C), int((p[3] + R_) // C) + 1):
+            if not (0 <= a < GY and 0 <= b < GX): continue
+            y0, x0 = int((a * C - p[4] + R_) // 5), int((b * C - p[3] + R_) // 5); jan = np.s_[max(0, y0):max(0, y0 + 8), max(0, x0):max(0, x0 + 8)]
+            if ch[jan].size and (ch[jan].mean() > .30 or (p[1] != 'aldeia' and z[jan].mean() > .5)) and not usado[a, b] and not (abs(gx[a, b] - p[3]) < 60 and 0 < gy[a, b] - p[4] < 90): cidade_g[a, b] = True
+    if p[6]:                                                  # da praça ao cais fica sempre uma rua aberta
+        for f in np.linspace(0, 1, 60):
+            a, b = int((p[4] + 45 + (p[6][1] - p[4] - 45) * f) // C), int((p[3] + (p[6][0] - p[3]) * f) // C); cidade_g[a:a + 2, b:b + 2] = False; corr[a, b] = True
+    ys, xs = np.nonzero(z | cv2.dilate(ch.astype(np.uint8), np.ones((9, 9))).astype(bool)); zona_px[np.clip(((ys * 5 + p[4] - R_) / P).astype(int), 0, H - 1), np.clip(((xs * 5 + p[3] - R_) / P).astype(int), 0, W - 1)] = 1
+    print('%-22s casas %3d/%3d  distritos %d/%d  portas %d  docas %d' % (p[0], u['casas100'], n_c, len(u['lotes']), len(q_), len(u['portas']), len(u['docas'])))
+zona_px = cv2.morphologyEx(zona_px, cv2.MORPH_CLOSE, np.ones((5, 5))); d_urb = cv2.distanceTransform(1 - zona_px, cv2.DIST_L2, 5) * P
+corr = cv2.dilate(corr.astype(np.uint8), np.ones((2, 2))) > 0; bloq = (bloq & ~corr) | cidade_g; terra_g = (terra_g & ~cidade_g) | (corr & (cd > 6)); molhado = molhado & terra_g
+# os campos de cultivo, fora das muralhas
+LAV = []
+for i, p in enumerate(pov):
+    if em(reg, p[3], p[4]) in (1, 2) or p[2] == 8: continue
+    quer_ = {'cidade': 5, 'vila': 3, 'aldeia': 2}[p[1]]; R_ = URB[i]['zona'][1]
+    for _ in range(260):
+        if quer_ == 0: break
+        a, d = rg2.uniform(0, 6.283), rg2.uniform(.5, 1.25) * R_ + 60; x, y = p[3] + np.cos(a) * d, p[4] + np.sin(a) * d; rx, ry = rg2.uniform(95, 180), rg2.uniform(70, 120)
+        if not (200 < x < L - 200 and 200 < y < A - 200): continue
+        if all(em(dist, x + dx * rx, y + dy * ry) > 45 and em(rio, x + dx * rx, y + dy * ry) < -20 and em(d_urb, x + dx * rx * .7, y + dy * ry * .7) > 24 for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))) and all(np.hypot((x - o[0]) / (rx + o[2]), (y - o[1]) / (ry + o[3])) > .95 for o in LAV) and all(np.hypot((x - o[0]) / (rx + o[2]), (y - o[1]) / (ry + o[3])) > 1 for o in ocup[len(pov):]): LAV.append((x, y, rx, ry)); quer_ -= 1
 quer = np.array([.30, .12, -.10, -1.1, .10, -.12, .75, -.62], np.float32)
 campo = ruido(620, 5, 21, .6) * .62 + ruido(2300, 3, 22) * .5 + cv2.GaussianBlur(quer[reg], (0, 0), 12) + .55 * np.exp(-(np.maximum(0, -rio) / 260) ** 2) * (reg != 6)
 campo -= 1.6 * np.exp(-(np.maximum(0, de_estr - 25) / 45) ** 2) + 2.5 * np.exp(-(np.maximum(0, dist - 10) / 35) ** 2)
-for o in ocup: campo -= 4 * (np.hypot((X - o[0]) / (o[2] + 45), (Y - o[1]) / (o[3] + 45)) < 1)
+for o in ocup[len(pov):] + LAV: campo -= 4 * (np.hypot((X - o[0]) / (o[2] + 30), (Y - o[1]) / (o[3] + 30)) < 1)
+campo -= 4 * (d_urb < 40)
 floresta = ((campo > .62) & (rio < -14) & (terra == 1)).astype(np.uint8); floresta = cv2.morphologyEx(floresta, cv2.MORPH_OPEN, np.ones((5, 5)))
 n, lab, st, _ = cv2.connectedComponentsWithStats(floresta, connectivity=4)
 for i in range(1, n):
@@ -289,20 +357,38 @@ cu = np.where(terra_g, 34, 0); mata = (cv2.resize(floresta.astype(np.float32), (
 passa = np.zeros((GY, GX), bool)
 for x, y, a, n_ in pontes:
     al = np.abs((gx - x) * np.cos(a) + (gy - y) * np.sin(a)); de_ = np.abs(-(gx - x) * np.sin(a) + (gy - y) * np.cos(a)); passa |= (al < n_ * .5 + 70) & (de_ < 34)
-cu[molhado & ~passa] = 0; cu[passa & ~bloq & (cd > 0)] = 20
+cu[molhado & ~passa] = 0; cu[passa & ~bloq & ((cd > 0) | trav_g)] = 20
 mar_g = (cd < -28) & ~bloq
-for p in pov: mar_g &= ~(((gx - p[3]) / (modelos[p[5]][2] + 10)) ** 2 + ((gy - p[4] - modelos[p[5]][1]) / (modelos[p[5]][3] + 10)) ** 2 < 1)
 _, lab = cv2.connectedComponents((cu > 0).astype(np.uint8), connectivity=4); _, labm = cv2.connectedComponents(mar_g.astype(np.uint8), connectivity=4)
 maior = np.bincount(labm[mar_g]).argmax(); mar_g = labm == maior
 band = mar_g * 1 + (usado & terra_g) * 2 + mata * 4 + (molhado & (cu > 0)) * 8 + cv2.dilate(bloq.astype(np.uint8), np.ones((7, 7))) * 16 + ((cd <= 6) & ~mar_g & ~bloq & (cd > -70)) * 64
 # (a grelha escreve-se depois do relevo, para saber onde o chão é escarpado)
-for p in pov:                                                 # cais: a água navegável mais perto, se for perto
-    d = np.where(mar_g, np.hypot(gx - p[3], gy - p[4]), 9e9); k = np.unravel_index(d.argmin(), d.shape); lim = {'cidade': 560, 'vila': 460, 'aldeia': 330}[p[1]]
-    p.append((int(gx[k]), int(gy[k])) if d[k] < lim else None)
-    cx, cy = int(p[3] // C), int((p[4] + 45) // C)
-    if cu[cy, cx] == 0 and cu[cy + 1, cx] == 0: print('porta tapada:', p[0])
 print('povoações %d, portos %d, montes %d, estradas %d, pontes %d, matas %d, colinas %d' % (len(pov), sum(p[6] is not None for p in pov), len(serras), len(estr), len(pontes), len(fl), len(col)))
 print('bocados de terra por reino:', {p[0]: int(lab[min(GY - 1, int((p[4] + 85) // C)), int(p[3] // C)]) for p in pov if p[1] == 'cidade'})
+
+# ---------- ruínas e marcos ----------
+MNOMES = ['torre','templo','aqueduto','cemiterio','naufragio','mina','estatua','atalaia','acampamento','fonte','arco','farolim','pedras']
+PORREG = {0:[0,2,3,6,7,8,9,12,5,0,8],1:[12,8,0,3,5,9],2:[0,3,5,7,8],3:[6,10,1,8,2,5,10],4:[9,12,6,8,9,7],5:[1,10,2,1,6,8],6:[4,8,9,0],7:[7,8,12,3,6,10]}
+NRUINA = {'torre':['Torre do Rei Louco','Torre Partida','Torre das Gralhas','Torre Sem Porta'],'templo':['Templo da Lua Cega','Templo do Primeiro Fogo','Casa das Sete Colunas'],'cemiterio':['Campa dos Capitães','Cemitério dos Juramentos','Vala dos Mil'],'mina':['Mina do Anão Mudo','Mina das Velas','Poço Fundo'],'naufragio':['Naufrágio da Condessa','O Casco do Rei','Naufrágio da Santa Fé'],'arco':['Arco dos Vencidos','Arco da Rainha'],'fonte':['Fonte das Runas','Fonte Sem Sede'],'estatua':['O Gigante Caído','A Rainha Decapitada'],'aqueduto':['Aqueduto dos Velhos'],'pedras':['As Sete Irmãs','Pedras do Juramento']}
+MARCO = []; pr = [(x, y) for _, _, x, y in passos]
+for t_ in range(9000):
+    if len(MARCO) >= 120: break
+    x, y = rg2.uniform(200, L - 200), rg2.uniform(200, A - 200); d = em(dist, x, y); rgx = int(em(reg, x, y)); praia = 6 < d < 34
+    if d < 6 or (d < 90 and not praia) or em(rio, x, y) > -50 or em(floresta, x, y) or em(d_urb, x, y) < 170: continue
+    k = 4 if praia else PORREG[rgx][int(rg2.integers(len(PORREG[rgx])))]
+    if (k == 4) != praia or (praia and sum(m[0] == 4 for m in MARCO) > 14): continue
+    if any(np.hypot(x - m[1], y - m[2]) < 620 for m in MARCO) or not livre(x, y, 50, 36, 10, 0 if praia else 40, 20) or em(de_estr, x, y) < (90 if k == 2 else 55) or any(np.hypot((x - o[0]) / o[2], (y - o[1]) / o[3]) < 1.3 for o in LAV): continue
+    MARCO.append([k, x, y, None])
+for m in MARCO:
+    l = NRUINA.get(MNOMES[m[0]], [])
+    if l and em(de_estr, m[1], m[2]) < 1600: m[3] = l.pop(0)
+for m in MARCO: m[0] += urbes.MARCOS
+for y in (376, 431): x = np.interp(y, [b for a, b in CANAL], [a for a, b in CANAL]); serras.append(['comporta', round(M(x, 0)[0]), round(M(0, y)[1]), None])
+print('campos %d, marcos %d, ruínas com nome %d' % (len(LAV), len(MARCO), sum(m[3] is not None for m in MARCO)))
+# as zonas de comércio: nome, x, y, raio, riqueza, se é no mar, e para onde escorre o comércio
+ZON = [('Canal de Serenna',582,404,60,9,1,[]),('Mar do Meio',545,325,75,6,1,[0]),('Goela do Norte',545,205,70,5,1,[1]),('Mar das Velas',520,505,85,7,1,[0]),('Golfo de Ribamar',432,452,55,5,1,[3]),('Recife dos Enforcados',535,620,80,5,1,[3]),('Boca do Delta',615,680,55,6,1,[5,3]),('Costa dos Mirtos',465,600,55,4,1,[3]),
+       ('Mar Gelado',375,75,95,3,1,[2]),('Costa de Jade',950,265,70,6,1,[10]),('Baía dos Ventos',975,440,70,4,1,[11]),('Costa do Leão',975,620,80,4,1,[6]),('Baía de Aldermar',190,425,70,4,1,[13]),('Mar dos Vinhedos',150,600,85,4,1,[7]),
+       ('Vale do Corvo',290,440,85,5,0,[4]),('Terras de Cinza',380,300,90,4,0,[1,14]),('Planalto dos Cavalos',760,385,95,4,0,[0]),('Vale Dourado',745,575,85,6,0,[6]),('Mil Flores',800,225,95,7,0,[2,9]),('Vinhas de Helara',330,640,80,4,0,[7])]
 
 def V(x, y): return 'Vector2(%g, %g)' % (round(x), round(y))
 with open(os.path.join(aqui, '..', 'scripts', 'regras', 'geografia.gd'), 'w') as f:
@@ -313,7 +399,17 @@ with open(os.path.join(aqui, '..', 'scripts', 'regras', 'geografia.gd'), 'w') as
     f.write(']\n\nconst ESTRADAS := [\n'); [f.write('\t[%s],\n' % ', '.join(V(*p) for p in e)) for e in estr]
     f.write(']\n\n## Pontes: meio, ângulo da estrada e comprimento.\nconst PONTES := [\n'); [f.write('\t{"x": %d.0, "y": %d.0, "ang": %.3f, "comp": %d.0},\n' % tuple(p)) for p in pontes]
     f.write(']\n\n## Os sítios apertados do mundo: passos de montanha, pontes e estreitos.\nconst PASSOS := [\n'); [f.write('\t{"nome": "%s", "tipo": "%s", "x": %d.0, "y": %d.0},\n' % tuple(p)) for p in passos]
+    f.write(']\n\n## Campos de cultivo: x, y, raio x, raio y.\nconst LAVOURAS: Array[Vector4] = [\n'); [f.write('\tVector4(%d, %d, %d, %d),\n' % tuple(o)) for o in LAV]
+    f.write(']\n\n## Ruínas e marcos: "p" é a peça (pecas.gd). As que têm nome podem ser exploradas.\nconst MARCOS := [\n'); [f.write('\t{"p": %d, "x": %d.0, "y": %d.0%s},\n' % (*m[:3], ', "nome": "%s"' % m[3] if m[3] else '')) for m in MARCO]
+    f.write(']\n\n## Zonas de comércio: "liga" diz para que zonas escorre a riqueza.\nconst ZONAS := [\n'); [f.write('\t{"nome": "%s", "x": %d.0, "y": %d.0, "raio": %d.0, "valor": %d.0, "mar": %s, "liga": %s},\n' % (z[0], *M(z[1], z[2]), z[3] * ESC, z[4], 'true' if z[5] else 'false', z[6])) for z in ZON]
     f.write(']\n\nconst RIOS := [\n'); [f.write('\t{"nome": "%s", "x": %d.0, "y": %d.0},\n' % (r[0], *M(*r[2][len(r[2]) // 2]))) for r in RIOS]; f.write(']\n')
+
+with open(os.path.join(aqui, '..', 'scripts', 'regras', 'urbes.gd'), 'w') as f:                # a planta de cada cidade, em bytes (ver planta.gd)
+    b64 = lambda b: base64.b64encode(b).decode(); f.write('class_name Urbes\nextends RefCounted\n## A planta de cada povoação, pela ordem de Geografia.POVOACOES. Gerado por ferramentas/urbes.py: não mexer à mão. Lê-se com planta.gd.\n\nconst U := [\n')
+    for p, u in zip(pov, URB):
+        pc = b''.join(struct.pack('<hhHBB', round(x), round(y), k, o, 0) for k, x, y, o in u['pecas']); ru = b''.join(struct.pack('<hhh', len(r), l, o) + b''.join(struct.pack('<hh', round(x), round(y)) for x, y in r) for r, l, o in u['ruas'])
+        f.write('\t{"p": "%s", "r": "%s", "c": "%s", "a": "%s", "d": {%s}, "raio": %d.0},\n' % (b64(pc), b64(ru), b64(b''.join(struct.pack('<hh', *map(int, q)) for q in u['chao'])), b64(b''.join(struct.pack('<hh', *map(int, q)) for q in u['arv'])), ', '.join('"%s": %s' % (k, V(*v)) for k, v in u['lotes'].items()), u['zona'][1]))
+    f.write(']\n')
 
 # ================= relevo: serras esculpidas pela chuva, ribeiros, crateras =================
 import subprocess, tempfile
@@ -339,18 +435,18 @@ for nome, pts, ps, tipo in SERRAS:
 asp = np.array([.42, 1.0, .75, .55, .62, .85, .25, .5], np.float32); aspr = cv2.GaussianBlur(asp[rgr], (0, 0), 40)
 crista = ruidor(1500, 7, 11, .52, True); macio = ruidor(2200, 4, 12)
 alto = np.clip(dr / 900, 0, 1) ** .6 * 14 + cad * (45 + 90 * crista) + aspr * (np.clip(crista - .15, 0, 1) * 125 + macio * 22)
-for cx, cy, r in [(5450,3300,330),(6400,4250,260),(4800,4350,210),(6000,4500,190),(6750,3500,230),(4350,3950,180),(5150,4500,150)]:      # crateras na terra queimada
+for cx, cy, r in [(a * E, b * E, c * 1.1) for a, b, c in [(5450,3300,330),(6400,4250,260),(4800,4350,210),(6000,4500,190),(6750,3500,230),(4350,3950,180),(5150,4500,150),(4750,3700,170),(5850,5050,170),(6900,4350,170),(4000,3500,140)]]:      # crateras na terra queimada
     q = np.hypot(RX - cx, (RY - cy)) / r + (ruidor(160, 3, int(cx)) - .5) * .35; alto = np.maximum(alto, 0) + np.where(q < 1, 62 * np.exp(-((q - .42) / .16) ** 2) - 20 * (q < .3), 62 * np.exp(-((q - .42) / .45) ** 2))
-j4 = (rgr == 4) & (RY > 2900) & (RX > 10900) & (RX < 13300); bol = ruidor(230, 2, 31); alto += cv2.GaussianBlur(j4.astype(np.float32), (0, 0), 25) * np.clip(bol - .5, 0, 1) * 95   # montes redondos do jardim
+j4 = (rgr == 4) & (RY > 2900 * E) & (RX > 10900 * E) & (RX < 13300 * E); bol = ruidor(230, 2, 31); alto += cv2.GaussianBlur(j4.astype(np.float32), (0, 0), 25) * np.clip(bol - .5, 0, 1) * 95   # montes redondos do jardim
 liso = np.zeros((RH, RW), np.float32)                          # as cidades, as estradas e os rios assentam em chão manso
-for p in pov: rx, ry = modelos[p[5]][1:]if len(modelos[p[5]]) == 3 else modelos[p[5]][2:]; my = modelos[p[5]][1]; liso = np.maximum(liso, np.exp(-np.maximum(0, np.hypot((RX - p[3]) / rx, (RY - p[4] - my) / ry) - .9) * 4))
+liso = np.maximum(liso, np.exp(-cv2.resize(d_urb.astype(np.float32), (RW, RH)) / 70))
 de_r = cv2.resize(de_estr.astype(np.float32), (RW, RH)); liso = np.maximum(liso, .8 * np.exp(-(de_r / 60) ** 2)); vale = np.exp(-(np.maximum(0, -rr_) / 150) ** 2)
 base = np.clip(dr / 900, 0, 1) ** .6 * 14 + macio * 6
 alto = alto * (1 - .88 * liso) + base * .88 * liso; alto = alto * (1 - .8 * vale) + (np.clip(dr / 900, 0, 1) * 8) * .8 * vale
 alto = np.where(dr > 0, np.maximum(alto * np.clip(dr / 60, .15, 1), .3), -4).astype(np.float32)
 with tempfile.TemporaryDirectory() as t_:
     exe = os.path.join(t_, 'erosao.exe'); subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-w', '-o', exe, os.path.join(aqui, 'erosao.c'), '-lm'], check=True)
-    alto.tofile(t_ + '/a'); subprocess.run([exe, str(RW), str(RH), '5200000', t_ + '/a', t_ + '/b', t_ + '/c'], check=True)
+    alto.tofile(t_ + '/a'); subprocess.run([exe, str(RW), str(RH), '7200000', t_ + '/a', t_ + '/b', t_ + '/c'], check=True)
     hh = np.fromfile(t_ + '/b', np.float32).reshape(RH, RW); caudal = np.fromfile(t_ + '/c', np.float32).reshape(RH, RW)
 hs = cv2.GaussianBlur(hh, (0, 0), .7); sx = cv2.Sobel(hs, cv2.CV_32F, 1, 0, scale=1 / 8); sy = cv2.Sobel(hs, cv2.CV_32F, 0, 1, scale=1 / 8)
 luz = (sx * .82 + sy * .45) / np.sqrt(1 + .10 * (sx * sx + sy * sy)); cav = hs - cv2.GaussianBlur(hs, (0, 0), 9)
@@ -359,17 +455,17 @@ alta = cv2.resize(alta, (RW, RH), interpolation=cv2.INTER_CUBIC) * np.clip(dr / 
 sombra = 128 + np.tanh(luz * .42) * 92 + np.clip(cav, -9, 9) * 3.4 + np.clip(alta, -40, 40) * 1.0 * (1 - .6 * liso)
 sombra = np.where(dr > -10, sombra, 128)
 ca = cv2.GaussianBlur(np.log1p(caudal), (0, 0), .8); rib = np.clip((ca - np.where(rgr == 3, 5.6, np.where(rgr == 2, 5.2, 3.75))) * 95, 0, 255) * (dr > 25) * (de_r > 14) * (liso < .93)
-decl = np.sqrt(sx * sx + sy * sy); rocha = np.clip((decl - 1.0) * 95 + np.clip(hs - 48, 0, 60) * 1.8, 0, 255) * (dr > 20)
+decl = np.sqrt(sx * sx + sy * sy); rocha = np.clip((decl - 1.0) * 95 + np.clip(hs - 48, 0, 60) * 1.8, 0, 255) * (dr > 20) * np.clip(1.25 - 1.6 * liso, 0, 1)
 cv2.imwrite(os.path.join(aqui, '..', 'imagens', 'relevo.png'), np.dstack([rocha, rib, np.clip(sombra, 0, 255)]).astype(np.uint8))       # vermelho = luz, verde = ribeiros, azul = rocha à vista
 
 escarpa = (cv2.resize(rocha.astype(np.float32), (GX, GY), interpolation=cv2.INTER_AREA) > 60) & (cu > 20); cu[escarpa] += 14; band = band + escarpa * 32
 cv2.imwrite(os.path.join(aqui, '..', 'imagens', 'caminhos.png'), np.dstack([band, np.minimum(lab, 255), cu]).astype(np.uint8))   # vermelho = custo x 20, verde = bocado de terra, azul = marcas
 
-# ---------- a vista do mundo inteiro (4000 x 3000), nas cores do jogo ----------
+# ---------- a vista do mundo inteiro (4800 x 3600), nas cores do jogo ----------
 TONS = np.array([[(58,92,58),(80,118,62),(108,140,72),(142,168,90)],[(120,146,182),(178,202,224),(222,236,246),(255,255,255)],[(44,38,42),(70,62,64),(94,82,78),(130,110,96)],[(160,112,72),(206,158,96),(230,190,122),(248,222,162)],[(52,98,62),(74,126,70),(102,150,80),(150,184,104)],[(108,110,58),(146,144,74),(180,170,96),(212,200,132)],[(48,112,62),(68,148,72),(104,178,84),(160,206,106)],[(120,112,58),(160,148,74),(192,176,96),(222,206,134)]], np.float32)
-VW, VH = 4000, 3000
+VW, VH = 4800, 3600
 lv = cv2.resize(sombra.astype(np.float32), (VW, VH), interpolation=cv2.INTER_AREA); rv = cv2.resize(rocha.astype(np.float32), (VW, VH), interpolation=cv2.INTER_AREA); bv = cv2.resize(rib.astype(np.float32), (VW, VH), interpolation=cv2.INTER_AREA)
-jx, jy = [(np.random.default_rng(q).random((VH // 4 + 1, VW // 4 + 1)) - .5) ** 3 * 8 * 70 for q in (3, 4)]; yv, xv = np.mgrid[0:VH, 0:VW]; gv = reg[np.clip((yv / 2 + np.kron(jy, np.ones((4, 4)))[:VH, :VW] / 2).astype(int), 0, H - 1), np.clip((xv / 2 + np.kron(jx, np.ones((4, 4)))[:VH, :VW] / 2).astype(int), 0, W - 1)]; dv = cv2.resize(dist, (VW, VH), interpolation=cv2.INTER_LINEAR); wv = cv2.resize(rio, (VW, VH), interpolation=cv2.INTER_LINEAR)
+jx, jy = [(np.random.default_rng(q).random((VH // 4 + 1, VW // 4 + 1)) - .5) ** 3 * 8 * 70 for q in (3, 4)]; yv, xv = np.mgrid[0:VH, 0:VW]; gv = reg[np.clip((yv / 2 + np.kron(jy, np.ones((4, 4)))[:VH, :VW] / 2).astype(int), 0, H - 1), np.clip((xv / 2 + np.kron(jx, np.ones((4, 4)))[:VH, :VW] / 2).astype(int), 0, W - 1)]; gv0 = cv2.resize(reg, (VW, VH), interpolation=cv2.INTER_NEAREST); m = (gv == 2) != (gv0 == 2); gv[m] = gv0[m]; dv = cv2.resize(dist, (VW, VH), interpolation=cv2.INTER_LINEAR); wv = cv2.resize(rio, (VW, VH), interpolation=cv2.INTER_LINEAR)
 bay = np.tile(np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]]) / 16 - .5, (VH // 4, VW // 4)); niv = np.clip(np.floor((lv - 62) / 36 + bay * .9), 0, 3).astype(int)
 tela = TONS[gv, niv]
 ROC = np.array([(70,60,62),(108,94,88),(150,134,118),(196,182,160)], np.float32); m = (rv + bay * 90 > 128) & (gv != 1); tint = np.where((gv == 3)[..., None], np.array([1.12, .92, .72]), np.where((gv == 2)[..., None], .62, 1.0)); tela[m] = (ROC[niv] * tint)[m]
@@ -385,9 +481,25 @@ for e in estr: cv2.polylines(tela, [e4(alisar(e, 2))], False, (96, 70, 48), 3, c
 for e in estr: cv2.polylines(tela, [e4(alisar(e, 2))], False, (206, 176, 122), 1, cv2.LINE_8, 4)
 from PIL import Image
 tela = Image.fromarray(tela)
-for s_ in sorted([(s[2], s[0], s[1]) for s in serras] + [(p[4], p[5], p[3]) for p in pov]):
-    im_ = Image.open(os.path.join(aqui, '..', 'imagens', s_[1] + '.png')).convert('RGBA'); l_ = open(os.path.join(aqui, '..', 'scripts', 'regras', 'modelos.gd')).read(); k = re.search(r'"%s": \{"pe": Vector2\((\d+), (\d+)\)' % s_[1], l_); f_ = 1 / 4 * (1.55 if not s_[1].startswith('serra') else 1.0)
-    q_ = im_.resize((max(1, int(im_.width * f_)), max(1, int(im_.height * f_))), Image.LANCZOS); tela.paste(q_, (int(s_[2] / 4 - int(k[1]) * f_), int(s_[0] / 4 - int(k[2]) * f_)), q_)
+PC_ = [[int(v) for v in l.strip(' \t[],\n').split(',')] for l in open(os.path.join(aqui, '..', 'scripts', 'regras', 'pecas.gd')) if l.startswith('\t[')]; ATL = Image.open(os.path.join(aqui, '..', 'imagens', 'pecas.png')); MOD_ = open(os.path.join(aqui, '..', 'scripts', 'regras', 'modelos.gd')).read()
+from PIL import ImageDraw
+def colar(im_, x, y, f_): q_ = im_.resize((max(1, round(im_.width * f_)), max(1, round(im_.height * f_))), Image.LANCZOS); tela.paste(q_, (round(x), round(y)), q_)
+def pe_(m): k = re.search(r'"%s": \{"pe": Vector2\((\d+), (\d+)\)' % m, MOD_); return int(k[1]), int(k[2])
+todas = [(s[2], 's', s) for s in serras] + [(p[4], 'p', i) for i, p in enumerate(pov)] + [(k[2], 'm', k) for k in MARCO]
+for _, q, s_ in sorted(todas, key=lambda k: k[0]):
+    if q == 's': im_ = Image.open(os.path.join(aqui, '..', 'imagens', s_[0] + '.png')).convert('RGBA'); a, b = pe_(s_[0]); f_ = .25 * (1.0 if s_[0].startswith('serra') or s_[0] == 'comporta' else 1.45); colar(im_, s_[1] / 4 - a * f_, s_[2] / 4 / 2 * 2 - b * f_, f_)
+    elif q == 'm': c = PC_[s_[0]]; colar(ATL.crop((c[0], c[1], c[0] + c[2], c[1] + c[3])), s_[1] / 4 - c[4] * .3, s_[2] / 4 - c[5] * .3, .3)
+    else:                                                    # a cidade desenha-se em grande e só depois encolhe
+        p, u = pov[s_], URB[s_]; R_ = u['zona'][1] + 20; g = Image.new('RGBA', (2 * R_, 2 * R_ + 260)); oy = R_ + 260; dr_ = ImageDraw.Draw(g); im_ = Image.open(os.path.join(aqui, '..', 'imagens', p[5] + '.png')).convert('RGBA'); a, b = pe_(p[5])
+        cor = [(150,128,96),(92,82,84),(170,150,122),(186,170,140),(206,176,124),(150,140,112),(150,132,100),(200,188,164),(176,140,92)][p[2]]
+        if p[1] != 'aldeia': dr_.polygon([(x + R_, y + oy) for x, y in u['chao'].tolist()], fill=cor + (150,))
+        for r_, l_, o_ in u['ruas']:
+            if o_ <= 100: dr_.line([(x + R_, y + oy) for x, y in r_.tolist()], fill=tuple(int(v * .86) for v in cor) + (255,), width=int(l_))
+        ps = [(y, 'c', x, k) for k, x, y, o_ in u['pecas'] if o_ <= 100] + [(y + 6, 'c', x, urbes.pid(p[2], q)) for q, (x, y) in u['lotes'].items()] + [(0, 'n', 0, 0)]
+        for y, t_, x, k in sorted(ps):
+            if t_ == 'n': g.alpha_composite(im_, (R_ - a, max(0, oy - b)))
+            else: c = PC_[k]; g.alpha_composite(ATL.crop((c[0], c[1], c[0] + c[2], c[1] + c[3])), (max(0, round(R_ + x - c[4])), max(0, round(oy + y - c[5]))))
+        colar(g, p[3] / 4 - R_ / 4, p[4] / 4 - oy / 4, .25)
 tela.save(os.path.join(aqui, '..', 'imagens', 'vista.png'))
 if len(sys.argv) > 1:
     v = cv2.imread(sys.argv[1]); e_ = lambda x, y: (int(x / P), int(y / P))

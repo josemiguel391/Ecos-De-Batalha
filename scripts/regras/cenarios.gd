@@ -216,7 +216,7 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 		if na_ponte:
 			tipo = "Ponte"
 			vaus = [{"x": 900.0, "y": y0, "r": 118.0}]
-		terreno["rio"] = {"largura": 100.0, "nome": "Rio Corvo", "pontos": pts, "vaus": vaus}
+		terreno["rio"] = {"largura": 100.0, "nome": "Rio", "pontos": pts, "vaus": vaus, "ponte": na_ponte}
 	# colinas e matas: tantas quantas houver à volta no mapa (pelo menos uma de cada, para o campo não ser liso)
 	var n_col := 1 if r.randf() < 0.6 else 0
 	var n_mat := 0
@@ -272,8 +272,45 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 		"ia": {"postura": "atacar" if atacante == 1 or eles.forca() > eu.forca() * 1.1 else "defender"}, "ia_montra": "atacar",
 		"terreno": terreno,
 		"exercitos": [_dispor(eu, 0, r), _dispor(eles, 1, r)],
+		"efeitos": efeitos(m),
 	}
+	if m.encontro.has("assalto"):
+		_muralhas(m, cen, int(m.encontro["assalto"]), r)
 	return cen
+
+
+## O que as bênçãos e o medo fazem a cada lado.
+static func efeitos(m: Mundo) -> Array:
+	return [{"moral": 12.0 if Cidades.abencoado(m, "coragem") else 0.0, "golpe": 1.1 if Cidades.abencoado(m, "fogo") else 1.0, "guarda": 1.12 if Cidades.abencoado(m, "pedra") else 1.0},
+		{"moral": -12.0 if Cidades.abencoado(m, "medo") else 0.0, "golpe": 1.0, "guarda": 1.0}]
+
+
+## Um assalto: a muralha corta o campo de lado a lado, e só se passa pela porta arrombada, pelas escadas e pelas brechas.
+static func _muralhas(m: Mundo, cen: Dictionary, i: int, r: RandomNumberGenerator) -> void:
+	var p := m.pov[i]
+	var y0 := 425.0
+	var ab: Array = []
+	if int(m.cerco.get("ariete", 0)) > 0:
+		ab.append({"x": 900.0, "y": y0, "r": 62.0, "como": "porta"})
+	if int(m.cerco.get("escadas", 0)) > 0:
+		ab.append({"x": 560.0, "y": y0, "r": 46.0, "como": "escada"})
+		ab.append({"x": 1240.0, "y": y0, "r": 46.0, "como": "escada"})
+	var xs := [720.0, 1090.0, 360.0]
+	for k in Cidades.brechas(m):
+		ab.append({"x": xs[k], "y": y0, "r": 72.0, "como": "brecha"})
+	if ab.is_empty():
+		ab.append({"x": 900.0, "y": y0, "r": 50.0, "como": "porta"})
+	cen["tipo"] = "Assalto às muralhas"
+	cen["nome"] = Lingua.t(String(p["nome"]))
+	cen["muralha"] = int(p["terra"])
+	cen["terreno"] = {"colinas": [], "ecos": [], "florestas": [],
+		"rio": {"largura": 30.0, "nome": "Muralha", "muralha": true, "pontos": [Vector2(-80, y0), Vector2(600, y0), Vector2(1200, y0), Vector2(1880, y0)], "vaus": ab}}
+	cen["terreno"]["estrada"] = {"largura": 14.0, "pontos": [Vector2(900, -420), Vector2(900, 160), Vector2(900, 480), Vector2(880, 780), Vector2(940, 1420)]}
+	for _k in 2:
+		cen["terreno"]["florestas"].append({"x": r.randf_range(150, 350) if _k == 0 else r.randf_range(1450, 1650), "y": 800.0, "rx": 150.0, "ry": 100.0, "rot": 0.0})
+	cen["ia"] = {"postura": "defender"}
+	for u: Dictionary in cen["exercitos"][1]:
+		u["y"] = minf(372.0, float(u["y"]) + (165.0 if Tipos.de(u["tipo"]).papel != "tiro" else 245.0))
 
 
 ## Põe as tropas de uma hoste em ordem de batalha: infantaria à frente, arqueiros atrás,
