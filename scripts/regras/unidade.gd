@@ -33,6 +33,8 @@ var folego := 100.0
 var lado_muro := 0             ## num assalto: 1 = fora das muralhas, -1 = lá dentro
 var mult_golpe := 1.0         ## armas da forja e bênçãos
 var mult_guarda := 1.0
+var mult_tiro := 1.0          ## quão depressa recarrega
+var firme_ate := -1.0         ## até que momento não quebra (ver poderes.gd)
 var flechas := 0
 var estado := OK
 var ordem: Ordem = null

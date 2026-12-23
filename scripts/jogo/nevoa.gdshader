@@ -14,6 +14,9 @@ uniform vec2 tamanho;
 uniform vec2 mundo;
 uniform float ky = 0.5;
 uniform float tempo = 0.0;
+uniform sampler2D donos : filter_nearest, repeat_disable;   // o reino que manda em cada quadrado (x 20), ou 255
+uniform vec4 cores[10] : source_color;
+const vec2 QUAD = vec2(480.0, 360.0);
 
 float h21(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -32,6 +35,61 @@ float trama2(vec2 a) {
 }
 float trama(vec2 a) {
 	return trama2(0.5 * mod(a, 8.0)) * 0.25 + trama2(a);
+}
+
+// Que reino manda em p (em quadrados). Entre quatro quadrados ganha o que pesa mais: assim a linha sai curva e não aos degraus.
+int dono(vec2 p) {
+	vec2 b = p - 0.5;
+	vec2 i = floor(b);
+	vec2 f = fract(b);
+	int q[4];
+	float peso[4];
+	for (int k = 0; k < 4; k++) {
+		vec2 o = vec2(float(k % 2), float(k / 2));
+		q[k] = int(texelFetch(donos, ivec2(clamp(i + o, vec2(0.0), QUAD - 1.0)), 0).r * 255.0 + 0.5);
+		vec2 g = mix(1.0 - f, f, o);
+		peso[k] = g.x * g.y;
+	}
+	int melhor = q[0];
+	float mp = -1.0;
+	for (int k = 0; k < 4; k++) {
+		float s = 0.0;
+		for (int j = 0; j < 4; j++) {
+			s += q[j] == q[k] ? peso[j] : 0.0;
+		}
+		if (s > mp) {
+			mp = s;
+			melhor = q[k];
+		}
+	}
+	return melhor == 255 ? -1 : melhor / 20;
+}
+
+// Cor da fronteira neste ponto: a linha tracejada e, para dentro, um véu da cor do reino.
+vec4 fronteira(vec2 w, vec2 a, float linha, float veu) {
+	vec2 p = w / 40.0 + (vec2(ruido(w / 150.0), ruido(w / 150.0 + 31.0)) - 0.5) * 1.5;
+	int eu = dono(p);
+	if (eu < 0) {
+		return vec4(0.0);
+	}
+	float perto = 0.0;
+	for (int k = 0; k < 8; k++) {
+		float g = float(k) * 0.7854;
+		vec2 u = vec2(cos(g), sin(g));
+		int o = dono(p + u * linha);
+		if (o >= 0 && o != eu) {
+			perto = 1.0;
+			break;
+		}
+		if (k % 2 == 0) {
+			o = dono(p + u * veu);
+			if (o >= 0 && o != eu) {
+				perto = max(perto, 0.3);
+			}
+		}
+	}
+	vec3 c = cores[eu].rgb;
+	return perto > 0.9 ? vec4(c * 1.25 + 0.10, 0.88) : vec4(c, perto);
 }
 
 void fragment() {
@@ -53,8 +111,20 @@ void fragment() {
 		vec3 papel = mix(vec3(0.78, 0.64, 0.43), vec3(0.90, 0.78, 0.56), nivel / 4.0);
 		float fora = 1.0 - smoothstep(0.30, 0.62, v.r + (n - 0.5) * 0.3);
 		COLOR = vec4(mix(vec3(0.33, 0.19, 0.09), papel, step(0.02, fora)), max(floor(fora * 5.0 + d * 0.8 + 0.5) / 5.0 * 0.80, v.g > 0.5 ? 0.0 : 0.13));
+		if (fora < 0.5) {
+			vec4 fr = fronteira(UV * QUAD * 40.0, a, 1.1, 5.0);
+			COLOR = mix(COLOR, vec4(fr.rgb * 0.85, max(fr.a, COLOR.a)), fr.a);
+		}
 	} else if (simples > 0.5) {
 		COLOR = v.r < 0.5 ? vec4(0.20, 0.22, 0.29, 0.62) : vec4(0.05, 0.07, 0.13, v.g > 0.5 ? 0.0 : 0.36);
 	} else
-	COLOR = mix(vec4(0.055, 0.075, 0.140, esc), vec4(bruma, alfa), step(esc, alfa));
+	{
+		COLOR = mix(vec4(0.055, 0.075, 0.140, esc), vec4(bruma, alfa), step(esc, alfa));
+		if (fechado < 0.4) {
+			vec4 fr = fronteira(w, a, 0.16, 1.5);
+			float risca = step(0.32, fract((a.x + a.y * 1.7) / 22.0));
+			float q = fr.a > 0.8 ? fr.a * risca : fr.a * 0.55;
+			COLOR = mix(COLOR, vec4(fr.rgb, max(q, COLOR.a)), q);
+		}
+	}
 }

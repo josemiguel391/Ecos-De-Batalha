@@ -6,6 +6,8 @@ extends RefCounted
 const LARG := Geografia.LARG
 const ALT := Geografia.ALT
 const CEL := 40.0                        ## tamanho de cada quadrado da grelha dos caminhos
+## Quanto se anda por hora, em relação aos números das tropas.
+const MARCHA := 1.6
 const ENCONTRO := 46.0                   ## a esta distância duas hostes inimigas encontram-se
 const VISTA_IA := 520.0                  ## até onde uma hoste do computador repara nas outras
 const PIRATAS := 8
@@ -56,7 +58,7 @@ const ROTAS := [
 
 const VISAO := {"hoste": 430.0, "batedor": 560.0, "cidade": 620.0, "vila": 500.0, "aldeia": 330.0}
 const BATEDORES := 2                     ## quantos grupos de batedores tens
-const BAT_VEL := 170.0                   ## passos por hora
+const BAT_VEL := 270.0                   ## passos por hora
 const NX := TerrenoMundo.NX              ## o mapa do que já se viu: um quadradinho por cada CEL
 const NY := TerrenoMundo.NY
 
@@ -124,6 +126,10 @@ var espiado := {}                        ## cidade -> até que hora tem a porta 
 var dragao := {}                         ## ver dragao.gd
 var defesa := {}                         ## a hoste que junta a guarnição e a companhia quando defendes uma muralha
 var vaga := {}                           ## a vaga de frio
+var cartas: Array[Dictionary] = []       ## por responder (ver cartas.gd)
+var promessas: Array[Dictionary] = []    ## a palavra que deste
+var cronica: Array[Dictionary] = []      ## o livro que se escreve sozinho (ver cronica.gd)
+var passagem := {}                       ## a viagem que pagaste num porto: {para, mar}
 var zonas: Array[Dictionary] = []        ## contas das zonas de comércio (refazem-se todos os dias)
 var em_batalha := false                  ## está a meio de uma batalha (só conta em Marechal: sair a meio é recuar)
 var _fixa := PackedByteArray()           ## o que as povoações veem sozinhas
@@ -254,6 +260,7 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 	eu.classe = "bando"
 	eu.ouro = int(DIF_MAPA[dificuldade]["ouro"])
 	m._pintar_vista(m.explorado, eu.x, eu.y, 1300.0)
+	m.gloria["ini"] = [eu.x, eu.y]
 	for r in range(1, 8):
 		for _k in 2:
 			m._novo_senhor(r)
@@ -272,19 +279,20 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 	Desastres.comecar(m)
 	m.familia = Dinastia.nova()
 	m.dragao = Dragao.novo(m)
-	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Vai a Vale Fundo (clique direito) arranjar gente e trabalho.")})
+	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Tudo começa em Vale Fundo.")})
+	Cronica.nota(m, "partida", "A partida", "Saímos ao nascer do dia: dez companheiros, uma bolsa pequena e uma ideia grande. O Gil já ia a escrever isto.")
 	return m
 
 
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
 const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos", "vida", "marav", "obra_m"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 6, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 7, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -299,14 +307,14 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) not in [5, 6] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) not in [5, 6, 7] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
-	if int(d["versao"]) == 6 and not d.has_all(_GUARDAR):
+	if int(d["versao"]) == 7 and not d.has_all(_GUARDAR):
 		return null
 	var m := _base()
 	for k: String in _GUARDAR:
 		if not d.has(k):
-			continue                 # campanha da versão 5: o que é novo começa do princípio
+			continue                 # campanha de uma versão mais antiga: o que é novo começa do princípio
 		if m.get(k) is Array:
 			(m.get(k) as Array).assign(d[k])
 		else:
@@ -712,6 +720,7 @@ func hora_do_dia() -> float:
 func _ev(d: Dictionary) -> void:
 	d["hora"] = hora
 	eventos.append(d)
+	Cronica.ouviu(self, d)
 
 
 # ---------- o tempo que faz ----------
@@ -839,6 +848,12 @@ func grelha_de(h: Hoste) -> AStarGrid2D:
 	return _ambos_g if h.lugares() >= h.homens() and not h.navios.is_empty() else _terra_g
 
 
+## De cais a cais, sem nunca pisar terra.
+func caminho_mar(de: Vector2, para: Vector2) -> PackedVector2Array:
+	_por_corrente(not no_canal(de.x, de.y) and Cidades.dono_do_canal(self) != 0 and em_guerra(0, Cidades.dono_do_canal(self)))
+	return caminho(de, para, _mar_g)
+
+
 ## O caminho de um ponto a outro, já com o último ponto exato. Vazio se não houver.
 func caminho(de: Vector2, para: Vector2, g: AStarGrid2D = null) -> PackedVector2Array:
 	if g == null:
@@ -887,6 +902,34 @@ func _reta_livre(g: AStarGrid2D, a: Vector2, b: Vector2) -> bool:
 		if g.is_point_solid(c) or absf(g.get_point_weight_scale(c) - c0) > 0.5:
 			return false
 	return true
+
+
+## Levar a companhia "à mão" (teclas W A S D). "d" é a direção; se houver um obstáculo, contorna-o ao de leve.
+## Devolve false se não há por onde ir.
+func guiar(h: Hoste, d: Vector2) -> bool:
+	var g := grelha_de(h)
+	var p := Vector2(h.x, h.y)
+	h.alvo_hoste = -1
+	h.destino_pov = -1
+	for a: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]:
+		var q := p + d.normalized().rotated(a) * 46.0
+		if q.x < 60.0 or q.y < 60.0 or q.x > LARG - 60.0 or q.y > ALT - 60.0:
+			continue
+		if not g.is_point_solid(_cel(q)) and not g.is_point_solid(_cel(p.lerp(q, 0.5))):
+			h.caminho = PackedVector2Array([q])
+			h.em_pov = -1
+			return true
+	h.caminho = PackedVector2Array()
+	return false
+
+
+## Largaram-se as teclas: a companhia para. Se estiver às portas de uma povoação, fica nela.
+func largar_guia(h: Hoste) -> void:
+	h.caminho = PackedVector2Array()
+	for i in pov.size():
+		if Vector2(h.x, h.y).distance_to(porta(i)) < 130.0 or (h.no_mar and pov[i].has("cais") and Vector2(h.x, h.y).distance_to(pov[i]["cais"]) < 130.0):
+			h.em_pov = i
+			return
 
 
 func mandar(h: Hoste, para: Vector2) -> void:
@@ -959,6 +1002,8 @@ func passo(dt: float) -> void:
 			Cidades.ao_parar(self, eu0)
 		_andava = eu0.a_andar
 		Cidades.portagem(self, eu0)
+		if not passagem.is_empty():
+			Comercio.andar_passagem(self, eu0)
 	if _relogio <= 0.0:
 		Cidades.andar_cerco(self, 0.25)
 		Desastres.hora(self)
@@ -966,6 +1011,7 @@ func passo(dt: float) -> void:
 		Espias.hora(self)
 		if eu0 != null:
 			Missoes.hora(self, eu0)
+			Trabalhos.hora(self, eu0)
 		_ef_vista = Saber.ef(self, "vista")
 		_ef_marcha = Saber.ef(self, "marcha")
 		_ef_mar = Saber.ef(self, "mar")
@@ -1025,7 +1071,9 @@ func _andar(h: Hoste, dt: float) -> void:
 			v *= (1.18 if Cidades.abencoado(self, "marcha") else 1.0) * (1.0 + _ef_marcha)
 		if h.carregado() > h.porao():
 			v *= 0.7
-	var resta := v * dt
+	if h.lado == 0 and h.no_mar and not passagem.is_empty():
+		v *= 2.4   # quem vive disto conhece as correntes
+	var resta := v * dt * MARCHA
 	while resta > 0.0 and not h.caminho.is_empty():
 		var alvo_p := h.caminho[0]
 		var d := Vector2(h.x, h.y).distance_to(alvo_p)
@@ -1089,6 +1137,7 @@ func _dia_novo() -> void:
 		Maravilhas.dia(self)
 		Saber.dia(self)
 		Missoes.dia(self)
+		Cartas.dia(self)
 		Dinastia.dia(self)
 		Espias.dia(self)
 		Vitoria.dia(self)
@@ -1108,9 +1157,9 @@ func _dia_novo() -> void:
 			_limpar(eu)
 			if foram > 0:
 				_ev({"tipo": "soldo", "lado": 1, "texto": Lingua.t("Não há ouro para os soldos: %d homens foram-se embora de noite.") % foram})
-	if not trabalho.is_empty() and trabalho["tipo"] == "entrega" and hora > float(trabalho["ate"]):
+	if trabalho.has("ate") and hora > float(trabalho["ate"]):
 		mudar_relacao(int(pov[int(trabalho["de"])]["lado"]), -6.0)
-		_ev({"tipo": "trabalho", "lado": 1, "texto": Lingua.t("A encomenda não chegou a tempo. Ficaram zangados contigo.")})
+		_ev({"tipo": "trabalho", "lado": 1, "texto": Lingua.t("O prazo do trabalho passou. Ficaram zangados contigo.")})
 		trabalho = {}
 	# quem falta volta a aparecer
 	var conta := {}
@@ -1201,7 +1250,7 @@ func _saques(dt: float) -> void:
 				p["tam"] = maxf(60.0, float(p["tam"]) - 10.0)
 				p.erase("teu")
 				feudos.erase(i)
-				_ev({"tipo": "conquista", "lado": 1, "texto": Lingua.t("%s caiu! Agora manda lá: %s.") % [Lingua.t(String(p["nome"])), Lingua.t(String(REINOS[quem.lado]["nome"]))]})
+				_ev({"tipo": "conquista", "lado": 1, "minha": meu, "texto": Lingua.t("%s caiu! Agora manda lá: %s.") % [Lingua.t(String(p["nome"])), Lingua.t(String(REINOS[quem.lado]["nome"]))]})
 			else:
 				_aplicar_perdas_simples(quem, 0.35)
 				p["guarda"] = float(p["guarda"]) * 0.7
@@ -1508,6 +1557,7 @@ func _fugir(eu: Hoste) -> void:
 func resolver_sem_batalha() -> bool:
 	var eu := hoste(int(encontro["a"]))
 	var eles := hoste(int(encontro["b"]))
+	encontro["n"] = [eu.homens(), eles.homens()]
 	var fa := eu.forca() * rng.randf_range(0.8, 1.2)
 	var fb := eles.forca() * rng.randf_range(0.8, 1.2)
 	if encontro.has("defesa"):
@@ -1532,6 +1582,8 @@ func depois_da_batalha(vencedor: int) -> void:
 	var atacaste: bool = int(encontro["quem"]) == 0
 	var assalto := encontro.has("assalto")
 	var vida_dragao := float(encontro.get("dragao", dragao.get("vida", 100.0)))
+	if eu != null and eles != null and encontro.has("n"):
+		Cronica.batalha(self, vencedor == 0, eles, int(encontro["n"][0]), int(encontro["n"][1]), encontro.get("mar", false))
 	if encontro.has("defesa"):
 		encontro = {}
 		if eu != null and eles != null:
@@ -1612,9 +1664,8 @@ func depois_da_batalha(vencedor: int) -> void:
 			hostes.erase(eles)
 			_limpar(eu)
 			return
-		if not trabalho.is_empty() and trabalho["tipo"] == "caca" and int(trabalho["hoste"]) == eles.id:
-			trabalho["feito"] = true
-			_ev({"tipo": "trabalho", "texto": Lingua.t("Trabalho feito. Volta a %s para receber.") % Lingua.t(String(pov[int(trabalho["de"])]["nome"]))})
+		Trabalhos.venceu(self, eles)
+		Cartas.venceu(self, eles)
 		if eles.classe != "hoste" or float(eles.homens()) < eles.homens_max() * 0.4 or rng.randf() < 0.3 or (trabalho.get("feito", false) and int(trabalho.get("hoste", -1)) == eles.id):
 			hostes.erase(eles)
 			_ev({"tipo": "desfeita", "texto": Lingua.t("%s: desfeitos. Os que sobraram fugiram.") % Lingua.t(eles.nome)})
@@ -1668,18 +1719,17 @@ func _dar_feudo() -> void:
 # ---------- trabalhos ----------
 
 func aceitar(t: Dictionary) -> void:
-	trabalho = t.duplicate()
-	if t["tipo"] == "entrega":
-		trabalho["ate"] = hora + float(t["prazo"])
+	Trabalhos.aceitar(self, t)
 
 
-## Ao chegar a uma povoação: entrega-se a encomenda ou recebe-se a paga. Devolve o ouro ganho.
+## Ao chegar a uma povoação: entrega-se o que se trazia ou recebe-se a paga. Devolve o ouro ganho.
 func acertar_trabalho(i: int) -> int:
-	if trabalho.is_empty():
+	if not Trabalhos.pronto(self, i):
 		return 0
-	var ok: bool = (trabalho["tipo"] == "entrega" and int(trabalho["para"]) == i) or (trabalho["tipo"] == "caca" and trabalho.get("feito", false) and int(trabalho["de"]) == i)
-	if not ok:
-		return 0
+	if trabalho["tipo"] == "abastecer":
+		var eu := jogador()
+		eu.carga[trabalho["bem"]] = int(eu.carga[trabalho["bem"]]) - int(trabalho["n"])
+	gloria["pagas"] = int(gloria.get("pagas", 0)) + 1
 	var o := roundi(int(trabalho["ouro"]) * float(DIF_MAPA[dif]["paga"]))
 	jogador().ouro += o
 	mudar_relacao(int(pov[i]["lado"]), 5.0)

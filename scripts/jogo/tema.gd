@@ -41,12 +41,12 @@ static var ACESO: Color                 ## ícone do que já tens
 static var BT: Array = []               ## letra dos botões: normal, rato em cima, escolhido, desligado, principal
 
 const ESTILOS := {
-	"cronica": {"texto": ["2b1712", "4a2c1a", "745030", "8a3a0c", "1d468c", "9c1f1a"], "bom": ["2c6a34", "8a5608", "a8281e"], "cheias": ["c08a1e", "2b56b4", "a8242a", "2f7a48"], "poco": "2a1610", "risco": "9a6a34", "aceso": "8a3a0c",
-		"bt": ["3a2012", "8e1b1b", "ffe9b8", "9a7a54", "ffe9b8"], "letras": ["Alegreya-Medium", "Almendra-Bold", "UncialAntiqua-Regular", "Almendra-Bold"], "tam": [1.07, 1.12, 0.93, 1.08]},
-	"vitral": {"texto": ["f1ebff", "ccc9e0", "9297b2", "ffd98a", "8fc4ff", "ff9d8c"], "bom": ["9be08a", "f0c860", "ff8a78"], "cheias": ["f0ae3c", "4a86e0", "dc4a4c", "4fae6a"], "poco": "05060b", "risco": "c99532", "aceso": "ffe9a8",
-		"bt": ["f4f2ff", "ffffff", "fffbe4", "7a7f9a", "fff6ea"], "letras": ["Alegreya-Medium", "Almendra-Bold", "Texturina-Bold", "Almendra-Bold"], "tam": [1.07, 1.12, 0.96, 1.08]},
-	"salao": {"texto": ["f5e8cc", "dcc7a2", "ab9270", "f3c95e", "96c4f0", "f49a80"], "bom": ["9ad47c", "eab850", "f0806a"], "cheias": ["e2ab3c", "4a80d8", "c8402f", "5fa64e"], "poco": "0a0506", "risco": "8a6a3a", "aceso": "ffe6a0",
-		"bt": ["ece2ca", "fff4d8", "2a1605", "7f8893", "fff0cc"], "letras": ["Alegreya-Medium", "Almendra-Bold", "PirataOne-Regular", "PirataOne-Regular"], "tam": [1.07, 1.12, 1.28, 1.24]},
+	"cronica": {"texto": ["24120e", "3f2415", "62411f", "8a3a0c", "1d468c", "9c1f1a"], "bom": ["2c6a34", "8a5608", "a8281e"], "cheias": ["c08a1e", "2b56b4", "a8242a", "2f7a48"], "poco": "2a1610", "risco": "9a6a34", "aceso": "8a3a0c",
+		"bt": ["3a2012", "8e1b1b", "ffe9b8", "9a7a54", "ffe9b8"], "letras": ["Alegreya-Medium", "Alegreya-Bold", "Almendra-Bold", "Alegreya-Bold"], "tam": [1.13, 1.10, 1.16, 1.04]},
+	"vitral": {"texto": ["f1ebff", "ccc9e0", "aab0cc", "ffd98a", "8fc4ff", "ff9d8c"], "bom": ["9be08a", "f0c860", "ff8a78"], "cheias": ["f0ae3c", "4a86e0", "dc4a4c", "4fae6a"], "poco": "05060b", "risco": "c99532", "aceso": "ffe9a8",
+		"bt": ["f4f2ff", "ffffff", "fffbe4", "7a7f9a", "fff6ea"], "letras": ["Alegreya-Medium", "Alegreya-Bold", "Almendra-Bold", "Alegreya-Bold"], "tam": [1.13, 1.10, 1.16, 1.04]},
+	"salao": {"texto": ["f5e8cc", "dcc7a2", "c0a784", "f3c95e", "96c4f0", "f49a80"], "bom": ["9ad47c", "eab850", "f0806a"], "cheias": ["e2ab3c", "4a80d8", "c8402f", "5fa64e"], "poco": "0a0506", "risco": "8a6a3a", "aceso": "ffe6a0",
+		"bt": ["ece2ca", "fff4d8", "2a1605", "7f8893", "fff0cc"], "letras": ["Alegreya-Medium", "Alegreya-Bold", "Texturina-Bold", "Alegreya-Bold"], "tam": [1.13, 1.10, 0.94, 1.04]},
 }
 
 
@@ -96,7 +96,7 @@ static func corpo(tam: int, fonte: Font) -> int:
 		k = 2
 	elif fonte == texto_forte:
 		k = 1
-	return roundi(tam * float(t[k]))
+	return maxi(13, roundi(tam * float(t[k])))
 
 
 static func tx(nome: String) -> Texture2D:
@@ -136,6 +136,7 @@ static var texto_extra: Font
 static var titulo: Font
 static var titulo_forte: Font
 static var titulo_mapa: Font
+static var letreiro: Font               ## só para o nome do jogo e as grandes palavras de vitória e derrota
 static var pixel: Font                  ## títulos e cabeçalhos
 static var letra_botao: Font            ## botões e separadores
 static var _feito := false
@@ -150,6 +151,7 @@ static func preparar() -> void:
 	titulo_forte = _peso(gotica, 900, 0)
 	titulo_mapa = _peso(gotica, 500, 2)
 	var sinais := _fonte("res://fontes/AlegreyaSans-Bold.ttf")     # para os sinais que as outras não têm
+	letreiro = _fonte("res://fontes/UncialAntiqua-Regular.ttf")
 	var feitas := {}
 	for e: String in ESTILOS:
 		var o: Dictionary = ESTILOS[e]
@@ -157,9 +159,14 @@ static func preparar() -> void:
 		for n: String in o["letras"]:
 			if not feitas.has(n):
 				var f := _fonte("res://fontes/%s.ttf" % n)
-				if f is FontFile:
-					(f as FontFile).fallbacks = [sinais]
-				feitas[n] = f
+				# algarismos direitos e todos da mesma altura: nas letras antigas o 1 parece um I
+				var v := FontVariation.new()
+				v.base_font = f
+				var ts := TextServerManager.get_primary_interface()
+				if ts != null:
+					v.opentype_features = {ts.name_to_tag("lnum"): 1}
+				v.fallbacks = [sinais]
+				feitas[n] = v
 			ls.append(feitas[n])
 		_lido[e] = {"t": _cores(o["texto"]), "b": _cores(o["bom"]), "c": _cores(o["cheias"]), "poco": Color(String(o["poco"])), "risco": Color(String(o["risco"])), "aceso": Color(String(o["aceso"])), "bt": _cores(o["bt"]), "l": ls}
 	usar("cronica")

@@ -3,7 +3,9 @@ extends Node
 ## As janelas do que é teu. A companhia, as terras, os reinos, a família e os espiões são páginas do livro do Gil;
 ## o saber, as leis e a glória ficam na parede dos vitrais.
 
-const VITRAIS := ["saber", "leis", "gloria"]
+const VITRAIS := ["saber", "leis"]
+## Os separadores, pela ordem das teclas F1 a F9: id, nome, ícone, cor da fita.
+const ABAS := [["companhia", "Companhia", "cavalry", "vermelho"], ["terras", "Terras", "castle", "verde"], ["comercio", "Comércio", "trade", "turquesa"], ["saber", "Saber", "open-book", "azul"], ["leis", "Leis", "scales", "roxo"], ["reinos", "Reinos", "crown", "ambar"], ["familia", "Família", "family-tree", "vinho"], ["espias", "Espiões", "drama-masks", "negro"], ["cronica", "Crónica", "scroll-quill", "couro"]]
 
 var ui: Interface
 var jogo: Jogo
@@ -49,8 +51,8 @@ static func novidade(m: Mundo, aba: String) -> bool:
 			for f: Dictionary in m.familia.get("filhos", []):
 				if f["mestre"] == "" and Dinastia.idade(m, f) >= 6:
 					return true
-		"gloria":
-			return not m.gloria.get("viu", false) and not Cidades.minhas(m).is_empty()
+		"cronica":
+			return m.cronica.size() > int(m.gloria.get("lidas", 1))
 		"saber":
 			for a: String in Saber.ARVORES:
 				if String(m.estudo.get(a, "")) == "":
@@ -72,12 +74,12 @@ static func novidade(m: Mundo, aba: String) -> bool:
 func refazer() -> void:
 	var m := jogo.mundo
 	var vit := _aba in VITRAIS
-	janela.vestir("vitral" if vit else "cronica", _aba == "companhia" and not m.herois.is_empty())
+	janela.vestir("vitral" if vit else "cronica", (_aba == "companhia" and not m.herois.is_empty()) or _aba == "cronica")
 	janela.limpar()
-	var t: Array = {"companhia": ["cavalry", "A companhia"], "terras": ["castle", "As tuas terras"], "saber": ["open-book", "Saber"], "leis": ["scales", "Livro de leis"], "reinos": ["crown", "Os reinos"], "familia": ["family-tree", "A tua casa"], "espias": ["drama-masks", "Espiões"], "gloria": ["laurels", "Glória"]}[_aba]
+	var t: Array = {"companhia": ["cavalry", "A companhia"], "terras": ["castle", "As tuas terras"], "saber": ["open-book", "Saber"], "leis": ["scales", "Livro de leis"], "reinos": ["crown", "Os reinos"], "comercio": ["trade", "Rotas de comércio"], "cronica": ["scroll-quill", "A crónica"], "familia": ["family-tree", "A tua casa"], "espias": ["drama-masks", "Espiões"]}[_aba]
 	janela.titulo(t[0], Lingua.t(String(t[1])), "")
 	var fitas: Array = []
-	for f: Array in [["companhia", "Companhia", "cavalry", "vermelho"], ["terras", "Terras", "castle", "verde"], ["saber", "Saber", "open-book", "azul"], ["leis", "Leis", "scales", "roxo"], ["reinos", "Reinos", "crown", "ambar"], ["familia", "Família", "family-tree", "vinho"], ["espias", "Espiões", "drama-masks", "negro"], ["gloria", "Glória", "laurels", "turquesa"]]:
+	for f: Array in ABAS:
 		fitas.append([f[0], Lingua.t(String(f[1])), f[2], novidade(m, f[0]), f[3]])
 	janela.abas(fitas, _aba)
 	call("_" + _aba + "_", janela.corpo, m)
@@ -228,12 +230,13 @@ func _historia(c: VBoxContainer, m: Mundo, id: String) -> void:
 	c.add_child(cb)
 	if q.is_empty():
 		var es := Control.new()
-		es.custom_minimum_size = Vector2(0, 130)
+		es.custom_minimum_size = Vector2(0, 40)
 		c.add_child(es)
 		var pv := Ui.par(Lingua.t("Ainda não te contou a história dele. Os companheiros falam quando confiam em ti: vence, paga a horas e sobe-os de nível."), 19, Tema.CLARO)
 		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		c.add_child(pv)
 		c.add_child(_caracol())
+		_confianca(c, m, id)
 		return
 	m.herois[id]["mis"]["visto"] = true
 	var tt := Ui.texto(Lingua.t(String(st["nome"])), 34, Tema.CARMIM_TINTA, Tema.pixel)
@@ -247,7 +250,7 @@ func _historia(c: VBoxContainer, m: Mundo, id: String) -> void:
 	l.add_child(Ui.inicial(txt.left(1), 1, 0.8))
 	l.add_child(Ui.par(txt.substr(1), 18, Tema.OSSO))
 	if fim:
-		c.add_child(_caracol())
+		_confianca(c, m, id)
 		return
 	if int(q["p"]) == 2:
 		c.add_child(Ui.par(Lingua.t(String(st["fim"])), 18, Tema.OSSO))
@@ -267,7 +270,39 @@ func _historia(c: VBoxContainer, m: Mundo, id: String) -> void:
 			var p := ui.painel_mapa.sitio_da_missao(m, id)
 			jogo.mapa.ir_para_mini(p / Vector2(Mundo.LARG, Mundo.ALT)), true, "", "position-marker"))
 		(c.get_child(c.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	c.add_child(_caracol())
+	_confianca(c, m, id)
+
+
+var _disse := {}                         ## o que cada um te disse da última vez, ao copo
+
+
+## O poder que cada companheiro tem nas batalhas, e como se ganha a confiança dele.
+func _confianca(c: VBoxContainer, m: Mundo, id: String) -> void:
+	c.add_child(ui._ornamento())
+	var leal := float(m.herois[id]["leal"])
+	var p: Dictionary = Poderes.P[id]
+	var cx := Ui.caixa("" if leal >= Poderes.ABRE else "nao", 12.0, 8.0)
+	c.add_child(cx)
+	var l := Ui.linha(12)
+	cx.add_child(l)
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(56, 56)
+	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	q.pintor = func(ci: Control) -> void: Ui.pintar_lacre(ci, Vector2(28, 28), "vermelho" if leal >= Poderes.ABRE else "negro", 1, p["ic"], 26.0, 0.0, 0.95)
+	l.add_child(q)
+	var v := Ui.coluna(0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(v)
+	v.add_child(Ui.texto(Lingua.t("Poder na batalha: %s") % Lingua.t(String(p["nome"])), 17, Tema.CARMIM_TINTA, Tema.texto_forte))
+	v.add_child(Ui.par(Lingua.t(String(p["faz"])), 15, Tema.OSSO))
+	v.add_child(Ui.par(Lingua.t("Precisa de três corações.") if leal < Poderes.ABRE else (Lingua.t("Com quatro corações fica mais forte.") if leal < Poderes.FORTE else (Lingua.t("Com cinco corações, usa-o duas vezes por batalha.") if leal < Poderes.DUAS else Lingua.t("No máximo: mais forte, e duas vezes por batalha."))), 14, Tema.CINZA))
+	c.add_child(Ui.par("«%s»" % _disse[id] if _disse.has(id) else Lingua.t("Gosta de: %s.") % Lingua.t(String(Herois.GOSTA[Herois.H[id]["gosta"]])), 16, Tema.OURO_TINTA))
+	var b := HFlowContainer.new()
+	c.add_child(b)
+	var ouro := m.jogador().ouro
+	b.add_child(_bt(Lingua.t("Beber um copo · %d") % Herois.COPO, func() -> void: _disse[id] = Herois.copo(m, id), Herois.pode_mimar(m, id, "copo") and ouro >= Herois.COPO, Lingua.t("Mais lealdade. Uma vez a cada dois dias.")))
+	b.add_child(_bt(Lingua.t("Oferecer algo · %d") % Herois.PRENDA, func() -> void: Herois.prenda(m, id), Herois.pode_mimar(m, id, "prenda") and ouro >= Herois.PRENDA, Lingua.t("Muito mais lealdade. Uma vez a cada seis dias.")))
+	b.add_child(_bt(Lingua.t("Festa para todos · %d") % Herois.custo_festa(m), func() -> void: Herois.festa(m), Herois.pode_mimar(m, "", "festa") and ouro >= Herois.custo_festa(m), Lingua.t("Lealdade para todos os companheiros. Uma vez a cada dez dias.")))
 
 
 ## O cavaleiro montado num caracol, que os monges desenhavam nas margens.
@@ -665,47 +700,6 @@ func _espias_(c: VBoxContainer, m: Mundo) -> void:
 
 # ---------- a glória ----------
 
-func _gloria_(c: VBoxContainer, m: Mundo) -> void:
-	m.gloria["viu"] = true
-	c.add_child(Ui.par(Lingua.t("Há quatro maneiras de ganhar. Basta uma, e depois podes continuar a jogar.") + " " + Lingua.t("Cada janela acende-se à medida que lá chegas."), 17))
-	var h := Ui.linha(14)
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.add_child(h)
-	for id: String in Vitoria.M:
-		var o: Dictionary = Vitoria.M[id]
-		var q := Vitoria.medida(m, id)
-		var v := Ui.coluna(2)
-		v.custom_minimum_size = Vector2(262, 0)
-		h.add_child(v)
-		var f := 1.0 if String(m.gloria.get("ganhou", "")) == id else clampf(float(q[0]) / float(q[1]), 0.0, 1.0)
-		var tx := Tema.tx("vitral_" + id)
-		var j := Quadro.new()
-		j.custom_minimum_size = Vector2(tx.get_size())
-		j.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		j.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		j.pintor = func(ci: Control) -> void:
-			var t := tx.get_size()
-			var y := roundf((t.y - 28.0) * (1.0 - f) / 2.0) * 2.0 + 14.0
-			ci.draw_texture(tx, Vector2.ZERO, Color(0.34, 0.35, 0.46))
-			if f > 0.0:
-				ci.draw_texture_rect_region(tx, Rect2(0, y, t.x, t.y - y), Rect2(0, y, t.x, t.y - y), Color(1.12, 1.1, 1.05))
-				ci.draw_rect(Rect2(22, y, t.x - 44, 2), Color(1.0, 0.92, 0.6, 0.55 if f < 1.0 else 0.0))
-		v.add_child(j)
-		var n := Ui.texto(Lingua.t(String(o["nome"])), 21, Tema.OURO_TINTA, Tema.pixel)
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(n)
-		var k := Ui.texto("%d / %d" % [int(q[0]), int(q[1])], 18, Tema.OSSO, Tema.texto_forte)
-		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(k)
-		var d := Ui.par(Lingua.t(String(o["faz"])), 15)
-		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(d)
-	c.add_child(ui._cabecalho(Lingua.t("Até agora")))
-	c.add_child(Ui.par(Lingua.t("Dia %d. Batalhas ganhas: %d. Perdidas: %d. Terras: %d.") % [m.dia(), m.vencidas, m.derrotas, Cidades.minhas(m).size()], 15))
-	if m.dragao.get("fase", "dorme") != "dorme":
-		c.add_child(Ui.par(Lingua.t({"sinais": "Alguma coisa respira debaixo dos Ossos de Vharn.", "voa": "O dragão de Vharn anda no ar. Caça-o no covil, nos Ossos de Vharn.", "pousa": "O dragão de Vharn está no covil, nos Ossos de Vharn.", "morto": "Mataste o último dragão de Vharn."}[m.dragao["fase"]]), 15, Tema.CARMIM_TINTA if m.dragao["fase"] != "morto" else Tema.OURO_TINTA))
-
-
 ## Serenna em eleições.
 func eleicoes(c: VBoxContainer, m: Mundo, eu: Hoste, refaz: Callable) -> void:
 	var e := m.eleicao
@@ -777,3 +771,221 @@ func corso(c: VBoxContainer, m: Mundo, eu: Hoste, refaz: Callable) -> void:
 		fl.add_child(Ui.botao(Lingua.t("Carta contra %s") % Lingua.t(String(Mundo.REINOS[r]["curto"])), func() -> void:
 			Politica.pedir_carta(m, r)
 			refaz.call_deferred(), true, "", "pirate-flag"))
+
+
+# ---------- as rotas de comércio ----------
+
+var _zona := -1
+
+
+## O mapa das zonas e das rotas, com o que cada uma te dá e como ganhar mais.
+func _comercio_(c: VBoxContainer, m: Mundo) -> void:
+	var tot := 0.0
+	for z in m.zonas:
+		tot += float(z["ganhas"])
+	c.add_child(Ui.par(Lingua.t("A riqueza corre pelas setas, de zona em zona. Quem tem feitorias, terras ou navios numa zona fica com uma parte do que lá passa. Agora ganhas %d de ouro por dia.") % roundi(tot), 16))
+	if _zona < 0 or _zona >= m.zonas.size():
+		var eu := m.jogador()
+		var perto := INF
+		for k in Geografia.ZONAS.size():
+			var d := Vector2(Geografia.ZONAS[k]["x"], Geografia.ZONAS[k]["y"]).distance_to(Vector2(eu.x, eu.y))
+			if d < perto:
+				perto = d
+				_zona = k
+	var l := Ui.linha(18)
+	c.add_child(l)
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(620, 465)
+	q.clip_contents = true
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	q.pintor = func(ci: Control) -> void: _pintar_rotas(ci, m)
+	q.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			var melhor := 40.0
+			for k2 in Geografia.ZONAS.size():
+				var dz := (Vector2(Geografia.ZONAS[k2]["x"], Geografia.ZONAS[k2]["y"]) * 620.0 / Mundo.LARG).distance_to(ev.position)
+				if dz < melhor:
+					melhor = dz
+					_zona = k2
+			refazer.call_deferred())
+	Ui.emoldurar(q)
+	l.add_child(q)
+	var v := Ui.coluna(8)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(v)
+	var g: Dictionary = Geografia.ZONAS[_zona]
+	var zz := m.zonas[_zona]
+	v.add_child(Ui.texto(Lingua.t(String(g["nome"])), 26, Tema.CARMIM_TINTA, Tema.pixel))
+	var dono := int(zz["dono"])
+	for par: Array in [["Passam por dia", "%d" % roundi(float(zz["vale"]))], ["Quem manda", Lingua.t(String(Mundo.REINOS[dono]["nome"])) if dono >= 0 else Lingua.t("ninguém")], ["A tua parte", "%d%%" % roundi(float(zz["tua"]) * 100.0)], ["Ganhas por dia", "%d" % roundi(float(zz["ganhas"]))], ["A tua feitoria", Lingua.t("nível %d") % int(m.feitorias.get(_zona, 0)) if m.feitorias.has(_zona) else Lingua.t("não tens")]]:
+		var lp := Ui.linha(8)
+		v.add_child(lp)
+		var n := Ui.texto(Lingua.t(String(par[0])), 16, Tema.CINZA)
+		n.custom_minimum_size = Vector2(140, 0)
+		lp.add_child(n)
+		lp.add_child(Ui.texto(String(par[1]), 17, Tema.OSSO, Tema.texto_forte))
+	v.add_child(Ui.par(Lingua.t("Para ganhar mais: abre uma feitoria no mercado de uma cidade desta zona, conquista terras aqui, ou deixa cá navios teus."), 15, Tema.OURO_TINTA))
+	v.add_child(Ui.botao(Lingua.t("Ver no mapa"), func() -> void:
+		fechar()
+		jogo.mapa.seguir = false
+		jogo.mapa.ir_para_mini(Vector2(g["x"], g["y"]) / Vector2(Mundo.LARG, Mundo.ALT)), true, "", "position-marker"))
+	(v.get_child(v.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(Ui.texto(Lingua.t("Caravanas e navios"), 19, Tema.OSSO, Tema.pixel))
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, 120)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sc)
+	var vr := Ui.coluna(5)
+	vr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(vr)
+	for ro: Dictionary in Mundo.ROTAS:
+		var bem := Lingua.t(String(Comercio.NOMES[ro["bem"]])).to_lower()
+		vr.add_child(Ui.par("%s · %s · %s → %s" % [Lingua.t(String(ro["nome"])), bem, Lingua.t(String(ro["por"][0])), Lingua.t(String(ro["por"][-1]))], 14, Tema.CLARO))
+
+
+func _pintar_rotas(ci: Control, m: Mundo) -> void:
+	var t := ci.size
+	var f := t.x / Mundo.LARG
+	ci.draw_texture_rect(Tema.tx("mapa_tinta"), Rect2(Vector2.ZERO, t), false)
+	ci.draw_rect(Rect2(Vector2.ZERO, t), Color(0.95, 0.86, 0.66, 0.35))
+	for ro: Dictionary in Mundo.ROTAS:
+		var pts := jogo.mapa._linha_da_rota(ro)
+		for i in range(0, pts.size() - 1):
+			ci.draw_line(pts[i] * f, pts[i + 1] * f, Color("1d468c", 0.5) if ro["mar"] else Color("8a3a0c", 0.5), 1.5)
+	var p := func(k: int) -> Vector2: return Vector2(Geografia.ZONAS[k]["x"], Geografia.ZONAS[k]["y"]) * f
+	for k in Geografia.ZONAS.size():
+		for o: int in Geografia.ZONAS[k]["liga"]:
+			var u: Vector2 = (p.call(o) - p.call(k)).normalized()
+			var a: Vector2 = p.call(k) + u * 15.0
+			var b: Vector2 = p.call(o) - u * 17.0
+			ci.draw_line(a, b, Color("f6e6bc"), 5.0)
+			ci.draw_line(a, b, Color("a8242a"), 2.5)
+			ci.draw_colored_polygon(PackedVector2Array([b + u * 6.0, b - u * 4.0 + u.orthogonal() * 6.0, b - u * 4.0 - u.orthogonal() * 6.0]), Color("a8242a"))
+	for k2 in Geografia.ZONAS.size():
+		var z := m.zonas[k2]
+		var c: Vector2 = p.call(k2)
+		var r := 11.0 + sqrt(float(z["vale"])) * 0.4
+		var cor: Color = Mundo.REINOS[int(z["dono"])]["cor"] if int(z["dono"]) >= 0 else Color("807868")
+		ci.draw_circle(c, r + 2.5, Color("24120e"))
+		ci.draw_circle(c, r, cor)
+		if float(z["tua"]) > 0.01:
+			ci.draw_arc(c, r + 1.0, -PI / 2.0, -PI / 2.0 + TAU * float(z["tua"]), 32, Color("ffe08a"), 4.0)
+		if k2 == _zona:
+			ci.draw_arc(c, r + 6.0, 0, TAU, 40, Color("8e1b1b"), 3.0)
+		var s := str(roundi(float(z["vale"])))
+		var w := Tema.texto_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		ci.draw_string_outline(Tema.texto_forte, c + Vector2(-w / 2.0, 5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("24120e"))
+		ci.draw_string(Tema.texto_forte, c + Vector2(-w / 2.0, 5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("fff2cc"))
+
+
+# ---------- a crónica ----------
+
+var _folha := -1                         ## a página da esquerda; a primeira de todas é a capa
+
+
+## O livro que se escreve sozinho: duas páginas de cada vez, uma por cada coisa que aconteceu.
+func _cronica_(_c: VBoxContainer, m: Mundo) -> void:
+	m.gloria["lidas"] = m.cronica.size()
+	var n := m.cronica.size() + 1                 # mais a capa
+	var ult := n - 1 - (n - 1) % 2
+	if _folha < 0 or _folha > ult:
+		_folha = ult
+	for lado in 2:
+		var c := janela.esquerda_pag if lado == 0 else janela.direita_pag
+		var k := _folha + lado
+		if k == 0:
+			_capa(c, m)
+		elif k < n:
+			_pagina(c, m, m.cronica[k - 1], k)
+		else:
+			var es := Control.new()
+			es.custom_minimum_size = Vector2(0, 180)
+			c.add_child(es)
+			var p := Ui.par(Lingua.t("O resto ainda não aconteceu."), 20, Tema.CINZA)
+			p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			c.add_child(p)
+		var enche := Control.new()
+		enche.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		c.add_child(enche)
+		var l := Ui.linha(10)
+		l.alignment = BoxContainer.ALIGNMENT_BEGIN if lado == 0 else BoxContainer.ALIGNMENT_END
+		c.add_child(l)
+		if lado == 0 and _folha > 0:
+			l.add_child(_vira(Lingua.t("Página anterior"), -2, "return-arrow"))
+		elif lado == 1 and _folha < ult:
+			l.add_child(_vira(Lingua.t("Página seguinte"), 2, "open-book"))
+		elif lado == 1:
+			l.add_child(Ui.botao(Lingua.t("Guardar o livro"), func() -> void:
+				var onde := Cronica.exportar(m, Tema.tx("cronica").get_image())
+				if onde == "":
+					ui._avisar(Lingua.t("Não consegui guardar o livro."))
+				else:
+					jogo.mapa.aviso.emit(Lingua.t("O livro ficou em %s") % onde, 0)
+					OS.shell_open(onde), true, Lingua.t("Faz uma página com o livro inteiro, para guardares ou mandares a alguém."), "scroll-quill"))
+
+
+func _vira(txt: String, d: int, ic: String) -> Button:
+	return Ui.botao(txt, func() -> void:
+		_folha += d
+		jogo.som.tocar("pagina", 0.7)
+		refazer.call_deferred(), true, "", ic)
+
+
+func _capa(c: VBoxContainer, m: Mundo) -> void:
+	var t := Ui.par(Lingua.t("A crónica da companhia"), 38, Tema.CARMIM_TINTA)
+	t.add_theme_font_override("font", Tema.pixel)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(t)
+	var sb := Ui.par(Lingua.t("Contada pelo Gil, que exagera.") + " " + Lingua.t("Dia %d") % m.dia(), 17, Tema.CINZA)
+	sb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(sb)
+	c.add_child(ui._ornamento())
+	c.add_child(Ui.texto(Lingua.t("Como pode acabar esta história"), 21, Tema.OSSO, Tema.pixel))
+	c.add_child(Ui.par(Lingua.t("Há quatro maneiras de ganhar. Basta uma, e depois podes continuar a jogar."), 16))
+	for id: String in Vitoria.M:
+		var o: Dictionary = Vitoria.M[id]
+		var q := Vitoria.medida(m, id)
+		var l := Ui.linha(12)
+		c.add_child(l)
+		l.add_child(Ui.icone(o["ic"], 34.0, Tema.OURO_TINTA))
+		var v := Ui.coluna(2)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_child(v)
+		var lt := Ui.linha(8)
+		v.add_child(lt)
+		var nm := Ui.texto(Lingua.t(String(o["nome"])), 18, Tema.OSSO, Tema.texto_forte)
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lt.add_child(nm)
+		lt.add_child(Ui.texto("%d / %d" % [int(q[0]), int(q[1])], 17, Tema.CARMIM_TINTA, Tema.texto_forte))
+		v.add_child(Ui.barra(clampf(float(q[0]) / float(q[1]), 0.0, 1.0), Tema.OURO, 400.0, 8.0))
+		v.add_child(Ui.par(Lingua.t(String(o["faz"])), 14, Tema.CINZA))
+
+
+func _pagina(c: VBoxContainer, m: Mundo, p: Dictionary, k: int) -> void:
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(494, 160)
+	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var i := int(Cronica.CENAS.get(p["cena"], 0))
+	q.pintor = func(ci: Control) -> void:
+		@warning_ignore("integer_division")
+		ci.draw_texture_rect_region(Tema.tx("cronica"), Rect2((ci.size.x - 500.0) / 2.0, 2, 500, 156), Rect2(i % 2 * 500, i / 2 * 156, 500, 156))
+	q.clip_contents = true
+	Ui.emoldurar(q)
+	c.add_child(q)
+	var d := Ui.texto(Lingua.t("Dia %d") % int(p["dia"]) + " · " + Lingua.t(String(Vida.ESTACOES[int(p["est"])])), 16, Tema.CINZA, Tema.texto_forte)
+	c.add_child(d)
+	var t := Ui.par(Cronica.titulo(m, p), 32, Tema.CARMIM_TINTA)
+	t.add_theme_font_override("font", Tema.pixel)
+	c.add_child(t)
+	var txt := Cronica.texto(m, p)
+	if p.has("contra"):
+		txt += " " + Lingua.t("Do outro lado: %s.") % Lingua.t(String(p["contra"]))
+	var l := Ui.linha(10)
+	c.add_child(l)
+	if Ui._comeca_por_letra(txt):
+		l.add_child(Ui.inicial(txt.left(1), k % 2, 0.8))
+		txt = txt.substr(1)
+	l.add_child(Ui.par(txt, 20, Tema.OSSO))
+

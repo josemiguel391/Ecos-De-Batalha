@@ -57,7 +57,7 @@ jobs:
       - name: Test the rules
         run: |
           ~/godot/godot --headless --path . -s res://scripts/testes/simular.gd -- 0 2>&1 | tee rules.txt
-          for t in mapa guardar naval cerco vida historia; do
+          for t in mapa guardar naval cerco vida historia jornada; do
             ~/godot/godot --headless --path . -s "res://scripts/testes/${t}_teste.gd" 2>&1 | tee -a rules.txt
           done
           if grep -E "SCRIPT ERROR|Parse Error" rules.txt; then exit 1; fi

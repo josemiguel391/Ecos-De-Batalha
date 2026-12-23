@@ -6,18 +6,34 @@ extends Node
 ## Usa os pincéis da Interface (botões, papel, letras) para ficar igual ao resto do jogo.
 
 const TECLAS := [
-	["Clique direito no chão", "marchar para lá (pelas estradas anda-se mais depressa)."],
-	["Clique direito numa hoste inimiga", "ir atrás dela e atacá-la."],
-	["Clique direito numa povoação", "ir para lá: alistar gente, comerciar, arranjar trabalho ou navios."],
-	["Clique esquerdo", "escolher a tua hoste. Duplo clique: ir até ela."],
-	["Espaço  ·  1  2  3", "pausa · o tempo a andar devagar, depressa, muito depressa."],
-	["B", "mandar batedores espreitar um sítio (depois clica no mapa)."],
-	["M", "ver o mundo inteiro, com as rotas de comércio (ou afasta tudo com a roda do rato)."],
+	["W A S D", "levar a companhia. O tempo anda enquanto ela anda, e para quando ela para."],
+	["Botão direito", "ir para um sítio, para uma povoação, ou atrás de uma hoste."],
+	["F", "ir atrás do inimigo à vista mais perto."],
+	["G", "ir para o objetivo com a seta de ouro."],
 	["E", "entrar na povoação onde estás."],
-	["Duplo clique numa terra tua", "governá-la de longe: erguer distritos e decidir nos cercos."],
-	["C", "pôr a câmara em cima da tua hoste."],
-	["W A S D, setas ou bordas do ecrã", "mover a câmara. Roda do rato: aproximar e afastar."],
-	["Esc", "menu."],
+	["Espaço  ·  1  2  3", "esperar ou parar o tempo · devagar, depressa, muito depressa."],
+	["B", "mandar batedores espreitar um sítio (depois clica no mapa)."],
+	["M  ·  C", "ver o mundo inteiro · pôr a câmara em cima da companhia."],
+	["F1 a F9", "companhia, terras, comércio, saber, leis, reinos, família, espiões, crónica."],
+	["Setas, ou bordas do ecrã", "olhar à volta sem mexer a companhia. Roda do rato: aproximar e afastar."],
+	["Duplo clique numa terra tua", "governá-la de longe."],
+	["H  ·  Esc", "esta ajuda · menu."],
+]
+
+## Como funciona o mundo, assunto a assunto.
+const LIVRO := [
+	["O tempo", "sun", "O mundo só anda quando a companhia anda, ou quando mandas esperar com o Espaço. Um dia dura perto de um minuto e meio. Todos os dias pagas soldos e recebes rendas. O ano tem quatro estações, e no inverno a neve atrasa a marcha e as cidades precisam de lenha."],
+	["Ouro e soldos", "two-coins", "Cada homem recebe soldo todos os dias. Se o ouro acabar, começam a ir-se embora. No princípio, o ouro vem dos trabalhos e dos despojos. Mais tarde vem das terras, das feitorias e do comércio: compra onde é barato, vende onde é caro."],
+	["Batalhas", "crossed-swords", "Uma unidade foge quando a moral acaba, não quando morrem todos. Bater de lado ou por trás assusta muito mais do que bater de frente. Lanças paradas travam cavalos. Quem está num alto aguenta mais. Quem corre cansa-se. Podes sempre deixar os capitães decidir."],
+	["Lealdade e poderes", "hearts", "Cada companheiro tem cinco corações. Com três, usa o seu poder uma vez por batalha (F1 a F10, ou clica no retrato). Com quatro, o poder é mais forte. Com cinco, usa-o duas vezes. Ganhas corações a beber com eles, a oferecer prendas, a fazer festas e a fazer aquilo de que cada um gosta. Se um coração chegar ao fim, vão-se embora."],
+	["Os reinos e as fronteiras", "crown", "As linhas tracejadas mostram onde acaba cada reino. Só se veem nas terras que já exploraste, e mudam quando uma cidade muda de mãos. Cada reino tem uma opinião sobre ti: abaixo de menos trinta, está em guerra contigo. Atacar quem não te fez mal estraga tudo."],
+	["Cartas", "scroll-quill", "Os reis escrevem-te. Parte o lacre e decide: aceitar, recusar, queimar, ou deixar a Xica falsificar a resposta. Uma carta sem resposta durante doze dias ofende. Uma promessa por cumprir ofende mais."],
+	["Terras tuas", "castle", "Podes ganhar uma aldeia ao serviço de um reino, ou cercar uma cidade secundária. Numa cidade tua há uma Grande Fogueira, comida, lenha, esperança e zanga. Se a esperança acabar ou a zanga encher, há revolta. Os distritos dão renda, gente e armas."],
+	["Comércio", "trade", "O mundo tem vinte zonas de comércio. A riqueza corre de umas para as outras pelas setas. A tua parte cresce com feitorias, terras e navios em cada zona. Vê tudo no separador Comércio (F3)."],
+	["O mar", "sailboat", "Com navios que cheguem para todos, a companhia embarca em qualquer praia. Sem navios, pede transporte num porto: levam-te a outro continente pelo preço da viagem."],
+	["Saber e leis", "open-book", "Há três árvores: técnica, cultura e governo. Os pontos chegam sozinhos todos os dias. As leis mudam a vida nas tuas cidades, e uma lei assinada não se rasga."],
+	["O dragão", "dragon-head", "Dorme durante muito tempo. Quando acordar, vais saber. Só se mata no covil, e sobretudo quando pousa: lanças no chão, arqueiros sempre."],
+	["Como se ganha", "laurels", "Há quatro maneiras: conquista, comércio, cultura ou três mandatos como doge. Vê como vais na primeira página da crónica (F9)."],
 ]
 
 const CEUS := {"limpo": "sun", "nublado": "fog", "chuva": "heavy-rain", "trovoada": "lightning-storm", "nevoeiro": "fog", "neve": "snowing", "nevao": "snowflake-1", "cinza": "volcano", "areia": "sandstorm", "vento": "dust-cloud"}
@@ -36,6 +52,12 @@ var _trilho: Control
 var _papel_guia: PanelContainer
 var _guia_col: VBoxContainer
 var _guia_k := -1
+var objetivos: Array = []            ## o que tens em mãos (ver objetivos.gd), refeito cinco vezes por segundo
+var cartas: PainelCartas
+var _envelope: Button
+var _reino_aqui := -2
+var _faixa: VBoxContainer
+var _faixa_t := 0.0
 var _h_nome: Label
 var _h_homens: Label
 var _h_estado: Label
@@ -127,13 +149,16 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	vs.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	vs.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	cima.add_child(vs)
-	_bt_pausa = Ui.lacre("pause-button", Lingua.t("Pausa") + " (" + Lingua.t("Espaço") + ")", func() -> void: jogo.mapa.pausa = not jogo.mapa.pausa, "negro", 0, true)
+	_bt_pausa = Ui.lacre("pause-button", Lingua.t("Pausa") + " (" + Lingua.t("Espaço") + ")", func() -> void:
+		jogo.mapa.pausa = not jogo.mapa.pausa
+		jogo.mapa._sozinho = false, "negro", 0, true)
 	vs.add_child(_bt_pausa)
-	var vels := [1.0, 3.0, 8.0]
+	var vels := [1.0, 2.5, 6.0]
 	for i in 3:
 		var vel: float = vels[i]
 		var bv := Ui.lacre("", Lingua.t("Velocidade (tecla %d)") % (i + 1), func() -> void:
 			jogo.mapa.velocidade = vel
+			jogo.mapa._sozinho = false
 			jogo.mapa.pausa = false, "negro", 1, true)
 		var ql: Quadro = bv.get_meta("q")
 		var fundo := ql.pintor
@@ -153,20 +178,32 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	col.add_child(meio)
 	meio.add_child(ui._espaco(false, 58))
 	var tv := Control.new()
-	tv.position = Vector2(0, 118)
+	tv.position = Vector2(0, 104)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_trilho = tv
 	tudo.add_child(tv)
-	for b0: Array in [["companhia", "cavalry", "Companhia", "vermelho"], ["terras", "castle", "Terras", "verde"], ["saber", "open-book", "Saber", "azul"], ["leis", "scales", "Leis", "roxo"], ["reinos", "crown", "Reinos", "ambar"], ["familia", "family-tree", "Família", "vinho"], ["gloria", "laurels", "Glória", "turquesa"]]:
+	for b0: Array in PainelReino.ABAS:
+		if b0[0] == "espias":
+			continue
 		var id := String(b0[0])
-		_fita(b0[1], Lingua.t(String(b0[2])) + "  F%d" % (_fitas.size() + 1), "", b0[3], func() -> void: abrir_reino(id), func() -> bool: return jogo.mundo != null and PainelReino.novidade(jogo.mundo, id))
-	_fita("world", Lingua.t("Mundo") + "  M", Lingua.t("Ver o mundo inteiro e as rotas de comércio."), "couro", func() -> void: jogo.mapa.ver_mundo(not jogo.mapa.mundo_todo))
+		_fita(b0[2], Lingua.t(String(b0[1])) + "  F%d" % (PainelReino.ABAS.find(b0) + 1), "", b0[3], func() -> void: abrir_reino(id), func() -> bool: return jogo.mundo != null and PainelReino.novidade(jogo.mundo, id))
+	_fita("world", Lingua.t("Mundo") + "  M", Lingua.t("Ver o mundo inteiro e as rotas de comércio."), "ferro", func() -> void: jogo.mapa.ver_mundo(not jogo.mapa.mundo_todo))
 	_bt_bat = _fita("binoculars", Lingua.t("Batedores") + "  B", "", "ferro", func() -> void: jogo.mapa.pedir_batedor())
 	_bt_chamar = _fita("return-arrow", Lingua.t("Chamar"), Lingua.t("Os batedores que andam por fora voltam já à hoste."), "negro", func() -> void: jogo.mundo.chamar_batedores())
+	var esq := Ui.coluna(6)
+	esq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meio.add_child(esq)
+	_envelope = Ui._vazio(Lingua.t("Tens cartas por abrir"), Vector2(118, 74))
+	_envelope.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	(_envelope.get_meta("q") as Quadro).pintor = _pintar_envelope
+	_envelope.pressed.connect(func() -> void:
+		if not jogo.mundo.cartas.is_empty():
+			cartas.mostrar(jogo.mundo.cartas[0]))
+	esq.add_child(_envelope)
 	_registo = VBoxContainer.new()
 	_registo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_registo.add_theme_constant_override("separation", 4)
-	meio.add_child(_registo)
+	esq.add_child(_registo)
 	meio.add_child(ui._espaco())
 	_papel_guia = PanelContainer.new()
 	_papel_guia.add_theme_stylebox_override("panel", Tema.papel(8.0, 4.0, true))
@@ -247,6 +284,14 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	reino = PainelReino.new()
 	add_child(reino)
 	reino.fazer(ui, jogo)
+	cartas = PainelCartas.new()
+	add_child(cartas)
+	cartas.ui = ui
+	cartas.jogo = jogo
+	_faixa = Ui.coluna(0)
+	_faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.raiz.add_child(_faixa)
+	_faixa.visible = false
 	_fazer_menu()
 	_fazer_ajuda()
 	esconder()
@@ -320,23 +365,172 @@ func _grande(e: Dictionary) -> void:
 
 ## O cartão dos primeiros passos.
 func _ver_guia(m: Mundo) -> void:
-	var k := Guia.atual(m)
-	_papel_guia.visible = k >= 0 and not _janela_aberta() and not jogo.mapa.mundo_todo
-	if k < 0 or k == _guia_k:
+	objetivos = Objetivos.lista(m)
+	# enquanto o guia ensina o primeiro trabalho, não vale a pena dizê-lo duas vezes
+	if not objetivos.is_empty() and objetivos[0]["id"] == "guia" and Guia.P[objetivos[0]["k"]]["id"] in ["vencer", "receber"]:
+		objetivos = objetivos.filter(func(o: Dictionary) -> bool: return o["id"] != "trabalho")
+	_papel_guia.visible = not objetivos.is_empty() and not _janela_aberta() and not jogo.mapa.mundo_todo
+	if not _papel_guia.visible:
 		return
-	_guia_k = k
+	if _papel_guia.size.y > _papel_guia.get_combined_minimum_size().y + 1.0:
+		_papel_guia.reset_size()
+	var assin := ""
+	for o: Dictionary in objetivos:
+		assin += "%s|%s|%s;" % [o["id"], o["txt"], Objetivos.longe(m, o["onde"])]
+	if assin == _assin_guia:
+		return
+	_assin_guia = assin
+	Tema.usar("cronica")
 	for c in _guia_col.get_children():
+		_guia_col.remove_child(c)
 		c.queue_free()
-	var l := Ui.linha(8)
-	_guia_col.add_child(l)
-	l.add_child(Ui.icone("flag-objective", 24.0, Tema.CARMIM))
-	var t := Ui.texto(Lingua.t("Primeiros passos") + "  %d/%d" % [k + 1, Guia.P.size()], 15, Tema.OURO_TINTA, Tema.pixel)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.add_child(t)
-	l.add_child(Ui.lacre("cancel", Lingua.t("Não mostrar mais"), func() -> void:
-		m.gloria["sem_guia"] = true, "vermelho", 2))
-	_guia_col.add_child(Ui.par(Lingua.t(String(Guia.P[k][1])), 16, Tema.OSSO, 270.0))
-	_guia_col.add_child(Ui.par(Lingua.t(String(Guia.P[k][2])), 14, Tema.CINZA, 270.0))
+	for k in mini(4, objetivos.size()):
+		var o: Dictionary = objetivos[k]
+		if k > 0:
+			var r := ColorRect.new()
+			r.color = Color(Tema.RISCO, 0.6)
+			r.custom_minimum_size = Vector2(0, 2)
+			_guia_col.add_child(r)
+		var l := Ui.linha(8)
+		_guia_col.add_child(l)
+		l.add_child(Ui.icone(o["ic"], 26.0, Tema.CARMIM if k == 0 else Tema.OURO_TINTA))
+		var t := Ui.par(String(o["tit"]), 19 if k == 0 else 16, Tema.CARMIM_TINTA if k == 0 else Tema.OSSO)
+		t.add_theme_font_override("font", Tema.pixel)
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.add_child(t)
+		if o["id"] == "guia":
+			l.add_child(Ui.texto("%d/%d" % [int(o["k"]) + 1, Guia.P.size()], 14, Tema.CINZA, Tema.texto_forte))
+			l.add_child(Ui.lacre("cancel", Lingua.t("Já sei jogar: esconder o guia"), func() -> void: m.gloria["sem_guia"] = true, "vermelho", 2))
+		if k == 0 or objetivos.size() < 3:
+			_guia_col.add_child(Ui.par(String(o["txt"]), 16, Tema.OSSO, 290.0))
+		var onde: Vector2 = o["onde"]
+		if onde != Vector2.INF:
+			var l2 := Ui.linha(8)
+			_guia_col.add_child(l2)
+			var d := Ui.par(Objetivos.longe(m, onde), 15, Tema.OURO_TINTA)
+			d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			l2.add_child(d)
+			l2.add_child(Ui.botao(Lingua.t("Ir") + (" (G)" if k == 0 else ""), func() -> void: ir_ao_objetivo(onde), true, Lingua.t("Marchar para lá.")))
+	_papel_guia.reset_size()
+
+
+var _assin_guia := ""
+
+
+## Marcha para um objetivo. Se for às portas de uma povoação, entra nela.
+func ir_ao_objetivo(s: Vector2) -> void:
+	var m := jogo.mundo
+	var eu := m.jogador()
+	for i in m.pov.size():
+		if m.porta(i).distance_to(s) < 20.0:
+			m.mandar_para_povoacao(eu, i)
+			jogo.mapa.seguir = true
+			jogo.mapa.por_a_andar()
+			return
+	for h in m.hostes:
+		if h.lado != 0 and h.a_vista and Vector2(h.x, h.y).distance_to(s) < 5.0:
+			m.mandar_perseguir(eu, h)
+			jogo.mapa.seguir = true
+			jogo.mapa.por_a_andar()
+			return
+	m.mandar(eu, s)
+	jogo.mapa.seguir = true
+	if eu.caminho.is_empty():
+		ui._avisar(Lingua.t("Não há caminho até lá. Talvez por mar, num porto."))
+	else:
+		jogo.mapa.por_a_andar()
+
+
+## O envelope com o lacre, ao canto, quando há cartas.
+func _pintar_envelope(ci: Control) -> void:
+	var m := jogo.mundo
+	if m == null or m.cartas.is_empty():
+		return
+	var y := roundf(sin(Time.get_ticks_msec() * 0.004) * 2.0)
+	var r := Rect2(6, 8 + y, 96, 56)
+	ci.draw_rect(r.grow(3.0), Color("4a2c14"))
+	ci.draw_rect(r, Color("f0dcab"))
+	var meio := r.position + Vector2(48, 32)
+	ci.draw_polyline(PackedVector2Array([r.position, meio, r.position + Vector2(96, 0)]), Color("a87c48"), 2.5)
+	ci.draw_line(r.position + Vector2(0, 56), meio + Vector2(-8, -4), Color("c9a468"), 2.0)
+	ci.draw_line(r.position + Vector2(96, 56), meio + Vector2(8, -4), Color("c9a468"), 2.0)
+	var rei := int(m.cartas[0]["r"])
+	Ui.pintar_lacre(ci, meio, PainelCartas.COR_LACRE[rei], 2, "crown", 17.0, 0.2 if _envelope.is_hovered() else 0.0, 1.0)
+	if m.cartas.size() > 1:
+		ci.draw_circle(Vector2(104, 12 + y), 11.0, Color("8e1b1b"))
+		ci.draw_string(Tema.texto_forte, Vector2(100, 18 + y), str(m.cartas.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("fff0cc"))
+
+
+## Entraste nas terras de outro: o nome do reino aparece ao cimo e desvanece-se.
+func _ver_fronteira(m: Mundo, eu: Hoste, delta: float) -> void:
+	_faixa_t -= delta
+	_faixa.visible = _faixa_t > 0.0 and not _janela_aberta() and not jogo.mapa.mundo_todo
+	_faixa.modulate.a = clampf(_faixa_t, 0.0, 1.0) * clampf(4.5 - _faixa_t, 0.0, 1.0)
+	_faixa.position = Vector2((ui.raiz.size.x - _faixa.size.x) / 2.0, 138.0)
+	var d := Fronteiras.dono_em(m, eu.x, eu.y)
+	if d == _reino_aqui or d < 0:
+		return
+	var primeira := _reino_aqui == -2
+	_reino_aqui = d
+	if primeira:
+		return
+	for c in _faixa.get_children():
+		_faixa.remove_child(c)
+		c.queue_free()
+	var cor: Color = Mundo.REINOS[d]["clara"]
+	var rel := Lingua.t("Estas terras são tuas") if d == 0 else (Lingua.t("Estão em guerra contigo") if m.em_guerra(0, d) else PainelPovoacao.humor(m.relacao[d]))
+	for q: Array in [[Lingua.t(String(Mundo.REINOS[d]["nome"])) if d > 0 else Lingua.t("As tuas terras"), 40, cor, Tema.pixel], [rel, 19, Color("efe6d0"), Tema.texto_forte]]:
+		var l := Ui.texto(String(q[0]), q[1], q[2], q[3])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_constant_override("outline_size", 10)
+		l.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.05, 0.9))
+		_faixa.add_child(l)
+	_faixa.reset_size()
+	_faixa_t = 4.5
+
+
+## A primeira coisa que se vê numa campanha nova.
+func boas_vindas() -> void:
+	var m := jogo.mundo
+	if m.gloria.get("saudou", false):
+		return
+	m.gloria["saudou"] = true
+	jogo.mapa.pausa = true
+	Tema.usar("cronica")
+	var j := ui._janela(760.0, 0.6)
+	var jan: Control = j[0]
+	var col: VBoxContainer = j[1]
+	var cab := Ui.linha(8)
+	col.add_child(cab)
+	var tit := Lingua.t("Bem-vindo a Vharn")
+	cab.add_child(Ui.inicial(tit.left(1), 0, 0.95))
+	var t := Ui.texto(tit.substr(1), 42, Tema.OSSO, Tema.pixel)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cab.add_child(t)
+	col.add_child(ui._ornamento())
+	for q: Array in [["cavalry", "Tens dez companheiros e uma bolsa pequena. Podes acabar rei, mercador, doge, ou debaixo de uma pedra."],
+			["walking-boot", "Leva a companhia com W A S D. O tempo só anda enquanto tu andas: não há pressa."],
+			["flag-objective", "A seta de ouro mostra o próximo passo. O papel à direita diz o que fazer e porquê."],
+			["open-book", "Não percebes alguma coisa? Carrega em H: o livro explica como tudo funciona."]]:
+		var l := Ui.linha(14)
+		col.add_child(l)
+		l.add_child(Ui.icone(q[0], 38.0, Tema.OURO_TINTA))
+		var p := Ui.par(Lingua.t(String(q[1])), 19, Tema.OSSO)
+		p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.add_child(p)
+	var lb := Ui.linha(12)
+	lb.alignment = BoxContainer.ALIGNMENT_END
+	col.add_child(lb)
+	var sei := ui._botao(Lingua.t("Já sei jogar"))
+	sei.custom_minimum_size = Vector2(0, 46)
+	sei.pressed.connect(func() -> void:
+		m.gloria["sem_guia"] = true
+		Opcoes.aula_feita = true
+		jan.queue_free())
+	lb.add_child(sei)
+	var vai := ui._botao_ouro(Lingua.t("Mostra-me como se joga"))
+	vai.pressed.connect(jan.queue_free)
+	lb.add_child(vai)
 
 
 ## As setas da velocidade, gravadas no lacre.
@@ -353,8 +547,8 @@ func _setas(ci: Control, n: int, b: Button) -> void:
 
 ## Uma fita que sai da borda do ecrã. Com o rato em cima, estica-se e mostra o nome.
 func _fita(ic: String, nome: String, dica: String, cor: String, faz: Callable, sinal: Callable = Callable()) -> Button:
-	var b := Ui._vazio(dica, Vector2(58, 48))
-	b.position = Vector2(0, _fitas.size() * 47.0)
+	var b := Ui._vazio(dica, Vector2(58, 41))
+	b.position = Vector2(0, _fitas.size() * 41.0)
 	b.size = b.custom_minimum_size
 	b.pressed.connect(faz)
 	_trilho.add_child(b)
@@ -430,7 +624,7 @@ func abrir_reino(aba: String) -> void:
 
 
 func _janela_aberta() -> bool:
-	return cidade.janela.visible or reino.janela.visible
+	return cidade.janela.visible or reino.janela.visible or cartas.aberta()
 
 
 ## O mapa em pequeno: chão, nevoeiro, povoações, hostes à vista e o retângulo do que está no ecrã.
@@ -461,8 +655,8 @@ func _pintar_mini2(ci: Control) -> void:
 			ci.draw_rect(Rect2(q - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), Mundo.REINOS[int(p["lado"])]["clara"])
 	for b in m.batedores:
 		ci.draw_circle(Vector2(b["x"], b["y"]) * esc, 2.0, Color(0.7, 0.9, 1.0))
-	for id: String in m.herois:
-		var sm := sitio_da_missao(m, id)
+	for ob: Dictionary in objetivos:
+		var sm: Vector2 = ob["onde"]
 		if sm != Vector2.INF:
 			ci.draw_circle(sm * esc, 4.0, Color("1a1418"))
 			ci.draw_circle(sm * esc, 2.8, Color("fff0a8"))
@@ -492,6 +686,8 @@ func mostrar() -> void:
 	tudo.visible = true
 	_n_linhas = -1
 	_guia_k = -1
+	_assin_guia = ""
+	_reino_aqui = -2
 	for l in _registo.get_children():
 		l.queue_free()
 
@@ -533,28 +729,50 @@ func _fazer_menu() -> void:
 
 
 func _fazer_ajuda() -> void:
-	var j := ui._janela(820.0, 0.55)
+	var j := ui._janela(1060.0, 0.55)
 	_ajuda = j[0]
 	var col: VBoxContainer = j[1]
-	col.add_child(ui._rotulo(Lingua.t("O mapa"), 32, Tema.OSSO, Tema.pixel))
+	var cab := Ui.linha(10)
+	col.add_child(cab)
+	var t := Ui.texto(Lingua.t("Como funciona o mundo"), 34, Tema.OSSO, Tema.pixel)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cab.add_child(t)
+	cab.add_child(Ui.lacre("cancel", Lingua.t("Fechar"), func() -> void: _ajuda.visible = false, "vermelho", 1))
 	col.add_child(ui._ornamento())
-	col.add_child(ui._grelha_teclas(TECLAS))
-	for t: String in ["Korvath manda bandos saquear as tuas aldeias. Uma aldeia saqueada não recruta durante uns dias.",
-			"Ao fim de uns dias, a hoste grande de Korvath sai da cidade e vem atrás da tua capital.",
-			"Só vês o que está perto da tua hoste, das tuas povoações e dos teus batedores. Gente metida na mata vê-se a metade da distância.",
-			"A campanha guarda-se sozinha: ao sair, antes e depois de cada batalha e de vez em quando pelo caminho.",
-			"Quando duas hostes se encontram, escolhes: lutar a batalha tu mesmo, deixar os capitães decidir ou recuar.",
-			"Os homens que perdes numa batalha ficam perdidos. Volta a uma povoação tua para recrutar."]:
-		var pp := ui._paragrafo("·  " + Lingua.t(t), 14, Tema.CLARO)
-		pp.custom_minimum_size = Vector2(740, 0)
-		col.add_child(pp)
-	var linha := HBoxContainer.new()
-	linha.alignment = BoxContainer.ALIGNMENT_END
-	var fechar := ui._botao_ouro(Lingua.t("Fechar"))
-	fechar.custom_minimum_size = Vector2(150, 42)
-	fechar.pressed.connect(func() -> void: _ajuda.visible = false)
-	linha.add_child(fechar)
-	col.add_child(linha)
+	var duas := Ui.linha(22)
+	col.add_child(duas)
+	var indice := Ui.coluna(4)
+	indice.custom_minimum_size = Vector2(270, 0)
+	duas.add_child(indice)
+	var pagina := Ui.coluna(12)
+	pagina.custom_minimum_size = Vector2(0, 500)
+	pagina.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	duas.add_child(pagina)
+	var botoes: Array[Button] = []
+	var ver := func(k: int) -> void:
+		Tema.usar("cronica")
+		for c in pagina.get_children():
+			pagina.remove_child(c)
+			c.queue_free()
+		for q in botoes.size():
+			botoes[q].set_pressed_no_signal(q == k)
+		if k == 0:
+			pagina.add_child(Ui.texto(Lingua.t("Teclas"), 28, Tema.CARMIM_TINTA, Tema.pixel))
+			pagina.add_child(ui._grelha_teclas(TECLAS))
+			return
+		var a: Array = LIVRO[k - 1]
+		var l := Ui.linha(14)
+		pagina.add_child(l)
+		l.add_child(Ui.icone(a[1], 56.0, Tema.OURO_TINTA))
+		l.add_child(Ui.texto(Lingua.t(String(a[0])), 32, Tema.CARMIM_TINTA, Tema.pixel))
+		pagina.add_child(Ui.par(Lingua.t(String(a[2])), 20, Tema.OSSO))
+	for k2 in LIVRO.size() + 1:
+		var b := Ui.botao(Lingua.t("Teclas") if k2 == 0 else Lingua.t(String(LIVRO[k2 - 1][0])), ver.bind(k2), true, "", "info" if k2 == 0 else String(LIVRO[k2 - 1][1]))
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		indice.add_child(b)
+		botoes.append(b)
+	ver.call(0)
 
 
 func _abrir_menu(abrir: bool) -> void:
@@ -573,6 +791,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ui._opcoes.visible = false
 			elif _ajuda.visible:
 				_ajuda.visible = false
+			elif cartas.aberta():
+				cartas.fechar()
 			elif reino.janela.visible:
 				reino.fechar()
 			elif cidade.janela.visible:
@@ -584,10 +804,16 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_E:
 			if not _enc.visible and not _janela_aberta():
 				entrar()
-		KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7:
-			var k := int((ev as InputEventKey).keycode) - KEY_F1
-			abrir_reino(["companhia", "terras", "saber", "leis", "reinos", "familia", "gloria"][k])
+		KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9:
+			if not _enc.visible:
+				cidade.fechar()
+				abrir_reino(PainelReino.ABAS[int((ev as InputEventKey).keycode) - KEY_F1][0])
 			get_viewport().set_input_as_handled()
+		KEY_G:
+			for o: Dictionary in objetivos:
+				if o["onde"] != Vector2.INF and not _enc.visible and not _janela_aberta():
+					ir_ao_objetivo(o["onde"])
+					break
 		KEY_H:
 			_ajuda.visible = not _ajuda.visible
 
@@ -735,11 +961,17 @@ func _process(delta: float) -> void:
 		if e["tipo"] in ["vitoria", "sucessao", "fim_campanha"] or e.get("grande", false):
 			_grande(e)
 		if e["tipo"] in ["saque", "ataque", "nova", "sismo", "vulcao", "revolta", "dragao", "vitoria"]:
-			jogo.som.tocar("trompa_longe", 0.5)
+			jogo.som.tocar("rugido" if e["tipo"] == "dragao" else "trompa_longe", 0.5)
+		elif e["tipo"] == "carta":
+			jogo.som.tocar("pagina", 0.8)
+		elif e["tipo"] in ["trabalho", "missao", "feudo", "embarque"]:
+			jogo.som.tocar("feito", 0.6)
 	m.eventos.clear()
 	if not m.encontro.is_empty() and not _enc.visible:
 		jogo.som.tocar("trompa_inicio", 0.6)
 		_mostrar_encontro()
+	if m.jogador() != null:
+		_ver_fronteira(m, m.jogador(), delta)
 	# etiqueta do rato
 	var mostra := false
 	var pb := mapa.por_baixo
@@ -784,6 +1016,8 @@ func _process(delta: float) -> void:
 	_mini2.queue_redraw()
 	_registo.visible = not _janela_aberta() and not mapa.mundo_todo
 	_ver_guia(m)
+	_envelope.visible = not m.cartas.is_empty() and not _janela_aberta() and not mapa.mundo_todo
+	_envelope.get_meta("q").queue_redraw()
 	var livres := m.batedores_livres()
 	_bt_bat.tooltip_text = Lingua.t("Escolhe o sítio...") if mapa.a_mandar_batedor else Lingua.t("Batedores (%d)") % livres + ": " + Lingua.t("Manda cavaleiros espreitar um sítio (tecla B, depois clica no mapa). Veem longe, mas podem ser apanhados.")
 	_bt_bat.disabled = livres <= 0
@@ -808,7 +1042,7 @@ func _process(delta: float) -> void:
 		_chip("ceu", Lingua.t(String(Mundo.TEMPOS[ceu]["nome"])), Tema.OSSO, CEUS.get(ceu, "sun"))
 		(_chips["ceu"] as Control).tooltip_text = Lingua.t("O tempo que faz onde estás") + ": " + Lingua.t("vento para %s") % PainelPovoacao.rumo(Vector2.from_angle(m.vento()))
 	_chip("data", Lingua.t("Dia %d · %02d:00") % [m.dia(), int(m.hora_do_dia())])
-	var vels := [1.0, 3.0, 8.0]
+	var vels := [1.0, 2.5, 6.0]
 	for i in _bt_vel.size():
 		_bt_vel[i].button_pressed = is_equal_approx(mapa.velocidade, vels[i]) and not mapa.pausa
 	_bt_pausa.button_pressed = mapa.pausa
@@ -825,8 +1059,8 @@ func _process(delta: float) -> void:
 		(l["homens"] as Label).text = "%d/%d" % [int(q.x), int(q.y)]
 		(l["barra"] as Quadro).queue_redraw()
 	var estado := ""
-	_h_trab.text = Lingua.t("Trabalho: ") + PainelPovoacao.descrever(m, m.trabalho) if not m.trabalho.is_empty() else ""
-	_h_trab.visible = not m.trabalho.is_empty()
+	_h_trab.text = Lingua.t("Trabalho: ") + Trabalhos.descrever(m, m.trabalho) if not m.trabalho.is_empty() else ""
+	_h_trab.visible = false
 	_bt_entrar.visible = eu.em_pov >= 0 and not _janela_aberta()
 	if eu.descanso > 0.0:
 		estado = Lingua.t("A refazer-se da batalha: não pode dar batalha por umas horas.")
@@ -839,7 +1073,7 @@ func _process(delta: float) -> void:
 		var p2: Dictionary = m.pov[eu.em_pov]
 		estado = Lingua.t("Parada em %s.") % Lingua.t(String(p2["nome"]))
 	else:
-		estado = Lingua.t("Parada. Clique direito no mapa para marchar.")
+		estado = Lingua.t("Parada. W A S D ou botão direito para andar.")
 	if not m.cerco.is_empty():
 		estado = Lingua.t("A cercar %s. Tecla E para dar ordens.") % Lingua.t(String(m.pov[int(m.cerco["pov"])]["nome"]))
 	for bq: String in m.bencaos:
@@ -863,7 +1097,7 @@ func _refazer_lista(eu: Hoste) -> void:
 	# até seis linhas, uma por companhia. Com mais do que isso, juntam-se as do mesmo género
 	var grupos := []
 	for u: Dictionary in eu.unidades:
-		var ja := grupos.filter(func(g: Array) -> bool: return eu.unidades.size() > 6 and g[0]["tipo"] == u["tipo"] and g[0]["nome"] == u["nome"])
+		var ja := grupos.filter(func(g: Array) -> bool: return eu.unidades.size() > 5 and g[0]["tipo"] == u["tipo"] and g[0]["nome"] == u["nome"])
 		if ja.is_empty():
 			grupos.append([u])
 		else:

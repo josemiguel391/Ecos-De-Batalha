@@ -32,6 +32,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _mundo()
 		"novo":
 			await _novo()
+		"livro":
+			await _livro()
 		"novidades":
 			await _novidades()
 		"correr":
@@ -77,6 +79,9 @@ func _tudo() -> void:
 	await _espera(7.0)
 	jogo.campo.velocidade = 1.0
 	await _foto("1_menu")
+	jogo.interface._treino.visible = true
+	await _foto("1b_treino")
+	jogo.interface._treino.visible = false
 	jogo.ver_instrucoes()
 	await _espera(1.2)
 	await _foto("2_instrucoes")
@@ -334,8 +339,8 @@ func _rato() -> void:
 	_ver("Espaço começa a batalha", b.comecou and not c.pausa)
 	await _tecla(KEY_SPACE)
 	_ver("Espaço outra vez faz pausa", c.pausa)
-	await _tecla(KEY_3)
-	_ver("3 põe a velocidade no dobro", is_equal_approx(c.velocidade, 2.0))
+	await _tecla(KEY_PLUS)
+	_ver("+ põe a velocidade no dobro", is_equal_approx(c.velocidade, 2.0))
 	# os botões do painel
 	c.escolher(1, false)
 	await _espera(0.3)
@@ -938,7 +943,7 @@ func _novidades() -> void:
 	m.familia["feridas"] = 1
 	m.explorado.fill(255)
 	mp._tex_exp = []
-	for a: String in ["familia", "espias", "gloria"]:
+	for a: String in ["familia", "espias", "cronica"]:
 		pm.reino.abrir(a)
 		await _espera(0.6)
 		await _foto("v_" + a)
@@ -1034,3 +1039,128 @@ func _novidades() -> void:
 	pm._grande({"tipo": "vitoria", "ic": "castle", "texto": m.L("Ganhaste a campanha: %s!") % m.L("Conquistador")})
 	await _espera(0.6)
 	await _foto("v_vitoria")
+
+
+## A versão 0.8: boas-vindas, objetivos, comércio, crónica, cartas, confiança, passagens, fronteiras e poderes.
+func _livro() -> void:
+	jogo.comecar_campanha()
+	var mp := jogo.mapa
+	var m := jogo.mundo
+	var eu := m.jogador()
+	var pm := jogo.interface.painel_mapa
+	mp.pausa = true
+	await _espera(1.0)
+	pm.boas_vindas()
+	await _espera(0.5)
+	await _foto("l_boasvindas")
+	for c in jogo.interface.raiz.get_children():
+		if c is Control and c.get_index() == jogo.interface.raiz.get_child_count() - 1:
+			c.queue_free()
+	await _espera(0.6)
+	await _foto("l_inicio")
+	eu.ouro = 3000
+	eu.unidades.append({"tipo": "lanceiros", "nome": "Lanceiros", "homens": 90, "max": 96})
+	eu.unidades.append({"tipo": "arqueiros", "nome": "Arqueiros", "homens": 60, "max": 64})
+	eu.unidades.append({"tipo": "cavalaria", "nome": "Cavalaria", "homens": 38, "max": 40})
+	var vf := m.pov_de("Vale Fundo")
+	eu.x = m.porta(vf).x
+	eu.y = m.porta(vf).y
+	eu.em_pov = vf
+	pm.cidade.abrir(vf)
+	pm.cidade._aba = "trabalhos"
+	pm.cidade.refazer()
+	await _espera(0.5)
+	await _foto("l_trabalho1")
+	m.gloria["sem_guia"] = true
+	for nome: String in ["Atalaia de Ribamar", "Torre de Aldermar"]:
+		pm.cidade.abrir(m.pov_de(nome))
+		pm.cidade._aba = "trabalhos"
+		pm.cidade.refazer()
+		await _espera(0.5)
+		await _foto("l_trabalhos_" + nome.left(3))
+	pm.cidade.abrir(m.pov_de("Atalaia de Ribamar"))
+	pm.cidade._aba = "porto"
+	pm.cidade.refazer()
+	await _espera(0.5)
+	await _foto("l_porto")
+	pm.cidade.fechar()
+	var t := Trabalhos.lista(m, m.pov_de("Atalaia de Ribamar"))
+	m.aceitar(t[-1])
+	m.promessas.append({"t": "convite", "r": 6, "i": m.pov_de("Guarda do Vale"), "ate": 9})
+	for id: String in m.herois:
+		m.herois[id]["leal"] = 76.0
+	m.herois["brites"]["leal"] = 95.0
+	m.herois["gil"]["leal"] = 40.0
+	for x in range(0, Mundo.NX):
+		for y in range(0, Mundo.NY):
+			if x < 260 and y > 120:
+				m.explorado[y * Mundo.NX + x] = 255
+	m.cartas.append({"r": 6, "tipo": "socorro", "dia": 1, "ate": 12, "aberta": false, "e": 1, "o": 600, "i": -1})
+	m.cartas.append({"r": 7, "tipo": "segredo", "dia": 1, "ate": 12, "aberta": false, "e": 3, "o": 300, "i": -1})
+	await _espera(1.6)
+	await _foto("l_objetivos")
+	mp._tex_exp = []
+	var fr := Vector2(3300, 9900)
+	for k in 400:
+		var q := Vector2(2600 + k * 14.0, 9300)
+		if Fronteiras.dono_em(m, q.x, q.y) >= 0 and Fronteiras.dono_em(m, q.x + 40, q.y) >= 0 and Fronteiras.dono_em(m, q.x, q.y) != Fronteiras.dono_em(m, q.x + 40, q.y):
+			fr = q
+	mp.seguir = false
+	mp.centro = mp._p(fr.x, fr.y)
+	mp._centro_alvo = mp.centro
+	eu.x = fr.x + 60.0
+	eu.y = fr.y
+	await _espera(1.8)
+	await _foto("l_fronteira")
+	mp.ver_mundo(true)
+	await _espera(1.0)
+	await _foto("l_mundo")
+	mp.ver_mundo(false)
+	pm.cartas.mostrar(m.cartas[0])
+	await _espera(0.5)
+	await _foto("l_carta1")
+	m.cartas[0]["aberta"] = true
+	pm.cartas.mostrar(m.cartas[0])
+	await _espera(0.5)
+	await _foto("l_carta2")
+	pm.cartas.fechar()
+	Cronica.nota(m, "vitoria", "A batalha de %s", Cronica.VIT[0], ["Ribeira"], [180, 210])
+	m.cronica[-1]["contra"] = "Lobos do Caminho"
+	Cronica.nota(m, "casamento", "Um casamento", "Casaste com Beatriz, de Aldermar! Houve festa três dias.")
+	Cronica.nota(m, "dragao", "O dragão", "O dragão de Vharn acordou! Nem todos os ossos eram dele. O covil fica nos Ossos de Vharn.")
+	for a: String in ["companhia", "comercio", "cronica"]:
+		pm.reino.abrir(a)
+		await _espera(0.6)
+		await _foto("l_" + a)
+	pm.reino._folha = 0
+	pm.reino.refazer()
+	await _espera(0.4)
+	await _foto("l_capa")
+	print("livro em ", Cronica.exportar(m, Tema.tx("cronica").get_image()))
+	pm.reino.fechar()
+	pm._ajuda.visible = true
+	await _espera(0.4)
+	await _foto("l_ajuda")
+	pm._ajuda.visible = false
+	# uma batalha com poderes e com a aula à vista
+	var h := m.nova_hoste(Mundo.BANDIDOS, "Lobos do Caminho", eu.x + 30.0, eu.y, [["general", 0, 8], ["lanceiros", 0, 80], ["levas", 0, 90]])
+	m.encontro = {"a": eu.id, "b": h.id, "quem": 0, "mar": false}
+	jogo.batalha_do_mapa()
+	Opcoes.aula_feita = false
+	jogo.interface._aulas.comecar()
+	await _espera(1.5)
+	jogo.campo.escolher(jogo.campo.b.unidades[1].id, false)
+	await _espera(0.6)
+	await _foto("l_batalha1")
+	jogo.campo.sel.clear()
+	jogo.campo.alternar_pausa()
+	jogo.campo.velocidade = 4.0
+	jogo.campo.ordem_atacar_perto(false)
+	await _espera(5.0)
+	for k2 in jogo.campo.b.poderes.size():
+		if k2 < 3:
+			jogo.interface.usar_poder(k2)
+	jogo.campo.velocidade = 1.0
+	await _espera(1.0)
+	await _foto("l_batalha2")
+	Opcoes.aula_feita = true

@@ -32,6 +32,8 @@ var terra := 0
 var maquinas: Array[Dictionary] = []    ## aríetes, torres, escadas e trabucos de um assalto (ver Maquinas)
 var oleo: Array[Dictionary] = []        ## caldeirões em cima da muralha
 var desespero := 0.0
+var poderes: Array = []                 ## os dos teus companheiros (ver Poderes)
+var reforcos: Array[Dictionary] = []    ## o que esses poderes mudaram e até quando
 var fera := {}                          ## o dragão, se houver (ver Fera)
 var pedras: Array[Dictionary] = []      ## pedras dos trabucos que vão no ar
 var ceu := "limpo"
@@ -96,6 +98,8 @@ static func criar(cenario: Dictionary, opcoes: Dictionary = {}) -> Batalha:
 	if cenario.has("fera"):
 		b.fera = Fera.nova(float(cenario["fera"]))
 	b.ceu = String(cenario.get("ceu", "limpo"))
+	for pd: Dictionary in cenario.get("poderes", []):
+		b.poderes.append(pd.duplicate())
 	b.dif = Cenarios.DIFICULDADES[int(opcoes.get("dificuldade", 1))]
 	b.rng.seed = int(opcoes.get("semente", 12345))
 	for lado in 2:
@@ -935,7 +939,8 @@ func _cerebro(u: Unidade, dt: float) -> void:
 				f = 0.5
 			elif ad >= 0.35:
 				f = 1.0 - (ad - 0.35) / 0.95 * 0.5
-		v = vel * f * mm
+		# ninguém passa de parado a galope num instante
+		v = minf(vel * f * mm, maxf(u.vel, 0.0) + t.corrida * (1.5 if t.cavalaria else 2.2) * dt)
 		u.x += hx * v * dt
 		u.y += hy * v * dt
 		u.vx = (u.x - ox) / dt
@@ -1684,7 +1689,7 @@ func _flechas(dt: float) -> void:
 		if not u.atira or u.estado != Unidade.OK:
 			continue
 		if u.recarga > 0.0:
-			u.recarga -= dt
+			u.recarga -= dt * u.mult_tiro
 		if u.flechas <= 0 or u.suster_fogo or not u.contactos.is_empty() or u.parado < 0.7 or u.recarga > 0.0:
 			continue
 		var t: Unidade = null
@@ -1748,6 +1753,8 @@ func _manutencao(dt: float) -> void:
 					u.t_motivo = tempo
 			if u.moral > 100.0:
 				u.moral = 100.0
+			if u.firme_ate > tempo:
+				u.moral = maxf(u.moral, 12.0)
 			if u.moral <= 0.0:
 				_quebrar(u)
 				continue
@@ -1887,6 +1894,8 @@ func passo(dt: float) -> void:
 		Maquinas.passo(self, dt)
 	if not fera.is_empty():
 		Fera.passo(self, dt)
+	if not reforcos.is_empty():
+		Poderes.passo(self)
 	_flechas(dt)                  # salvas que saem e salvas que caem
 	_manutencao(dt)               # moral que recupera, quem quebra, quem volta a formar, cansaço
 	if tempo >= prox_verif:

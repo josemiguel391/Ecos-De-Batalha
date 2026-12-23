@@ -253,6 +253,8 @@ func ir_para_mapa() -> void:
 	_mostrar_mapa(true)
 	mapa.preparar(mundo)
 	interface.mostrar_mapa()
+	if _fotos == null:
+		interface.painel_mapa.boas_vindas()
 
 
 ## Mostra o mapa e esconde (e para) o campo de batalha, ou o contrário.
@@ -270,6 +272,7 @@ func _mostrar_mapa(sim: bool) -> void:
 func batalha_do_mapa() -> void:
 	var eu := mundo.hoste(int(mundo.encontro["a"]))
 	var eles := mundo.hoste(int(mundo.encontro["b"]))
+	mundo.encontro["n"] = [eu.homens(), eles.homens()]
 	var semente := _rng.randi() % 1000000
 	if mundo.encontro.get("mar", false):
 		_batalha_no_mar(eu, eles, semente)

@@ -18,6 +18,7 @@ var modo := ""                         ## o modo de ataque escolhido em baixo ("
 var reinos := [0, 8]
 var _ao_acabar: Callable
 var _vista: SubViewport
+var _vis_tam := Vector2(720, 405)
 var _agua: ColorRect
 var _mundo: Node2D
 var _vivos: Tela
@@ -263,15 +264,17 @@ func _avisar(txt: String, lado: int) -> void:
 func _ajustar() -> void:
 	var jan := get_viewport_rect().size
 	var quer := Vector2i(ceili(jan.x / zoom) + 2, ceili(jan.y / zoom) + 2)
-	if _vista.size != quer:
-		_vista.size = quer
-		_agua.size = Vector2(quer)
-	_ecra.scale = Vector2(zoom, zoom)
+	if _vista.size != quer * zoom:
+		_vista.size = quer * zoom
+	_agua.size = Vector2(quer * zoom)
+	_vis_tam = Vector2(quer)
+	_mundo.scale = Vector2(zoom, zoom)
+	_olhar.mt.set_shader_parameter("grao", float(zoom))
 	var vis := jan / zoom
 	centro = centro.clamp(Vector2(-60, -60), Vector2(BatalhaNaval.LARG + 60, BatalhaNaval.ALT * KY + 60))
 	_tl = centro - vis / 2.0
 	var tli := _tl.floor()
-	_mundo.position = -tli
+	_mundo.position = -tli * zoom
 	_ecra.position = -(_tl - tli) * zoom
 
 
@@ -389,7 +392,7 @@ func _process(delta: float) -> void:
 	_ajustar()
 	var mt := _agua.material as ShaderMaterial
 	mt.set_shader_parameter("canto", _tl)
-	mt.set_shader_parameter("tamanho", Vector2(_vista.size))
+	mt.set_shader_parameter("tamanho", _vis_tam)
 	mt.set_shader_parameter("vento", Vector2.from_angle(b.vento) * b.forca_vento)
 	mt.set_shader_parameter("tempo", fmod(_t, 900.0))
 	mt.set_shader_parameter("bravo", b.forca_vento)
@@ -424,18 +427,18 @@ func _ler_eventos() -> void:
 			"tiro":
 				jogo.som.tocar("salva", 0.35, _rng.randf_range(0.9, 1.1))
 			"embate", "rocha":
-				jogo.som.tocar("pancada_%d" % _rng.randi_range(1, 2), 0.9, 0.7)
+				jogo.som.tocar("estrondo", 0.9, 1.1)
 				for _k in 26:
 					_faiscas.append({"p": p + Vector2(_rng.randf_range(-12, 12), _rng.randf_range(-14, 2)), "v": Vector2(_rng.randf_range(-40, 40), _rng.randf_range(-60, -10)), "t": 0.0, "d": _rng.randf_range(0.4, 1.1), "c": Color("8f6643") if _rng.randf() < 0.5 else Color(0.9, 0.96, 0.97), "g": 120.0})
 			"abordagem":
 				jogo.som.tocar("brado", 0.8)
-				jogo.som.tocar("refrega", 0.6)
+				jogo.som.tocar("lamina", 0.7)
 			"tomado":
 				jogo.som.tocar("trompa_carga", 0.7)
 				sel = sel.filter(func(i: int) -> bool: return b.navio(i).lado == 0)
 				_refazer_lista()
 			"fundo", "deriva":
-				jogo.som.tocar("pancada_2", 0.8, 0.5)
+				jogo.som.tocar("estrondo", 0.8, 0.8)
 				sel = sel.filter(func(i: int) -> bool: return b.navio(i).vivo())
 				_refazer_lista()
 			"fogo":

@@ -17,7 +17,12 @@ const MARGEM := Vector2(0.0, 0.0)
 
 var m: Mundo
 var pausa := false
-var velocidade := 1.0                    ## horas de jogo por segundo
+## Horas de jogo por segundo, na velocidade 1. Um dia inteiro dura perto de um minuto e meio.
+const RITMO := 0.28
+var velocidade := 1.0                    ## 1, 2.5 ou 6 vezes o ritmo
+var _sozinho := false                    ## o tempo só está a andar porque a companhia anda: para quando ela parar
+var _guia := false                       ## a companhia está a ser levada com W A S D
+var seguir := true                       ## a câmara vai atrás da companhia
 var zoom := 2
 var zoom_min := 1
 var centro := Vector2.ZERO               ## centro do ecrã, em pixels de arte
@@ -28,6 +33,8 @@ var ativo := false
 var arte_org := Vector2.ZERO
 var arte_tam := Vector2.ZERO
 var _vista: SubViewport
+var _vis_tam := Vector2(720, 405)         ## tamanho e canto do que se vê, em pixels de arte
+var _canto := Vector2.ZERO
 var _fornos: Array[Dictionary] = []      ## pedaços do chão já pintados: {"vp", "r", "t", "spr", "k", "uso"}
 var _vista_tex: Texture2D                ## o mundo inteiro numa imagem (ferramentas/mundo.py)
 var _terra_tex: ImageTexture
@@ -60,6 +67,7 @@ var _nevoa: ColorRect
 var _tex_exp: Array = []
 var _tex_vis: Array = []
 var _vis_ant := PackedByteArray()
+var _quem_manda := PackedByteArray()
 var _passa := 1.0
 var _tapa: Array[Dictionary] = []
 var _nuvens: Tela
@@ -215,6 +223,7 @@ func preparar(mundo: Mundo) -> void:
 		_montar()
 		_ajustar_ecra()
 		_tex_exp = []
+		_quem_manda = PackedByteArray()
 		_tex_vis = []
 		_neve = Vida.inverno(m)
 		_inv = roundi(_neve * 3.0)
@@ -253,6 +262,28 @@ func _atualizar_nevoa(peso: float) -> void:
 			mt.set_shader_parameter("vis_a", _tex_vis[0])
 			mt.set_shader_parameter("vis_b", _tex_vis[1])
 	mat.set_shader_parameter("passa", _passa)
+	# de quem é cada bocado de chão, para as fronteiras. Só se refaz quando uma terra muda de mãos
+	var quem := PackedByteArray()
+	for p in m.pov:
+		quem.append(int(p["lado"]))
+	if quem != _quem_manda:
+		_quem_manda = quem
+		var fr := Fronteiras.imagem()
+		var d := fr.get_data()
+		@warning_ignore("integer_division")
+		var ch := d.size() / (fr.get_width() * fr.get_height())
+		var out := PackedByteArray()
+		out.resize(fr.get_width() * fr.get_height())
+		for k in out.size():
+			var pv := d[k * ch]
+			out[k] = 255 if pv == 255 else quem[pv] * 20
+		var tx := ImageTexture.create_from_image(Image.create_from_data(fr.get_width(), fr.get_height(), false, Image.FORMAT_L8, out))
+		var cores := PackedColorArray()
+		for rr in 10:
+			cores.append(Mundo.REINOS[rr]["cor"] if rr < Mundo.REINOS.size() else Color.WHITE)
+		for mt2: ShaderMaterial in [mat, mini_mat]:
+			mt2.set_shader_parameter("donos", tx)
+			mt2.set_shader_parameter("cores", cores)
 	mini_mat.set_shader_parameter("passa", _passa)
 
 
@@ -385,7 +416,7 @@ func _cozer_mais() -> void:
 	_quadro += 1
 	if _quadro % 40 == 0:
 		_ver_cidades()
-	var vis := Vector2(_vista.size)
+	var vis := _vis_tam
 	var a := Vector2i(((_tl) / PEDACO).floor())
 	var z := Vector2i(((_tl + vis) / PEDACO).floor())
 	var falta := Vector2i(-1, -1)
@@ -711,9 +742,12 @@ func _ajustar_ecra() -> void:
 	zoom_min = 1 if jan.x < 2300.0 else 2
 	zoom = clampi(zoom, zoom_min, ZOOM_MAX)
 	var quer := Vector2i(ceili(jan.x / zoom) + 2, ceili(jan.y / zoom) + 2)
-	if _vista.size != quer:
-		_vista.size = quer
-	_ecra.scale = Vector2(zoom, zoom)
+	_vis_tam = Vector2(quer)
+	if _vista.size != quer * zoom:
+		_vista.size = quer * zoom
+	_mundo.scale = Vector2(zoom, zoom)
+	_luzes.scale = _mundo.scale
+	_olhar.mt.set_shader_parameter("grao", float(zoom))
 	_vinheta.scale = jan / 256.0
 	_posicionar()
 
@@ -727,7 +761,8 @@ func _posicionar() -> void:
 	_centro_alvo = _centro_alvo.clamp(lo, hi) if lo.x <= hi.x and lo.y <= hi.y else centro
 	_tl = centro - vis / 2.0
 	var tli := _tl.floor()
-	_mundo.position = -tli
+	_canto = tli
+	_mundo.position = -tli * zoom
 	_ecra.position = -(_tl - tli) * zoom
 	if _treme > 0.0:
 		_ecra.position += Vector2(sin(_t * 61.0), cos(_t * 53.0)) * zoom * 3.2 * minf(1.0, _treme)
@@ -749,6 +784,8 @@ func _quadro_mundo() -> Rect2:
 
 func ver_mundo(sim: bool) -> void:
 	mundo_todo = sim
+	if m != null and sim:
+		m.gloria["viu_mundo"] = true
 	_ecra.visible = not sim
 	_vinheta.visible = not sim
 	_bruma_mundo.visible = sim
@@ -806,23 +843,25 @@ func _process(delta: float) -> void:
 	if m == null or not ativo:
 		return
 	_t += delta
-	var d := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		d.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		d.x += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		d.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		d.y += 1.0
-	if d == Vector2.ZERO:
+	var eu := m.jogador()
+	_guiar_companhia(eu)
+	if not pausa and m.encontro.is_empty():
+		m.passo(minf(delta, 0.1) * velocidade * RITMO)
+	# como no Bannerlord: se a companhia chegou e ninguém mandou esperar, o tempo fica parado
+	if _sozinho and not _guia and eu != null and not eu.a_andar and eu.caminho.is_empty() and m.encontro.is_empty():
+		_sozinho = false
+		pausa = true
+		mudou.emit()
+	var d := Vector2(float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT)), float(Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_UP)))
+	if d == Vector2.ZERO and not _guia:
 		d = Opcoes.empurrao_das_bordas(get_viewport())
 	if d != Vector2.ZERO and not mundo_todo:
-		_centro_alvo += d.normalized() * 850.0 * delta / zoom
-	centro = centro.lerp(_centro_alvo, 1.0 - exp(-12.0 * delta))
+		seguir = false
+		_centro_alvo += d.normalized() * 700.0 * delta / zoom
+	elif seguir and eu != null and not mundo_todo and (eu.a_andar or _guia):
+		_centro_alvo = _p(eu.x, eu.y)
+	centro = centro.lerp(_centro_alvo, 1.0 - exp(-(7.0 if seguir else 12.0) * delta))
 	_posicionar()
-	if not pausa and m.encontro.is_empty():
-		m.passo(minf(delta, 0.1) * velocidade)
 	_atualizar_fumos(delta)
 	_treme = maxf(0.0, _treme - delta)
 	var hs := float(m.sismo.get("h", -999.0))
@@ -845,7 +884,7 @@ func _process(delta: float) -> void:
 		_bruma_mundo.position = qm.position
 		_bruma_mundo.size = qm.size
 	# com o tempo a correr depressa, o dia e a noite notam-se menos, para o ecrã não andar a piscar
-	_forca_noite = lerpf(_forca_noite, 0.3 if velocidade > 4.0 and not pausa else (0.8 if velocidade > 2.0 else 1.0), 1.0 - exp(-3.0 * delta))
+	_forca_noite = lerpf(_forca_noite, 0.35 if velocidade > 4.0 and not pausa else (0.7 if velocidade > 2.0 else 0.85), 1.0 - exp(-3.0 * delta))
 	_mundo.modulate = Color.WHITE.lerp(cor_da_hora(m.hora_do_dia()), _forca_noite)
 	_ceu.atualizar("limpo" if mundo_todo else m.tempo_em(centro.x, centro.y / KY), zoom, _tl, delta)
 	_luzes.position = _mundo.position
@@ -898,7 +937,7 @@ static func noite(h: float) -> float:
 func _pintar_nuvens(ci: CanvasItem) -> void:
 	if m == null:
 		return
-	var vis := Rect2(-_mundo.position, Vector2(_vista.size))
+	var vis := Rect2(_canto, _vis_tam)
 	var des := Vector2(_t * 7.0, _t * 1.6).floor()
 	ci.draw_texture_rect_region(_nuvem_tex, vis, Rect2(vis.position - des, vis.size))
 	# reflexos a tremeluzir no rio
@@ -919,7 +958,7 @@ func _pintar_luzes(ci: CanvasItem) -> void:
 		_clarao(ci, _p(6540.0, 3960.0) + Vector2(0, -112), 150.0, _lava * (0.55 + 0.12 * sin(_t * 7.0)))
 	if n <= 0.01:
 		return
-	var vis := Rect2(-_mundo.position, Vector2(_vista.size)).grow(420.0)
+	var vis := Rect2(_canto, _vis_tam).grow(420.0)
 	for i in m.pov.size():
 		var p := m.pov[i]
 		if float(p["saque"]) > 0.0 or not m.conhecido(p["x"], p["y"]):
@@ -1004,7 +1043,7 @@ func _atualizar_fumos(delta: float) -> void:
 		var vs := Mundo.PAISAGEM.filter(func(q: Dictionary) -> bool: return q["m"] == "vulcao")
 		var vv: Dictionary = vs[_rng.randi() % vs.size()]
 		_fumos.append({"p": _p(vv["x"], vv["y"]) + Vector2(_rng.randf_range(-16, 16), -118), "t": 0.0, "v": Vector2(_rng.randf_range(4, 9), -_rng.randf_range(12, 18)), "fogo": _rng.randf() < 0.2})
-	var vis := Rect2(-_mundo.position, Vector2(_vista.size)).grow(160.0)
+	var vis := Rect2(_canto, _vis_tam).grow(160.0)
 	for i2 in m.pov.size():
 		var pc := m.pov[i2]
 		var ap := _p(pc["x"], pc["y"])
@@ -1058,6 +1097,51 @@ func _ver_por_baixo() -> void:
 
 # ---------- rato e teclado ----------
 
+## W A S D levam a companhia. O tempo anda enquanto ela anda.
+func _guiar_companhia(eu: Hoste) -> void:
+	if eu == null or mundo_todo or not m.encontro.is_empty() or get_viewport().gui_get_focus_owner() is LineEdit or Input.is_key_pressed(KEY_CTRL) or (painel != null and painel._janela_aberta()):
+		_guia = false
+		return
+	var d := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
+	if d != Vector2.ZERO:
+		_guia = true
+		seguir = true
+		por_a_andar()
+		m.guiar(eu, d)
+	elif _guia:
+		_guia = false
+		m.largar_guia(eu)
+		mudou.emit()
+
+
+## Põe o tempo a andar só enquanto a companhia estiver a caminho.
+func por_a_andar() -> void:
+	if pausa:
+		pausa = false
+		_sozinho = true
+		mudou.emit()
+
+
+## Tecla F: ir atrás do inimigo à vista mais perto.
+func perseguir_perto() -> void:
+	var eu := m.jogador()
+	var melhor: Hoste = null
+	var dm := 1500.0
+	for h in m.hostes:
+		if h.lado != 0 and h.a_vista and h.no_mar == eu.no_mar and m.em_guerra(0, h.lado):
+			var dd := Vector2(h.x, h.y).distance_to(Vector2(eu.x, eu.y))
+			if dd < dm:
+				dm = dd
+				melhor = h
+	if melhor == null:
+		aviso.emit(Lingua.t("Não há inimigos à vista."), 0)
+		return
+	m.mandar_perseguir(eu, melhor)
+	seguir = true
+	por_a_andar()
+	aviso.emit(Lingua.t("A tua hoste vai atrás de %s.") % Lingua.t(melhor.nome), 0)
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if m == null or not ativo:
 		return
@@ -1091,26 +1175,32 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_mandar(b.position)
 	elif ev is InputEventMouseMotion and _arrastar_meio:
 		var mm := ev as InputEventMouseMotion
+		seguir = false
 		_centro_alvo -= mm.relative / zoom
 		centro = _centro_alvo
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		match (ev as InputEventKey).keycode:
 			KEY_SPACE:
 				pausa = not pausa
+				_sozinho = false
 				mudou.emit()
+			KEY_F:
+				perseguir_perto()
 			KEY_1:
+				_sozinho = _sozinho or pausa and m.jogador() != null and m.jogador().a_andar
 				velocidade = 1.0
 				pausa = false
 				mudou.emit()
 			KEY_2:
-				velocidade = 3.0
+				velocidade = 2.5
 				pausa = false
 				mudou.emit()
 			KEY_3:
-				velocidade = 8.0
+				velocidade = 6.0
 				pausa = false
 				mudou.emit()
 			KEY_C:
+				seguir = true
 				centrar_na_hoste()
 			KEY_B:
 				pedir_batedor()
@@ -1148,12 +1238,16 @@ func _mandar(pos: Vector2) -> void:
 		var h := m.hoste(int(por_baixo["hoste"]))
 		if h != null and h.lado != eu.lado:
 			m.mandar_perseguir(eu, h)
+			seguir = true
+			por_a_andar()
 			aviso.emit(Lingua.t("A tua hoste vai atrás de %s.") % Lingua.t(h.nome), 0)
 			mudou.emit()
 			return
 	if por_baixo.has("pov"):
 		var i: int = por_baixo["pov"]
 		m.mandar_para_povoacao(eu, i)
+		seguir = true
+		por_a_andar()
 		aviso.emit(Lingua.t("A caminho de %s.") % Lingua.t(String(m.pov[i]["nome"])), 0)
 		mudou.emit()
 		return
@@ -1161,6 +1255,9 @@ func _mandar(pos: Vector2) -> void:
 	m.mandar(eu, w)
 	if eu.caminho.is_empty():
 		aviso.emit(Lingua.t("Não há caminho até lá."), 0)
+	else:
+		seguir = true
+		por_a_andar()
 	mudou.emit()
 
 
@@ -1297,32 +1394,46 @@ func _pintar_dragao(ci: CanvasItem) -> void:
 		return
 	var p := _p(q.x, q.y)
 	if d["fase"] == "pousa":
-		Campo.desenhar_fera(ci, 20 if fmod(_t, 5.0) > 0.8 else 21, _p(q.x + 90.0, q.y + 40.0), false)
+		Campo.desenhar_fera(ci, 40 if fmod(_t, 2.4) > 1.2 else 41, _p(q.x + 90.0, q.y + 40.0), false)
 		return
 	var al := Dragao.COVIL if int(d["alvo"]) < 0 else m.porta(int(d["alvo"]))
 	var v := (al - q).normalized()
-	var pf := Campo.peca_da_fera(Vector2(v.x, v.y * KY), int(_t * 5.5) % 4)
+	var pf := Campo.peca_da_fera(Vector2(v.x, v.y * KY), int(_t * 9.0) % 8)
 	Campo.desenhar_fera(ci, pf[0], p + Vector2(0, sin(_t * 1.7) * 3.0), pf[1])
 
 
-## As setas de ouro das histórias dos companheiros. Se o sítio estiver fora do ecrã, aponta-se da borda.
+## As setas de ouro: o guia, o trabalho, a palavra dada e as histórias. Se o sítio estiver fora do ecrã, aponta-se da borda.
 func _pintar_missoes(ci: CanvasItem, jan: Vector2, pm: PainelMapa) -> void:
-	for id: String in m.herois:
-		var s := pm.sitio_da_missao(m, id)
+	var primeiro := true
+	for o: Dictionary in pm.objetivos:
+		var s: Vector2 = o["onde"]
 		if s == Vector2.INF:
 			continue
+		var forte := primeiro
+		primeiro = false
 		var e := arte_para_ecra(_p(s.x, s.y) + Vector2(0, -26))
 		var dentro := Rect2(Vector2(90, 90), jan - Vector2(120, 130)).has_point(e)
-		var a := e.clamp(Vector2(100, 100), jan - Vector2(60, 60)).round()
+		var a := e.clamp(Vector2(100, 130), jan - Vector2(60, 60)).round()
 		var y := roundf(sin(_t * 3.0) * 4.0) if dentro else 0.0
-		ci.draw_circle(a + Vector2(0, y), 17.0, Color(0.07, 0.08, 0.10, 0.92))
-		ci.draw_arc(a + Vector2(0, y), 17.0, 0, TAU, 32, Color("f0cd84"), 2.0)
+		var r := 22.0 if forte else 16.0
+		var ouro := Color("ffd766") if forte else Color("d8b878")
+		if forte:
+			ci.draw_arc(a + Vector2(0, y), r + 5.0 + 4.0 * fposmod(_t, 1.0), 0, TAU, 32, Color(1.0, 0.84, 0.4, 0.7 * (1.0 - fposmod(_t, 1.0))), 3.0)
+		ci.draw_circle(a + Vector2(0, y), r, Color(0.07, 0.08, 0.10, 0.92))
+		ci.draw_arc(a + Vector2(0, y), r, 0, TAU, 32, ouro, 2.5)
 		if dentro:
-			ci.draw_colored_polygon(PackedVector2Array([a + Vector2(-7, y + 16), a + Vector2(7, y + 16), a + Vector2(0, y + 27)]), Color("f0cd84"))
+			ci.draw_colored_polygon(PackedVector2Array([a + Vector2(-8, y + r - 1), a + Vector2(8, y + r - 1), a + Vector2(0, y + r + 12)]), ouro)
 		else:
 			var u := (e - a).normalized()
-			ci.draw_colored_polygon(PackedVector2Array([a + u.orthogonal() * 7.0 + u * 17.0, a - u.orthogonal() * 7.0 + u * 17.0, a + u * 28.0]), Color("f0cd84"))
-		Ui.desenhar_icone(ci, Herois.H[id]["ic"], Rect2(a + Vector2(-11, y - 11), Vector2(22, 22)), Color("ffe2a0"))
+			ci.draw_colored_polygon(PackedVector2Array([a + u.orthogonal() * 8.0 + u * r, a - u.orthogonal() * 8.0 + u * r, a + u * (r + 13.0)]), ouro)
+		Ui.desenhar_icone(ci, o["ic"], Rect2(a + Vector2(-r * 0.62, y - r * 0.62), Vector2(r, r) * 1.24), Color("ffe9b0"))
+		if forte:
+			var tx := Objetivos.longe(m, s)
+			var ft := Tema.texto_forte
+			var w := ft.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			var pt := (a + Vector2(-w / 2.0, y - r - 9.0)).clamp(Vector2(8, 20), jan - Vector2(w + 8, 8))
+			ci.draw_string_outline(ft, pt, tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color(0.05, 0.05, 0.08, 0.9))
+			ci.draw_string(ft, pt, tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("ffe9b0"))
 
 
 func _pintar_batedor(ci: CanvasItem, atlas: Texture2D, b: Dictionary) -> void:
@@ -1369,7 +1480,7 @@ func _pintar_moinho(ci: CanvasItem, w: Vector2) -> void:
 
 
 func _pintar_hoste(ci: CanvasItem, atlas: Texture2D, h: Hoste) -> void:
-	var base := _p(h.x, h.y).round()
+	var base := (_p(h.x, h.y) * zoom).round() / zoom
 	var eq: Dictionary = Tema.EQUIPAS[h.lado]
 	var sel := h.lado == 0 and escolhida
 	var baixo: bool = int(por_baixo.get("hoste", -1)) == h.id

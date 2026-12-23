@@ -30,13 +30,17 @@ Não é preciso instalar mais nada.
 | Shift | junta a ordem às anteriores |
 | Z X C V | formação: linha, parede de escudos, quadrado, cunha |
 | Q · E | postura defensiva · agressiva (outra vez para voltar à normal) |
-| T · R · F | parar · correr · arqueiros: suster o fogo |
+| F · Shift F | atacar o inimigo mais perto (ou o que está debaixo do rato) · carregar a correr |
+| B · N | dar a volta e atacar de flanco · recuar sem virar costas |
+| T · R · Y | parar · correr · arqueiros: suster o fogo |
+| F1 a F10 | os poderes dos companheiros |
 | Espaço | começar / pausa (em Marechal não se dão ordens em pausa) |
-| 1 2 3 4 | velocidade: metade, normal, dobro, quatro vezes |
+| 1 a 9 · Tab | escolher a unidade com esse número · a seguinte |
+| + · − | velocidade da batalha |
 | Roda do rato | aproximar e afastar |
 | W A S D, setas, botão do meio | mover a câmara |
 | H · Esc | ajuda · largar a escolha / menu de pausa |
-| F11 · M · F3 | ecrã inteiro · som ligado/desligado · mostrar imagens por segundo |
+| F11 · M · F12 | ecrã inteiro · som ligado/desligado · mostrar imagens por segundo |
 | K | ligar/desligar a cor da hoste aos pés de cada soldado |
 
 Nas **Opções** (menu principal ou pausa) escolhe-se a língua (o jogo abre em inglês; também há português), o volume do som e se o rato nas bordas do ecrã move a câmara; também lá estão os controlos.
@@ -45,14 +49,16 @@ Nas **Opções** (menu principal ou pausa) escolhe-se a língua (o jogo abre em 
 
 No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, à porta de uma aldeia. Dois continentes, ilhas, oito reinos (Aldermar, Korvath, Skjold, Helara, Rio Dourado, Harmonia Eterna, a República de Serenna e a República dos Corsários) e bandos de salteadores.
 
-- Clique direito no chão para andar, numa povoação para lá ir, em alguém para ir atrás. Espaço pausa, 1/2/3 muda a velocidade. **M** (ou a roda do rato até ao fim) mostra o mundo inteiro com as rotas de comércio.
+- **W A S D** levam a companhia, e o tempo só anda enquanto ela anda (`Mapa._sozinho`). Clique direito no chão para andar, numa povoação para lá ir, em alguém para ir atrás. Espaço pausa, 1/2/3 muda a velocidade. **M** (ou a roda do rato até ao fim) mostra o mundo inteiro com as rotas de comércio.
 - Nas povoações alista-se gente, compra-se barato para vender caro noutro reino, arranjam-se trabalhos e, nos portos, navios. Paga-se soldo todos os dias.
 - Com navios que cheguem para todos, embarca-se em qualquer praia. No mar as batalhas são entre navios: abalroar, abordar, atirar de longe, e navios de fogo. O vento conta.
 - **Distritos:** cada cidade tem os seus (mercado, templo, quartel, forja, celeiro, porto, estaleiro, bairro nobre), de nível 0 a 3, todos à vista no mapa. As cidades crescem para fora das muralhas quando prosperam. Nas terras que forem tuas, és tu que constróis (duplo clique para governar de longe).
 - **Cercos:** na janela de uma cidade, "Cerco": faz escadas, aríete e trabucos, espera pela fome ou assalta. No assalto só se entra pela porta, pelas escadas e pelas brechas. Se te cercarem uma terra, escolhes o que sacrificar.
 - **Assaltos:** a muralha tem volume e é diferente em cada povo. O aríete anda até à porta e arromba-a, a torre e as escadas encostam e a tropa sobe, os trabucos atiram pedras e abrem mais uma brecha.
 - **Vida na cidade** (duplo clique numa cidade tua, "Daily life"): a Grande Fogueira ao meio e três anéis de lotes. Constróis, distribuis gente, juntas comida e lenha para o inverno, decides casos, fazes promessas. Se a zanga chegar ao fim, perdes a cidade.
-- **Saber** (F3): três árvores (técnica, cultura, governo). **Leis** (F4): aguentar, e depois ordem ou fé. **Heróis** (F1): os dez companheiros têm nome, feitio e três habilidades, e podem governar cidades.
+- **Trabalhos, cartas, poderes, crónica e passagens** (0.8): as regras estão em trabalhos.gd, cartas.gd, poderes.gd, cronica.gd e comercio.gd (`embarcar`). O que o jogador tem em mãos junta-se em objetivos.gd, e o tutorial está em guia.gd (mapa) e aulas.gd (primeira batalha). O ritmo do mapa é `Mapa.RITMO` (horas por segundo) e `Mundo.MARCHA`; o da batalha é `Campo.RITMO`.
+- **Fronteiras:** `python3 ferramentas/fronteiras.py` dá cada quadrado do mapa à povoação mais perto a pé. Quem manda nela manda no quadrado, por isso as fronteiras mudam com as guerras.
+- **Saber** (F4): três árvores (técnica, cultura, governo). **Leis** (F5): aguentar, e depois ordem ou fé. **Heróis** (F1): os dez companheiros têm nome, feitio e três habilidades, e podem governar cidades.
 - **Eleições em Serenna:** compra votos nos cinco bairros e chega a doge. **Cartas de corso:** Porto Fortuna paga por cada navio do reino que escolheres.
 - **Defesa:** quando cercam uma cidade tua, podes comandar a muralha do lado de dentro. Há caldeirões de óleo por cima das passagens (tecla G ou clique).
 - **Histórias, família, espiões e glória:** missoes.gd, dinastia.gd, espias.gd e vitoria.gd. O dragão está em dragao.gd (no mapa) e fera.gd (na batalha). Os primeiros passos do jogador novo estão em guia.gd.
@@ -68,7 +74,7 @@ O mundo é feito por `python3 ferramentas/mundo.py` a partir de `ferramentas/pla
 
 A interface tem três estilos, e cada um quer dizer uma coisa: **crónica** (pergaminho) é o mapa e as pessoas, **vitral** é o que fica para sempre (saber, leis, glória, grandes notícias) e **salão** (couro e ferro) é a guerra. Quem constrói um painel chama primeiro `Tema.usar("cronica")`, `"vitral"` ou `"salao"`. As imagens estão em `imagens/ui` e saem de `python3 ferramentas/moldes/gerar_moldes.py` (precisa de numpy, scipy, Pillow e cairocffi); os retratos saem de `retratos.py` e as miniaturas das histórias de `cenas.py`. Para refazer só uma peça: `gerar_moldes.py fitas "fino('salao')"`.
 
-As cidades, os monumentos, as serras e os navios são construídos em cubinhos por programas em C (`capital.c`, `cidades.c`, `monumentos.c`, `serras.c`, `navios.c`, com peças comuns em `obra.h`) e fotografados em pixel art com `python3 ferramentas/gerar_imagens.py`. Os bonecos de cada reino saem de `scripts/testes/fazer_folhas.gd`.
+As cidades, os monumentos, as serras e os navios são construídos em cubinhos por programas em C (`capital.c`, `cidades.c`, `monumentos.c`, `serras.c`, `navios.c`, com peças comuns em `obra.h`) e fotografados em pixel art com `python3 ferramentas/gerar_imagens.py`. O dragão é modelado à parte em `dragao.c` e sai de `python3 ferramentas/gerar_dragao.py`; as miniaturas da crónica saem de `ferramentas/moldes/cronica.py`. Os bonecos de cada reino saem de `scripts/testes/fazer_folhas.gd`.
 
 ## O que está onde
 
@@ -95,7 +101,7 @@ scripts/
     pecas_ui.gd              lacres, medalhas, retratos, iniciais, barras, botões
   testes/                  ferramentas para quem desenvolve (não fazem parte do jogo)
 sons/                      os sons, feitos por síntese (ferramentas/gerar_sons.py). Troca um .wav pelo teu com o mesmo nome.
-fontes/                    Uncial Antiqua, Almendra, Alegreya, Texturina, Pirata One, Grenze Gotisch e Alegreya Sans, todas OFL
+fontes/                    Uncial Antiqua, Almendra, Alegreya, Texturina, Grenze Gotisch e Alegreya Sans, todas OFL
                            os ícones da interface são de game-icons.net (CC BY 3.0): autores em fontes/CREDITOS-ICONES.txt
 docs/design.md             o documento de design do jogo inteiro
 ```

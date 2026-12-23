@@ -161,7 +161,7 @@ func abas(lista: Array, ativa: String) -> void:
 		var cor: int = Ui.FITA[a[4]] if a.size() > 4 else k % ordem.size()
 		var sel := id == ativa
 		var b := Ui._vazio("", Vector2(ABA - (0.0 if sel else 14.0), 50))
-		b.position = Vector2(0, k * 58.0)
+		b.position = Vector2(0, k * minf(58.0, 560.0 / lista.size()))
 		b.size = b.custom_minimum_size
 		b.pressed.connect(func() -> void: escolheu.emit(id))
 		var q: Quadro = b.get_meta("q")

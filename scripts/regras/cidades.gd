@@ -619,6 +619,7 @@ static func tomar(m: Mundo, i: int) -> void:
 	if antes > 0 and antes < Mundo.PIRATAS:
 		m.mudar_relacao(antes, -30.0)
 	contas_do_comercio(m)
+	Cronica.nota(m, "tomada", "%s é nossa", "As portas abriram-se ao fim da tarde. A gente de %s espreitava pelas janelas, a ver se tínhamos chifres.", [p["nome"]], [p["nome"]])
 
 
 # ---------- diplomacia ----------

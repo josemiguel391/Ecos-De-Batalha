@@ -120,6 +120,72 @@ static func depois_da_luta(m: Mundo, ganhou: bool, duro: float) -> void:
 			return
 
 
+# ---------- ganhar a confiança de alguém ----------
+
+const GOSTA := {"batalha": "vencer batalhas", "ruina": "visitar ruínas e monumentos", "curar": "ver gente curada", "obra": "construir", "ouro": "dias que dão lucro", "festa": "festas, casamentos e convites", "mar": "vitórias no mar", "bencao": "bênçãos e templos", "corso": "espiar, enganar e fazer corso"}
+const COPO := 15
+const PRENDA := 120
+const ESPERA := {"copo": 48.0, "prenda": 144.0, "festa": 240.0}
+const DIZ := {
+	"brites": ["Se um dia eu recuar, vê primeiro se não caí.", "O meu pai dizia que eu ia acabar mal. Ainda não acabei."],
+	"tome": ["Há três pegadas atrás de nós desde ontem. Não te viras.", "Gosto de sítios onde ninguém fala."],
+	"inacia": ["Lavaste as mãos? Mostra. Mostra-as outra vez.", "Já cosi reis e já cosi porcos. O porco agradeceu."],
+	"baltasar": ["Este copo não está direito. A mesa também não.", "Uma ponte é uma promessa. Eu quebrei uma."],
+	"leonor": ["Deves-me este copo. Já o escrevi.", "O ouro não fala, mas eu oiço-o."],
+	"gil": ["Na minha versão, és mais alto.", "Rimei o teu nome com «vitória». Não perguntes como."],
+	"zuleima": ["O mar perguntou por ti. Eu disse que estavas mais gordo.", "Em terra, o chão nunca me responde."],
+	"ursel": ["Hum.", "Está ali uma galinha. Não faças movimentos bruscos."],
+	"bento": ["Deus perdoa. Eu aponto.", "Baralha tu, que a mim ninguém deixa."],
+	"xica": ["Qual das minhas caras preferes? Essa não é minha.", "Tens a bolsa no outro bolso. Agora."],
+}
+
+
+static func pode_mimar(m: Mundo, id: String, q: String) -> bool:
+	return m.hora - float(m.gloria.get("m_%s_%s" % [q, id], -999.0)) >= float(ESPERA[q])
+
+
+static func _mimo(m: Mundo, id: String, q: String, quanto: float) -> void:
+	m.gloria["m_%s_%s" % [q, id]] = m.hora
+	m.gloria["mimou"] = true
+	var antes := float(m.herois[id]["leal"])
+	m.herois[id]["leal"] = minf(100.0, antes + quanto)
+	if antes < Poderes.ABRE and antes + quanto >= Poderes.ABRE:
+		m._ev({"tipo": "heroi", "ic": Poderes.P[id]["ic"], "texto": m.L("%s confia em ti. Poder novo nas batalhas: %s") % [m.L(H[id]["nome"]), m.L(Poderes.P[id]["nome"])]})
+
+
+## Um copo e dois dedos de conversa. Devolve o que a pessoa diz.
+static func copo(m: Mundo, id: String) -> String:
+	if not pode_mimar(m, id, "copo") or m.jogador().ouro < COPO:
+		return ""
+	m.jogador().ouro -= COPO
+	_mimo(m, id, "copo", 5.0)
+	return m.L(DIZ[id][m.rng.randi() % 2])
+
+
+static func prenda(m: Mundo, id: String) -> bool:
+	if not pode_mimar(m, id, "prenda") or m.jogador().ouro < PRENDA:
+		return false
+	m.jogador().ouro -= PRENDA
+	_mimo(m, id, "prenda", 13.0)
+	return true
+
+
+static func custo_festa(m: Mundo) -> int:
+	return 40 + m.jogador().homens() * 2
+
+
+static func festa(m: Mundo) -> bool:
+	if not pode_mimar(m, "", "festa") or m.jogador().ouro < custo_festa(m):
+		return false
+	m.jogador().ouro -= custo_festa(m)
+	m.gloria["m_festa_"] = m.hora
+	for id: String in m.herois:
+		_mimo(m, id, "festa_", 7.0)
+	viu(m, "festa", 6.0)
+	m._ev({"tipo": "heroi", "ic": "lyre", "texto": m.L("Houve festa à volta da fogueira. O Gil cantou, e quase ninguém se queixou.")})
+	return true
+
+
 static func dia(m: Mundo, pagos: bool) -> void:
 	for id: String in m.herois.keys():
 		var h: Dictionary = m.herois[id]

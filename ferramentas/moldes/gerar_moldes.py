@@ -187,11 +187,6 @@ def janelas():
     for nome,cs,cf,ic,ci_ in [('dragao',['rubi','vinho','lacre','ambar'],['ambar','rubi'],'dragon-head','lacreneg'),('vitoria',['azul','turq','azul','verde'],['ambar','ouro'],'laurels','ouro'),('sucessao',['azul','ametista','azul'],['ambar','ametista'],'crown','ouro'),('fim',['pedraneg','azul','ametista'],['azul','pedraneg'],'tombstone','pedra'),('coracao',['vinho','rubi','ametista'],['ambar','rubi'],'hearts','rubi'),('livro',['azul','turq','ametista'],['ambar','turq'],'open-book','osso')]:
         p=novo(); x,y,w,h=30,24,132,190; b=ogiva(p,x,y,w,h); s=nd.gaussian_filter(b.astype(np.float32),12); panos(p,b,len(nome)*3,cs,44,.15,(x+w/2,y+92)); cx,cy=x+w/2,y+94; a=disco(cx,cy,48); panos(p,a,len(nome),cf,22,.6,(cx,cy)); o=disco(cx,cy,50)&~disco(cx,cy,47); mat(p,o,bisel(o,1.5),'ouro',base=3.6,cont='0b0a12')
         k=icone(ic,cx-34,cy-34,68); ch(p,nd.binary_dilation(k,iterations=2),'0b0a12'); mat(p,k,bisel(k,4)*1.1+ruido(6,3)*1.4,ci_,base=2.9,cont=None); f=b&(yy>=y+h-22); panos(p,f,5,[cs[0],cs[1]],14,.2); ch(p,b&(np.abs(yy-(y+h-22))<1.2),'c99532'); guardar(p,'vitral_'+nome,x-14,y-18,w+28,h+34)
-def glorias():
-    """as quatro janelas da glória, que se acendem conforme te aproximas de ganhar"""
-    for nome,cs,cf,ic,ci_ in [('conquista',['rubi','vinho','lacre'],['ambar','rubi'],'castle','pedra'),('comercio',['turq','azul','turq'],['ambar','turq'],'trade','carvalho'),('cultura',['ametista','azul','vinho'],['ambar','ametista'],'lyre','ouro'),('doge',['azul','verde','turq'],['ambar','verde'],'crown','ouro')]:
-        p=novo(); x,y,w,h=30,24,106,158; b=ogiva(p,x,y,w,h,6); panos(p,b,len(nome)*5+3,cs,34,.15,(x+w/2,y+78)); cx,cy=x+w/2,y+80; a=disco(cx,cy,38); panos(p,a,len(nome)+2,cf,17,.6,(cx,cy)); o=disco(cx,cy,40)&~disco(cx,cy,37); mat(p,o,bisel(o,1.5),'ouro',base=3.6,cont='0b0a12')
-        k=icone(ic,cx-27,cy-27,54); ch(p,nd.binary_dilation(k,iterations=2),'0b0a12'); mat(p,k,bisel(k,4)*1.1+ruido(6,3)*1.4,ci_,base=2.9,cont=None); f=b&(yy>=y+h-18); panos(p,f,5,[cs[0],cs[1]],11,.2); ch(p,b&(np.abs(yy-(y+h-18))<1.2),'c99532'); guardar(p,'vitral_'+nome,x-12,y-14,w+24,h+28)
 def estatuas():
     for nome,cav in(('cavaleiro',False),('morte',True)):
         p=novo(); estatua(p,70,330,True,cav); guardar(p,'estatua_'+nome,16,26,110,312)
@@ -262,7 +257,7 @@ def tinta():
 def tudo():
     for e in('cronica','vitral','salao'):
         grande(e); fino(e); [placa(e,s) for s in('normal','hover','escolhido','desligado','principal')]; [cartao(e,s) for s in('','sim','nao','alerta')]
-    rolo_(); fitas(); vidros(); lacres(); iniciais(); livro(); folha_(); bicho(); muralha(); aros(); janelas(); glorias(); estatuas(); relogio(); tinta()
+    rolo_(); fitas(); vidros(); lacres(); iniciais(); livro(); folha_(); bicho(); muralha(); aros(); janelas(); estatuas(); relogio(); tinta()
 if __name__=='__main__':
     if len(sys.argv)>1: [eval(a if '(' in a else a+'()') for a in sys.argv[1:]]
     else: tudo()

@@ -24,6 +24,7 @@ signal ordem_dada(texto: String)             ## uma ordem do jogador, já em pal
 const KY := Chao.KY
 const ALT_PX := Chao.ALT_PX
 const PASSO := 1.0 / 60.0
+const RITMO := 0.8                ## a batalha anda um pouco mais devagar do que o relógio, para dar tempo de pensar
 const MARGEM_X := 300.0
 const MARGEM_CIMA := 270.0
 const MARGEM_BAIXO := 290.0
@@ -65,6 +66,7 @@ var _sobre: Tela
 
 var _centro_alvo := Vector2.ZERO
 var _tl := Vector2.ZERO           ## canto do ecrã, em pixels de arte
+var _vis_tam := Vector2(720, 405)  ## tamanho do que se vê, em pixels de arte
 var _vis := Rect2()               ## o que se vê, em pixels de arte
 var _acum := 0.0
 var _t := 0.0                     ## relógio do ecrã (anda mesmo em pausa)
@@ -730,7 +732,7 @@ static func peca_da_fera(a: Vector2, quadro: int) -> Array:
 		d = 4
 	elif g < -0.42:
 		d = 3
-	return [d * 4 + quadro, virar]
+	return [d * 8 + quadro % 8, virar]
 
 
 static func desenhar_fera(ci: CanvasItem, k: int, p: Vector2, virar: bool, cor: Color = Color.WHITE, esc: float = 1.0) -> void:
@@ -747,14 +749,14 @@ func _pintar_fera(ci: CanvasItem) -> void:
 	var k := 0
 	var vira: bool = float(d["dir"]) < 0.0
 	if d["fase"] == "morta":
-		k = 22 if chao else 2
+		k = 44 if chao else 2
 	elif chao:
-		k = 21 if fmod(b.tempo, 2.6) < 0.7 else 20
+		k = (42 + int(b.tempo * 6.0) % 2) if fmod(b.tempo, 4.2) < 1.3 else (41 if fmod(b.tempo, 1.6) < 0.8 else 40)
 	else:
 		var v := Vector2(d["dx"], d["dy"])
 		if d["fase"] in ["ronda", "foge"]:
 			v = Vector2(-sin(float(d["ang"])) * 560.0, cos(float(d["ang"])) * 300.0) if d["fase"] == "ronda" else Vector2(0, -1)
-		var pf := peca_da_fera(Vector2(v.x, v.y * KY), int(b.tempo * (6.5 if d["fase"] != "cospe" else 4.0)) % 4)
+		var pf := peca_da_fera(Vector2(v.x, v.y * KY), int(b.tempo * (11.0 if d["fase"] != "cospe" else 6.5)) % 8)
 		k = pf[0]
 		vira = pf[1]
 	desenhar_fera(ci, k, p, vira)
@@ -842,9 +844,12 @@ func _ajustar_ecra() -> void:
 	zoom_min = clampi(ceili(maxf(jan.x / arte_tam.x, jan.y / arte_tam.y)), 1, ZOOM_MAX)
 	zoom = clampi(zoom, zoom_min, ZOOM_MAX)
 	var quer := Vector2i(ceili(jan.x / zoom) + 2, ceili(jan.y / zoom) + 2)
-	if _vista.size != quer:
-		_vista.size = quer
-	_ecra.scale = Vector2(zoom, zoom)
+	# pinta-se logo à escala do ecrã: os desenhos têm pontos grandes, mas andam a passo de pixel e não aos saltos
+	_vis_tam = Vector2(quer)
+	if _vista.size != quer * zoom:
+		_vista.size = quer * zoom
+	_mundo.scale = Vector2(zoom, zoom)
+	_olhar.mt.set_shader_parameter("grao", float(zoom))
 	_vinheta.scale = jan / 256.0
 	_sol.scale = jan / 256.0
 
@@ -913,12 +918,12 @@ func _posicionar_camara() -> void:
 		centro.y = arte_org.y + arte_tam.y / 2.0
 	_tl = centro - vis / 2.0
 	var tli := _tl.floor()
-	_mundo.position = -tli
+	_mundo.position = -tli * zoom
 	var treme := Vector2.ZERO
 	if _tremor > 0.0:
 		treme = Vector2(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 1.0)) * zoom * minf(1.0, _tremor * 5.0)
 	_ecra.position = -(_tl - tli) * zoom + treme
-	_vis = Rect2(tli, Vector2(_vista.size))
+	_vis = Rect2(tli, _vis_tam)
 
 
 func _zoom_em(pos: Vector2, sentido: int) -> void:
@@ -987,7 +992,7 @@ func _process(delta: float) -> void:
 	var dt_jogo := 0.0
 	var t0 := Time.get_ticks_usec()
 	if not pausa and b.comecou:
-		_acum += delta * velocidade
+		_acum += delta * velocidade * RITMO
 		var passos := 0
 		while _acum >= PASSO and passos < 12:
 			b.passo(PASSO)
@@ -1080,10 +1085,10 @@ func _ler_eventos() -> void:
 					_dizer(ex, ey, Lingua.t("Carga!"), "bom" if meu else "mau")
 				if e["cav"] and _vis.grow(40.0).has_point(_p(ex, ey)):
 					_tremor = 0.22
-				som.emit("carga" if e["cav"] else "pancada_1", ex, ey, 0.9)
+				som.emit("carga" if e["cav"] else "escudo", ex, ey, 0.9)
 			"flanco":
 				_dizer(ex, ey, Lingua.t("Pela retaguarda!") if int(e["zona"]) == Contacto.RETAGUARDA else Lingua.t("Pelo flanco!"), "bom" if meu else "mau")
-				som.emit("pancada_2", ex, ey, 0.8)
+				som.emit("escudo", ex, ey, 0.8)
 			"fuga":
 				_dizer(ex, ey, Lingua.t("Em fuga!"), "mau" if meu else "bom")
 				som.emit("fuga" if meu else "brado", ex, ey, 0.75)
@@ -1118,7 +1123,7 @@ func _ler_eventos() -> void:
 				if meu:
 					aviso.emit(Lingua.t("%s ficaram sem flechas.") % u.nome, 0)
 			"pancada":
-				som.emit("pancada_1", ex, ey, 1.0)
+				som.emit("estrondo", ex, ey, 1.0)
 				som.emit("tambor", ex, ey, 0.5)
 				_tremor = maxf(_tremor, 0.14)
 				for _k2 in 5:
@@ -1142,13 +1147,20 @@ func _ler_eventos() -> void:
 			"ardeu":
 				_dizer(ex, ey, Lingua.t("A máquina arde!"), "bom" if meu else "mau")
 				som.emit("brado", ex, ey, 0.7)
+			"poder":
+				var pd: Dictionary = Poderes.P[e["id"]]
+				_dizer(ex, ey, Lingua.t(String(pd["nome"])), "grande")
+				som.emit("fogo" if e["id"] == "xica" else ("salva" if e["id"] == "zuleima" else "brado"), ex, ey, 1.0)
+				_pings.append({"x": ex, "y": ey, "t": 0.0, "cor": COR_SEL})
+				for _kp in 14:
+					_puf(ex + _rng.randf_range(-60.0, 60.0), ey + _rng.randf_range(-20.0, 20.0), 1.4)
 			"fera":
 				match String(e["o"]):
 					"desce":
 						_dizer(ex, ey, Lingua.t("O dragão desce!"), "mau")
-						som.emit("trompa_longe", ex, ey, 0.7)
+						som.emit("rugido", ex, ey, 1.0)
 					"fogo":
-						som.emit("carga", ex, ey, 1.0)
+						som.emit("fogo", ex, ey, 1.0)
 						_tremor = maxf(_tremor, 0.3)
 					"chama":
 						for _k6 in 9:
@@ -1157,7 +1169,7 @@ func _ler_eventos() -> void:
 					"pousa":
 						_dizer(ex, ey, Lingua.t("Pousou! Agora!"), "grande")
 						_tremor = 0.4
-						som.emit("pancada_2", ex, ey, 1.0)
+						som.emit("estrondo", ex, ey, 1.0)
 						for _k7 in 20:
 							_puf(ex + _rng.randf_range(-70.0, 70.0), ey + _rng.randf_range(-20.0, 30.0), 1.6)
 					"seta":
@@ -1170,10 +1182,10 @@ func _ler_eventos() -> void:
 					"foge":
 						aviso.emit(Lingua.t("O dragão fugiu, ferido."), 0)
 			"trabuco":
-				som.emit("salva", ex, ey, 0.8)
+				som.emit("trabuco", ex, ey, 0.9)
 			"pedra":
 				_tremor = maxf(_tremor, 0.25)
-				som.emit("pancada_2", ex, ey, 1.0)
+				som.emit("estrondo", ex, ey, 1.0)
 				for _k4 in 12:
 					_puf(ex + _rng.randf_range(-26.0, 26.0), ey + _rng.randf_range(-14.0, 14.0), 1.5)
 			"colapso":
@@ -1596,8 +1608,8 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			elif oyv > 0.0:
 				vista = 1
 			var idx := ((base_i + tvari[i]) * 4 + vista) * 4 + pose
-			var px := roundf(axp) - Figuras.PE.x
-			var py := roundf(ayp) - Figuras.PE.y - salto
+			var px := roundf(axp * zoom) / zoom - Figuras.PE.x
+			var py := roundf(ayp * zoom) / zoom - Figuras.PE.y - salto
 			_dx[k] = px
 			_dy[k] = py
 			_dsx[k] = (idx % Figuras.COLUNAS) * Figuras.CL
@@ -1912,7 +1924,7 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 				ci.draw_string(Tema.texto_forte, ro.position + Vector2(18, -5), "G", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("ffd77a"))
 	if not montra and not b.fera.is_empty():
 		var lb := 420.0
-		var rb := Rect2(roundf((jan.x - lb) / 2.0), 78, lb, 12)
+		var rb := Rect2(roundf((jan.x - lb) / 2.0), 98, lb, 12)
 		ci.draw_string_outline(Tema.pixel, rb.position + Vector2(0, -6), Lingua.t("O dragão de Vharn"), HORIZONTAL_ALIGNMENT_CENTER, lb, 16, 5, Color(0.04, 0.05, 0.07, 0.9))
 		ci.draw_string(Tema.pixel, rb.position + Vector2(0, -6), Lingua.t("O dragão de Vharn"), HORIZONTAL_ALIGNMENT_CENTER, lb, 16, Color("ffb27a"))
 		ci.draw_rect(rb, Color("0b0e12"))
@@ -1990,14 +2002,20 @@ func _unhandled_input(ev: InputEvent) -> void:
 		match k.keycode:
 			KEY_SPACE:
 				alternar_pausa()
-			KEY_1:
-				por_velocidade(0.5)
-			KEY_2:
-				por_velocidade(1.0)
-			KEY_3:
-				por_velocidade(2.0)
-			KEY_4:
-				por_velocidade(4.0)
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				_tecla_unidade(int(k.keycode) - KEY_1, k.ctrl_pressed or k.shift_pressed)
+			KEY_PLUS, KEY_EQUAL, KEY_KP_ADD, KEY_PERIOD:
+				_mudar_ritmo(1)
+			KEY_MINUS, KEY_KP_SUBTRACT, KEY_COMMA:
+				_mudar_ritmo(-1)
+			KEY_TAB:
+				_proxima_unidade()
+			KEY_F:
+				ordem_atacar_perto(k.shift_pressed)
+			KEY_B:
+				ordem_flanquear()
+			KEY_N:
+				ordem_recuar()
 			KEY_G:
 				verter_oleo()
 			KEY_H:
@@ -2020,7 +2038,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ordem_parar()
 			KEY_R:
 				ordem_correr()
-			KEY_F:
+			KEY_Y:
 				ordem_fogo()
 			KEY_Z:
 				ordem_formacao(Unidade.LINHA)
@@ -2276,6 +2294,99 @@ func minhas() -> Array[Unidade]:
 		if u.lado == 0 and b.pode_receber_ordens(u):
 			out.append(u)
 	return out
+
+
+## Teclas 1 a 9: a unidade com esse número. Outra vez a mesma tecla: a câmara vai ter com ela.
+func _tecla_unidade(k: int, juntar: bool) -> void:
+	var meus := b.unidades.filter(func(u: Unidade) -> bool: return u.lado == 0)
+	if k >= meus.size() or meus[k].estado == Unidade.FORA:
+		return
+	if sel.size() == 1 and sel[0] == meus[k].id and not juntar:
+		centrar_em(meus[k])
+	escolher(meus[k].id, juntar)
+
+
+func _proxima_unidade() -> void:
+	var meus := b.unidades.filter(func(u: Unidade) -> bool: return u.lado == 0 and u.estado == Unidade.OK)
+	if meus.is_empty():
+		return
+	var i := 0
+	for j in meus.size():
+		if sel.size() == 1 and meus[j].id == sel[0]:
+			i = (j + 1) % meus.size()
+	escolher(meus[i].id, false)
+	centrar_em(meus[i])
+
+
+func _mudar_ritmo(d: int) -> void:
+	var vs := [0.5, 1.0, 2.0, 4.0]
+	por_velocidade(vs[clampi(vs.find(velocidade) + d, 0, 3)])
+
+
+## Sem ninguém escolhido, a ordem é para toda a gente.
+func _escolhidas_ou_todas() -> Array[Unidade]:
+	if sel.is_empty():
+		for u in b.unidades:
+			if u.lado == 0 and u.estado == Unidade.OK and not u.e_general:
+				sel.append(u.id)
+		selecao_mudou.emit()
+	return minhas()
+
+
+## O inimigo a atacar: o que está debaixo do rato, ou o mais perto de cada um.
+func _alvo_de(u: Unidade) -> Unidade:
+	if hover >= 0 and b.unidades[hover].lado == 1 and b.unidades[hover].estado != Unidade.FORA:
+		return b.unidades[hover]
+	var melhor: Unidade = null
+	var dm := INF
+	for e in b.unidades:
+		if e.lado == 1 and e.estado == Unidade.OK and Batalha.dist(u, e) < dm:
+			dm = Batalha.dist(u, e)
+			melhor = e
+	return melhor
+
+
+## F: atacar. Shift e F: carregar a correr.
+func ordem_atacar_perto(carga: bool = false) -> void:
+	if not _posso():
+		return
+	var us := _escolhidas_ou_todas()
+	var nome := ""
+	for u in us:
+		var e := _alvo_de(u)
+		if e != null and b.mandar_atacar(u, e.id, carga or u.correr):
+			nome = e.nome
+			_pings.append({"x": e.x, "y": e.y, "t": 0.0, "cor": COR_ALVO})
+	if nome != "":
+		_registar_ordem(us, (Lingua.t("carregar sobre %s") if carga else Lingua.t("atacar %s")) % (nome if us.size() == 1 else Lingua.t("o inimigo mais perto")))
+		som.emit("trompa_carga" if carga else "ordem", centro.x, centro.y / KY, 0.7)
+
+
+## B: dar a volta e entrar pelo flanco.
+func ordem_flanquear() -> void:
+	if not _posso():
+		return
+	var us := _escolhidas_ou_todas()
+	for u in us:
+		var e := _alvo_de(u)
+		if e == null:
+			continue
+		var f := b.ponto_flanco(u, e, false)
+		b.mandar_mover(u, f["x"], f["y"], false, 0.0, true)
+		b.mandar_atacar(u, e.id, true, true)
+		_pings.append({"x": f["x"], "y": f["y"], "t": 0.0, "cor": COR_SEL})
+	_registar_ordem(us, Lingua.t("dar a volta e atacar de flanco"))
+	som.emit("ordem", centro.x, centro.y / KY, 0.7)
+
+
+## N: recuar um pouco, sempre de frente para o inimigo.
+func ordem_recuar() -> void:
+	if not _posso():
+		return
+	var us := minhas()
+	for u in us:
+		b.mandar_mover(u, u.x - cos(u.dir) * 130.0, u.y - sin(u.dir) * 130.0, true, u.dir, false)
+	_registar_ordem(us, Lingua.t("recuar"))
 
 
 func _posso() -> bool:

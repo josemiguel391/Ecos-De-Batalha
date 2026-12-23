@@ -196,4 +196,4 @@ static func escolher(m: Mundo, id: String, k: int) -> void:
 				break
 		if n > 0 and eu.unidades.size() < 9:
 			eu.unidades.append({"tipo": "lanceiros", "nome": "Lobos da Vala", "homens": n, "max": Tipos.de("lanceiros").homens})
-	m._ev({"tipo": "missao", "ic": Herois.H[id]["ic"], "heroi": id, "texto": m.L(op[2])})
+	m._ev({"tipo": "missao", "ic": Herois.H[id]["ic"], "heroi": id, "fim": true, "texto": m.L(op[2])})

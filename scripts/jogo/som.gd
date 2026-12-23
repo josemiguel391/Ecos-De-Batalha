@@ -6,10 +6,13 @@ extends Node
 ## Para trocar um som, põe na pasta um .wav com o mesmo nome. O volume de cada coisa depende de estar
 ## ou não à vista: o que se passa fora do ecrã ouve-se ao longe.
 
-const CICLOS := ["ambiente", "refrega", "marcha", "cascos"]
-const SOLTOS := ["clangor_1", "clangor_2", "clangor_3", "clangor_4", "pancada_1", "pancada_2", "tambor", "salva", "flechas_caem",
-	"trompa_inicio", "trompa_carga", "trompa_longe", "carga", "fuga", "brado", "vitoria", "derrota", "clique", "ordem"]
-const GOLPES := ["clangor_1", "clangor_2", "clangor_3", "clangor_4", "pancada_1", "pancada_2"]
+const CICLOS := ["ambiente", "refrega", "gritaria", "marcha", "cascos"]
+const SOLTOS := ["tambor", "flechas_caem", "trabuco", "estrondo", "trompa_inicio", "trompa_carga", "trompa_longe", "carga", "fuga", "brado",
+	"vitoria", "derrota", "clique", "ordem", "pagina", "lacre", "feito", "rugido", "fogo", "asas"]
+## Sons com várias versões, para nunca se ouvir duas vezes seguidas o mesmo.
+const VARIOS := {"lamina": 8, "escudo": 4, "carne": 3, "grito": 6, "salva": 2}
+## O que se ouve num corpo a corpo, de mais a menos frequente.
+const GOLPES := ["lamina", "lamina", "lamina", "escudo", "escudo", "carne", "grito"]
 
 var campo: Campo
 ## Os volumes vêm das Opções (geral, ambiente, efeitos).
@@ -19,9 +22,10 @@ var _sons := {}                   ## nome -> AudioStream
 var _vozes: Array[AudioStreamPlayer] = []
 var _vez := 0
 var _ciclos := {}                 ## nome -> AudioStreamPlayer
-var _alvo := {"ambiente": 0.0, "refrega": 0.0, "marcha": 0.0, "cascos": 0.0}
-var _agora := {"ambiente": 0.0, "refrega": 0.0, "marcha": 0.0, "cascos": 0.0}
+var _alvo := {"ambiente": 0.0, "refrega": 0.0, "gritaria": 0.0, "marcha": 0.0, "cascos": 0.0}
+var _agora := {"ambiente": 0.0, "refrega": 0.0, "gritaria": 0.0, "marcha": 0.0, "cascos": 0.0}
 var _prox := 0.0
+var _versao := {}
 var _ultimo := {}                 ## nome -> quando tocou pela última vez (para não repetir em catadupa)
 var _rng := RandomNumberGenerator.new()
 
@@ -29,7 +33,11 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	Opcoes.ler()
 	_rng.randomize()
-	for nome: String in CICLOS + SOLTOS:
+	var todos := CICLOS + SOLTOS
+	for v: String in VARIOS:
+		for k in int(VARIOS[v]):
+			todos.append("%s_%d" % [v, k + 1])
+	for nome: String in todos:
 		var caminho := "res://sons/%s.wav" % nome
 		if not ResourceLoader.exists(caminho):
 			continue
@@ -40,7 +48,7 @@ func _ready() -> void:
 			w.loop_begin = 0
 			w.loop_end = int(w.get_length() * w.mix_rate)
 		_sons[nome] = s
-	for i in 12:
+	for i in 20:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_vozes.append(p)
@@ -56,6 +64,12 @@ func _ready() -> void:
 
 ## Toca um som uma vez. "vol" de 0 a 1; "tom" muda a altura (1 = como está).
 func tocar(nome: String, vol: float = 1.0, tom: float = 1.0) -> void:
+	if VARIOS.has(nome):
+		var k := _rng.randi_range(1, int(VARIOS[nome]) - 1)          # nunca a mesma versão duas vezes seguidas
+		if k >= int(_versao.get(nome, 99)):
+			k += 1
+		_versao[nome] = k
+		nome = "%s_%d" % [nome, k]
 	if mudo or not _sons.has(nome) or vol <= 0.01:
 		return
 	var p := _vozes[_vez]
@@ -108,6 +122,7 @@ func _escutar() -> void:
 	_alvo["ambiente"] = 0.7
 	if campo == null or campo.b == null or not campo.visible:
 		_alvo["refrega"] = 0.0
+		_alvo["gritaria"] = 0.0
 		_alvo["marcha"] = 0.0
 		_alvo["cascos"] = 0.0
 		return
@@ -124,14 +139,15 @@ func _escutar() -> void:
 		var peso := perto * clampf(u.homens / 90.0, 0.2, 1.2)
 		if u.em_combate:
 			luta += peso
-			if not parado and _rng.randf() < 0.2 * perto * campo.velocidade:
-				tocar(GOLPES[_rng.randi() % GOLPES.size()], _rng.randf_range(0.18, 0.42) * perto * fundo, _rng.randf_range(0.82, 1.22))
+			if not parado and _rng.randf() < 0.42 * perto * minf(campo.velocidade, 2.0):
+				tocar(GOLPES[_rng.randi() % GOLPES.size()], _rng.randf_range(0.16, 0.5) * perto * fundo, _rng.randf_range(0.9, 1.1))
 		if u.vel > 4.0:
 			if u.tipo.cavalaria:
 				cascos += peso * clampf(u.vel / 50.0, 0.3, 1.0) * 2.2
 			else:
 				marcha += peso
 	_alvo["refrega"] = 0.0 if parado else clampf(luta * 0.2, 0.0, 0.85) * fundo
+	_alvo["gritaria"] = 0.0 if parado else clampf(luta * 0.16, 0.0, 0.7) * fundo
 	_alvo["marcha"] = 0.0 if parado else clampf(marcha * 0.11, 0.0, 0.5) * fundo
 	_alvo["cascos"] = 0.0 if parado else clampf(cascos * 0.22, 0.0, 0.7) * fundo
 	# salvas de flechas acabadas de sair

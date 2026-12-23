@@ -48,6 +48,7 @@ var _ed := PackedFloat32Array()
 var _epq := PackedByteArray()           ## 1 se o inimigo encostado é pouca gente (dá para o cercar)
 var _ecg := PackedByteArray()           ## 1 se o inimigo encostado é cavalaria a carregar
 var _rng := RandomNumberGenerator.new()
+var _relogio := 0.0
 
 
 func _init(unidade: Unidade, semente: int) -> void:
@@ -108,6 +109,7 @@ func atualizar(dt: float) -> void:
 	_acertar_numero()
 	if n == 0 or dt <= 0.0:
 		return
+	_relogio += dt
 	_lugares()
 	var tp := u.tipo
 	var fx := cos(u.dir)
@@ -175,6 +177,10 @@ func atualizar(dt: float) -> void:
 					var aperta := minf(melhor - 5.0, 3.5)
 					ax += bx * aperta
 					ay += by * aperta
+				# ninguém luta parado: avança, mede, recua
+				var danca := sin(_relogio * (1.5 + ritmo[i]) + atraso[i] * 40.0) * 2.6
+				ax += bx * danca + rx * sin(_relogio * 0.9 + jx[i] * 30.0) * 1.3
+				ay += by * danca + ry * sin(_relogio * 0.9 + jx[i] * 30.0) * 1.3
 				if choque and abalo[i] <= 0.0 and _rng.randf() < dt * 3.0:
 					# a cavalaria entra a galope: quem está à frente é atirado para trás
 					abalo[i] = 0.45
@@ -200,8 +206,10 @@ func atualizar(dt: float) -> void:
 		var dy := ay - py
 		var d := sqrt(dx * dx + dy * dy)
 		var andou := 0.0
-		if d > 0.45:
+		if d > 0.25:
 			var vmax := (v_base + 26.0 * minf(d / 40.0, 1.0)) * ritmo[i]
+			# depressa quando está longe do seu lugar, a travar quando chega
+			vmax = minf(vmax, 3.0 + d * 5.5)
 			andou = minf(d, vmax * dt)
 			x[i] = px + dx / d * andou
 			y[i] = py + dy / d * andou

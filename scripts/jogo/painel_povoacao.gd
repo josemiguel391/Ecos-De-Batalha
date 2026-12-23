@@ -39,7 +39,9 @@ func abrir(i: int, longe: bool = false) -> void:
 	_aba = ("vida" if Vida.tem(m, i) and Cidades.e_tua(m, i) else "cidade") if longe else ("cerco" if _hostil(i) else "gente")
 	jogo.mapa.pausa = true
 	if not longe:
-		jogo.mundo.acertar_trabalho(i)
+		m.gloria["entrou"] = true
+		m.acertar_trabalho(i)
+		Cartas.chegou(m, i)
 	refazer()
 	janela.visible = true
 	janela.move_to_front()
@@ -525,6 +527,7 @@ func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 	var cc := Comercio.conserto(eu, m)
 	if cc > 0:
 		_corpo.add_child(_bt(Lingua.t("Consertar tudo por %d") % cc, func() -> void: Comercio.consertar(m), eu.ouro >= cc))
+	_passagens(m, eu)
 	_corpo.add_child(ui._cabecalho(Lingua.t("À venda")))
 	for tipo: String in Comercio.navios_de(m, _i):
 		var t2: Dictionary = Navios.TABELA[tipo]
@@ -542,9 +545,33 @@ func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 		_corpo.add_child(l2)
 
 
+## Ir de barco sem ter barco: paga-se a viagem e o porto trata do resto.
+func _passagens(m: Mundo, eu: Hoste) -> void:
+	_corpo.add_child(ui._cabecalho(Lingua.t("Pedir transporte")))
+	_corpo.add_child(ui._paragrafo(Lingua.t("Os navios do porto levam a companhia inteira a outro porto, também ao outro continente. O preço depende da distância e de quantos são."), 15))
+	var aqui := m.massa_da_pov(_i)
+	var todos := Comercio.destinos(m, _i)
+	if todos.is_empty():
+		_corpo.add_child(ui._paragrafo(Lingua.t("Não há navios para lado nenhum enquanto estiveres em guerra com toda a gente."), 15))
+	for outro: bool in [true, false]:
+		var ps := todos.filter(func(j: int) -> bool: return (m.massa_da_pov(j) != aqui) == outro)
+		if ps.is_empty():
+			continue
+		_corpo.add_child(Ui.texto(Lingua.t("Do outro lado do mar" if outro else "Nesta mesma terra"), 16, Tema.CARMIM_TINTA, Tema.texto_forte))
+		var g := HFlowContainer.new()
+		_corpo.add_child(g)
+		for j: int in ps:
+			var c := Comercio.preco_passagem(m, _i, j)
+			g.add_child(Ui.botao("%s · %d" % [Lingua.t(String(m.pov[j]["nome"])), c], func() -> void:
+				if Comercio.embarcar(m, _i, j):
+					fechar()
+					jogo.mapa.seguir = true
+					jogo.mapa.por_a_andar(), eu.ouro >= c and m.passagem.is_empty(), (Lingua.t("Fica noutra terra, do outro lado do mar.") if outro else Lingua.t("Na mesma terra, por mar.")) + " " + Lingua.t(String(Mundo.REINOS[int(m.pov[j]["lado"])]["nome"])), "sailboat" if outro else ""))
+
+
 func _trabalhos(m: Mundo, _p: Dictionary, _eu: Hoste) -> void:
 	if not m.trabalho.is_empty():
-		_corpo.add_child(ui._paragrafo(Lingua.t("Já tens um trabalho em mãos: ") + descrever(m, m.trabalho), 16))
+		_corpo.add_child(ui._paragrafo(Lingua.t("Já tens um trabalho em mãos: ") + Trabalhos.descrever(m, m.trabalho), 16))
 		_corpo.add_child(_bt(Lingua.t("Desistir do trabalho"), func() -> void:
 			m.mudar_relacao(int(m.pov[int(m.trabalho["de"])]["lado"]), -4.0)
 			m.trabalho = {}))
@@ -567,28 +594,33 @@ func _anuncio(onde: Container, m: Mundo, t: Dictionary) -> void:
 	onde.add_child(cx)
 	var v := Ui.coluna(6)
 	cx.add_child(v)
-	var tit := Ui.texto(Lingua.t("Procurados") if t["tipo"] == "caca" else Lingua.t("Encomenda"), 24, Tema.CARMIM_TINTA, Tema.pixel)
+	var tit := Ui.texto(Lingua.t(String(Trabalhos.NOMES[t["tipo"]])), 24, Tema.CARMIM_TINTA, Tema.pixel)
 	tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tit)
-	if t["tipo"] == "caca":
-		v.add_child(Ui.soldados("levas", 9, Vector2(290, 112), 5))
+	if t["tipo"] in ["caca", "resgate"]:
+		v.add_child(Ui.soldados("levas" if t["tipo"] == "caca" else "lanceiros", 9, Vector2(290, 112), 5))
+	elif t["tipo"] == "escolta":
+		v.add_child(Ui.soldados("cavalaria", 0, Vector2(290, 112), 3))
 	else:
 		var q := Quadro.new()
 		q.custom_minimum_size = Vector2(290, 112)
 		q.clip_contents = true
 		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var im := Mapa.tex(String(m.pov[int(t["para"])]["modelo"]))
+		var im := Mapa.tex(String(m.pov[int(t["para"] if t["tipo"] == "entrega" else t["de"])]["modelo"]))
+		var grande: String = Trabalhos.ICONES[t["tipo"]]
 		q.pintor = func(ci: Control) -> void:
 			for y in range(0, 112, 4):
 				ci.draw_rect(Rect2(0, y, 290, 4), Color("5f86a8").lerp(Color("f0d9a0"), y / 100.0))
 			ci.draw_rect(Rect2(0, 78, 290, 34), Color("7c8a4a"))
 			var tam := im.get_size() * minf(270.0 / im.get_width(), 100.0 / im.get_height())
-			ci.draw_texture_rect(im, Rect2(Vector2(145.0 - tam.x / 2.0, 108.0 - tam.y), tam), false)
+			ci.draw_texture_rect(im, Rect2(Vector2(145.0 - tam.x / 2.0, 108.0 - tam.y), tam), false, Color.WHITE if t["tipo"] == "entrega" else Color(1, 1, 1, 0.35))
+			if t["tipo"] != "entrega":
+				Ui.desenhar_icone(ci, grande, Rect2(108, 19, 74, 74), Color("2a1509"))
 			ci.draw_rect(Rect2(1, 1, 288, 110), Color("2a1509"), false, 3.0)
 			ci.draw_rect(Rect2(4, 4, 282, 104), Color("c99532"), false, 2.0)
 		v.add_child(q)
-	var tx := Ui.par(descrever(m, t), 15)
+	var tx := Ui.par(Trabalhos.descrever(m, t), 15)
 	tx.custom_minimum_size = Vector2(290, 92)
 	v.add_child(tx)
 	var l := Ui.linha(8)
@@ -602,23 +634,6 @@ func _anuncio(onde: Container, m: Mundo, t: Dictionary) -> void:
 		refazer.call_deferred(), true, "", "check-mark")
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	l.add_child(b)
-
-
-static func descrever(m: Mundo, t: Dictionary) -> String:
-	var paga := roundi(int(t["ouro"]) * float(Mundo.DIF_MAPA[m.dif]["paga"]))
-	if t["tipo"] == "caca":
-		if t.get("feito", false):
-			return Lingua.t("Venceste: %s. Volta a %s para receber %d de ouro.") % [Lingua.t(String(t["nome"])), Lingua.t(String(m.pov[int(t["de"])]["nome"])), paga]
-		var h := m.hoste(int(t["hoste"]))
-		var onde := ""
-		if h != null:
-			var de := m.pov[int(t["de"])]
-			onde = " " + Lingua.t("Andam a %s daqui, com cerca de %d homens.") % [rumo(Vector2(h.x, h.y) - Vector2(de["x"], de["y"])), maxi(10, roundi(h.homens() / 5.0) * 5)]
-		return Lingua.t("Acabar com: %s. Pagam %d de ouro.") % [Lingua.t(String(t["nome"])), paga] + onde
-	var q := m.pov[int(t["para"])]
-	var de2 := m.pov[int(t["de"])]
-	var dias: float = (float(t["ate"]) - m.hora) / 24.0 if t.has("ate") else float(t["prazo"]) / 24.0
-	return Lingua.t("Levar uma encomenda a %s, a %s de %s. Tens %d dias. Pagam %d de ouro.") % [Lingua.t(String(q["nome"])), rumo(Vector2(q["x"], q["y"]) - Vector2(de2["x"], de2["y"])), Lingua.t(String(de2["nome"])), maxi(1, int(dias)), paga]
 
 
 static func rumo(v: Vector2) -> String:

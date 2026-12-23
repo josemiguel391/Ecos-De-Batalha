@@ -184,34 +184,85 @@ static func consertar(m: Mundo) -> bool:
 
 # ---------- trabalhos ----------
 
-## O que pedem nesta povoação: caçar um bando perto ou levar uma encomenda. Muda de três em três dias.
+## O que pedem nesta povoação (ver trabalhos.gd).
 static func trabalhos(m: Mundo, i: int) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var p := m.pov[i]
-	if int(p["lado"]) in [0, 8]:
-		return out
-	var aqui := Vector2(p["x"], p["y"])
-	var melhor: Hoste = null
-	var dm := 2600.0
-	for h in m.hostes:
-		if h.lado == 9:
-			var d := aqui.distance_to(Vector2(h.x, h.y))
-			if d < dm:
-				dm = d
-				melhor = h
-	if melhor != null:
-		out.append({"tipo": "caca", "hoste": melhor.id, "ouro": 60 + melhor.homens() * 9, "de": i, "nome": melhor.nome})
-	var r := RandomNumberGenerator.new()
-	@warning_ignore("integer_division")
-	r.seed = hash([i, m.dia() / 3])
-	for _k in 12:
-		var j := r.randi() % m.pov.size()
-		var q := m.pov[j]
-		var d2 := aqui.distance_to(Vector2(q["x"], q["y"]))
-		if j == i or d2 < 900.0 or d2 > 5200.0 or int(q["lado"]) == 8:
-			continue
-		if m.massa_da_pov(j) != m.massa_da_pov(i) and not (q.has("cais") and p.has("cais")):
-			continue
-		out.append({"tipo": "entrega", "para": j, "ouro": roundi(50 + d2 * 0.055), "de": i, "prazo": 72.0 + d2 / 22.0})
-		break
+	return Trabalhos.lista(m, i)
+
+
+# ---------- passagens: ir de barco sem ter barco ----------
+
+## Os portos para onde há navio, primeiro os que ficam noutra terra.
+static func destinos(m: Mundo, i: int) -> Array[int]:
+	var out: Array[int] = []
+	for j in m.pov.size():
+		if j != i and m.pov[j].has("cais") and int(m.pov[j]["lado"]) != Mundo.PIRATAS and not m.em_guerra(0, int(m.pov[j]["lado"])):
+			out.append(j)
+	var aqui := m.massa_da_pov(i)
+	out.sort_custom(func(a: int, b: int) -> bool:
+		var fa := m.massa_da_pov(a) != aqui
+		var fb := m.massa_da_pov(b) != aqui
+		if fa != fb:
+			return fa
+		return m.porta(a).distance_to(m.porta(i)) < m.porta(b).distance_to(m.porta(i)))
 	return out
+
+
+static func preco_passagem(m: Mundo, i: int, j: int) -> int:
+	return roundi(15.0 + m.porta(i).distance_to(m.porta(j)) * 0.012 + m.jogador().homens() * 0.9)
+
+
+## Alugam-se navios que cheguem para todos. Quando desembarcares, vão-se embora.
+static func embarcar(m: Mundo, i: int, j: int) -> bool:
+	var eu := m.jogador()
+	var c := preco_passagem(m, i, j)
+	if eu.ouro < c or not m.passagem.is_empty():
+		return false
+	while eu.lugares() < eu.homens() or eu.navios.is_empty():
+		var n := Navios.novo("nau" if eu.homens() - eu.lugares() > 40 else "barca", m.rng)
+		n["alugado"] = true
+		eu.navios.append(n)
+	# parte-se do cais e vai-se sempre por mar: pelo caminho mais curto, a companhia atravessava uma língua de terra e perdia os navios
+	var daqui: Vector2 = m.pov[i]["cais"]
+	var q: Vector2 = m.pov[j]["cais"]
+	var rumo := m.caminho_mar(daqui, q)
+	if rumo.is_empty():
+		_largar_navios(eu)
+		return false
+	eu.alvo_hoste = -1
+	eu.x = daqui.x
+	eu.y = daqui.y
+	eu.no_mar = true
+	eu.em_pov = -1
+	eu.caminho = rumo
+	eu.destino_pov = j
+	eu.ouro -= c
+	m.passagem = {"para": j, "mar": true}
+	m._ev({"tipo": "embarque", "ic": "sailboat", "texto": m.L("Pagaste a passagem. O próximo porto é %s.") % m.L(m.pov[j]["nome"])})
+	return true
+
+
+static func _largar_navios(eu: Hoste) -> void:
+	for k in range(eu.navios.size() - 1, -1, -1):
+		if eu.navios[k].get("alugado", false):
+			eu.navios.remove_at(k)
+
+
+static func andar_passagem(m: Mundo, eu: Hoste) -> void:
+	var para := int(m.passagem["para"])
+	if eu.no_mar:
+		m.passagem["mar"] = true
+	if Vector2(eu.x, eu.y).distance_to(m.pov[para]["cais"]) < 60.0:
+		# o navio encosta e a companhia sai para a porta da terra
+		var p := m.porta(para)
+		eu.x = p.x
+		eu.y = p.y
+		eu.caminho = PackedVector2Array()
+		eu.em_pov = para
+		eu.destino_pov = -1
+		eu.a_andar = false
+	elif eu.no_mar or not bool(m.passagem["mar"]) or (eu.destino_pov == para and not eu.caminho.is_empty()):
+		return
+	_largar_navios(eu)
+	eu.no_mar = false
+	m.passagem = {}
+	m._ev({"tipo": "chegou" if eu.em_pov == para else "embarque", "pov": eu.em_pov, "ic": "sailboat", "texto": m.L("Desembarcaram. Os navios alugados já vão a caminho de casa.")})

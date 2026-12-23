@@ -9,7 +9,7 @@ const DESCANSO := 70.0
 
 
 static func novo(m: Mundo) -> Dictionary:
-	return {"fase": "dorme", "x": COVIL.x, "y": COVIL.y, "alvo": -1, "vida": 100.0, "prox": 24.0 * m.rng.randf_range(42.0, 60.0), "hoste": -1, "fogo": -99.0}
+	return {"fase": "dorme", "x": COVIL.x, "y": COVIL.y, "alvo": -1, "vida": 100.0, "prox": 24.0 * m.rng.randf_range(95.0, 125.0), "hoste": -1, "fogo": -99.0}
 
 
 static func acordado(m: Mundo) -> bool:
@@ -22,7 +22,7 @@ static func hora(m: Mundo, dt: float) -> void:
 		return
 	match String(d["fase"]):
 		"dorme":
-			var cedo: bool = m.visitas.has("Ossos de Vharn") and m.dia() > 22 or Desastres.erupcao(m) > 0.0 and m.dia() > 28
+			var cedo: bool = m.visitas.has("Ossos de Vharn") and m.dia() > 80 or Desastres.erupcao(m) > 0.0 and m.dia() > 85
 			if m.hora > float(d["prox"]) or cedo:
 				d["fase"] = "sinais"
 				d["prox"] = m.hora + 24.0 * 3.0

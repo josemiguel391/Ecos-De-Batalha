@@ -8,6 +8,7 @@ uniform float sat = 1.0;
 uniform float contraste = 1.0;
 uniform float calor = 0.0;                 // ar a tremer, no deserto e na cinza
 uniform float ligado = 1.0;
+uniform float grao = 1.0;                  // quantos pixels do ecrã tem um ponto do desenho
 uniform sampler2D liso : filter_linear, repeat_disable;
 
 vec3 clara(vec2 uv) {
@@ -17,7 +18,7 @@ vec3 clara(vec2 uv) {
 }
 
 void fragment() {
-	vec2 px = TEXTURE_PIXEL_SIZE;
+	vec2 px = TEXTURE_PIXEL_SIZE * grao;
 	vec2 uv = UV;
 	if (calor * ligado > 0.01) {
 		float k = calor * smoothstep(0.95, 0.15, UV.y);

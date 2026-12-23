@@ -272,7 +272,7 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 		"ia": {"postura": "atacar" if atacante == 1 or eles.forca() > eu.forca() * 1.1 else "defender"}, "ia_montra": "atacar",
 		"terreno": terreno,
 		"exercitos": [_dispor(eu, 0, r), _dispor(eles, 1, r)],
-		"efeitos": efeitos(m),
+		"efeitos": efeitos(m), "poderes": Poderes.da_companhia(m),
 	}
 	if m.encontro.has("assalto"):
 		_muralhas(m, cen, int(m.encontro["assalto"]), r)
