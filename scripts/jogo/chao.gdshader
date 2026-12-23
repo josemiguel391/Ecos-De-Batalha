@@ -24,6 +24,11 @@ uniform vec2 floresta_pos[40];
 uniform vec2 floresta_raio[40];
 uniform vec2 floresta_rot[40];
 
+uniform int n_lamas = 0;
+uniform vec2 lama_pos[8];
+uniform vec2 lama_raio[8];
+uniform vec2 lama_rot[8];
+
 uniform int n_rio = 0;
 uniform vec2 rio[64];
 uniform float rio_larg = 0.0;
@@ -430,6 +435,36 @@ void fragment() {
 		// barranco: a margem de lá cai a pique para a água
 		if (agua_em(w + vec2(0.0, 3.0)).x > 0.0) {
 			cor = vec3(0.290, 0.227, 0.180);
+		}
+	}
+
+	// lamaçais: terra revolvida, regos de rodas, poças com o céu dentro
+	if (n_lamas > 0 && ag.x <= 0.0) {
+		float lm = -1.0;
+		for (int i = 0; i < n_lamas; i++) {
+			vec2 dl = w - lama_pos[i];
+			vec2 ll = vec2(dl.x * lama_rot[i].x + dl.y * lama_rot[i].y, -dl.x * lama_rot[i].y + dl.y * lama_rot[i].x) / lama_raio[i];
+			lm = max(lm, 1.0 - dot(ll, ll));
+		}
+		lm += (n2 - 0.5) * 0.55 + (n3 - 0.5) * 0.25;
+		if (lm > -0.10 && lm <= 0.06 && !mata) {
+			// à volta, a erva pisada
+			if (d > 0.45) { cor = mix(cor, vec3(0.330, 0.270, 0.170), 0.55); }
+		} else if (lm > 0.06) {
+			float bl = ruido(vec2(w.x / 5.0, w.y / 3.2) + 61.0);
+			float t4 = 0.42 + (bl - 0.5) * 0.9 + (d - 0.5) * 0.30 - min(lm, 0.6) * 0.18;
+			cor = t4 < 0.25 ? vec3(0.180, 0.125, 0.085) : (t4 < 0.45 ? vec3(0.255, 0.180, 0.118) : (t4 < 0.66 ? vec3(0.335, 0.245, 0.160) : vec3(0.440, 0.335, 0.225)));
+			if (terra == 1) { cor = mix(cor, vec3(0.50, 0.53, 0.60), 0.25); }
+			float poca = ruido(vec2(w.x / 34.0, w.y / 17.0) + 19.0) + (n3 - 0.5) * 0.12;
+			if (lm > 0.16 && poca > 0.60) {
+				float bd = poca - 0.60;
+				cor = bd < 0.022 ? vec3(0.130, 0.095, 0.075) : vec3(0.290, 0.330, 0.375);
+				float fl = ruido(vec2(a.x / 13.0, a.y / 1.7) + 7.0);
+				if (bd > 0.03 && fl > 0.60) { cor = vec3(0.520, 0.575, 0.610); }
+				if (bd > 0.03 && fl > 0.78) { cor = vec3(0.800, 0.830, 0.820); }
+			} else if (h21(floor(pa / vec2(3.0, 2.0)) + vec2(17.0, 9.0)) > 0.93) {
+				cor *= 0.70;       // pegadas
+			}
 		}
 	}
 

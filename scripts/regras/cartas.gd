@@ -4,14 +4,14 @@ extends RefCounted
 ## falsificar a resposta: se correr bem, dois reinos ficam em guerra e ninguém sabe porquê.
 ## m.cartas: [{r, tipo, dia, ate, e (outro reino), o (ouro), i (povoação), aberta}]   m.promessas: [{t, r, e, i, ate}]
 
-const VIVE := 12            ## dias até uma carta sem resposta contar como má educação
+const VIVE := 5            ## dias até uma carta sem resposta contar como má educação
 
 const T := {
 	"amizade": {"tit": "Uma mão estendida", "txt": "Dizem-me que és gente séria. Manda-me %d de ouro para a festa da colheita, e a minha casa será a tua.",
 		"sim": "Manda o ouro", "nao": "Agora não posso"},
 	"tributo": {"tit": "O que me deves", "txt": "As estradas por onde andas são minhas. Quero %d de ouro, ou mando os meus homens buscá-lo.",
 		"sim": "Paga", "nao": "Que venham"},
-	"socorro": {"tit": "Socorro", "txt": "Os exércitos de %s entraram nas minhas terras. Vence um deles em doze dias e serás pago como um príncipe.",
+	"socorro": {"tit": "Socorro", "txt": "Os exércitos de %s entraram nas minhas terras. Vence um deles em cinco dias e serás pago como um príncipe.",
 		"sim": "Dou a minha palavra", "nao": "Não é a minha guerra"},
 	"casar": {"tit": "Uma proposta de casamento", "txt": "Tenho em casa quem precise de par, e tu precisas de um nome. %s aceita-te, e não peço dote.",
 		"sim": "Aceito", "nao": "O meu coração tem dono"},
@@ -21,7 +21,7 @@ const T := {
 		"sim": "Paz", "nao": "Ainda não"},
 	"segredo": {"tit": "Queima depois de ler", "txt": "Pago %d de ouro por um favor pequeno: que se saiba em %s que o rei deles é um cobarde. Ninguém dirá que fui eu.",
 		"sim": "Fica entre nós", "nao": "Não faço isso"},
-	"convite": {"tit": "Um lugar à mesa", "txt": "Há festa em %s nos próximos dez dias. Vem, come, e deixa-te ver ao meu lado.",
+	"convite": {"tit": "Um lugar à mesa", "txt": "Há festa em %s nos próximos quatro dias. Vem, come, e deixa-te ver ao meu lado.",
 		"sim": "Lá estarei", "nao": "Tenho batalhas"},
 }
 
@@ -40,12 +40,12 @@ static func dia(m: Mundo) -> void:
 			m.promessas.remove_at(j)
 			m.mudar_relacao(int(p["r"]), -14.0)
 			m._ev({"tipo": "carta", "ic": "scroll-quill", "lado": 1, "texto": m.L("Faltaste à palavra que deste a %s.") % m.L(Mundo.REINOS[int(p["r"])]["curto"])})
-	if m.dia() < 3 or m.dia() < int(m.gloria.get("prox_carta", 0)) or m.cartas.size() >= 3:
+	if m.dia() < 2 or m.dia() < int(m.gloria.get("prox_carta", 0)) or m.cartas.size() >= 3:
 		return
 	var nova := _escrever(m)
 	if not nova.is_empty():
 		m.cartas.append(nova)
-		m.gloria["prox_carta"] = m.dia() + m.rng.randi_range(3, 6)
+		m.gloria["prox_carta"] = m.dia() + m.rng.randi_range(1, 2)
 		m._ev({"tipo": "carta", "ic": "scroll-quill", "carta": true, "texto": m.L("Chegou uma carta com o lacre de %s.") % m.L(Mundo.REINOS[int(nova["r"])]["curto"])})
 
 
@@ -57,21 +57,21 @@ static func _escrever(m: Mundo) -> Dictionary:
 		var c := {"r": r, "dia": m.dia(), "ate": m.dia() + VIVE, "aberta": false, "e": 0, "o": 0, "i": -1}
 		if guerra:
 			if r != m.jurado and m.jurado == 0:
-				ops.append(c.merged({"tipo": "paz", "o": 200 + m.dia() * 6}, true))
+				ops.append(c.merged({"tipo": "paz", "o": 200 + m.dia() * 15}, true))
 			continue
 		if rel > -5.0:
-			ops.append(c.merged({"tipo": "amizade", "o": 80 + m.dia() * 3}, true))
+			ops.append(c.merged({"tipo": "amizade", "o": 80 + m.dia() * 8}, true))
 			var terras := range(m.pov.size()).filter(func(i: int) -> bool: return int(m.pov[i]["lado"]) == r and m.pov[i]["tipo"] != "aldeia" and TerrenoMundo.massa(m.porta(i).x, m.porta(i).y) == TerrenoMundo.massa(m.jogador().x, m.jogador().y))
 			if not terras.is_empty():
 				ops.append(c.merged({"tipo": "convite", "i": terras[m.rng.randi() % terras.size()]}, true))
 		if rel < 0.0 and rel > -30.0:
-			ops.append(c.merged({"tipo": "tributo", "o": 120 + m.dia() * 5}, true))
+			ops.append(c.merged({"tipo": "tributo", "o": 120 + m.dia() * 12}, true))
 		for e in range(1, 8):
 			if e != r and m.guerras.has(mini(r, e) * 16 + maxi(r, e)):
-				ops.append(c.merged({"tipo": "socorro", "e": e, "o": 350 + m.dia() * 8}, true))
+				ops.append(c.merged({"tipo": "socorro", "e": e, "o": 350 + m.dia() * 20}, true))
 		for v: Array in Mundo.VIZINHOS:
 			if r in v and rel > -10.0:
-				ops.append(c.merged({"tipo": "segredo", "e": int(v[0]) if int(v[1]) == r else int(v[1]), "o": 220 + m.dia() * 4}, true))
+				ops.append(c.merged({"tipo": "segredo", "e": int(v[0]) if int(v[1]) == r else int(v[1]), "o": 220 + m.dia() * 10}, true))
 		if rel > 12.0 and (m.familia["par"] as Dictionary).is_empty() and not Cidades.minhas(m).is_empty():
 			ops.append(c.merged({"tipo": "casar", "o": m.rng.randi() % 2}, true))
 		if rel > 8.0:
@@ -114,7 +114,7 @@ static func promete(m: Mundo, c: Dictionary) -> String:
 		"paz":
 			return m.L("Pagas %d e a guerra acaba.") % int(c["o"])
 		"socorro":
-			return m.L("Vence um exército deles em 12 dias: %d de ouro.") % int(c["o"])
+			return m.L("Vence um exército deles em 5 dias: %d de ouro.") % int(c["o"])
 		"casar":
 			return m.L("Casas e ficam aliados.")
 		"comercio":
@@ -122,7 +122,7 @@ static func promete(m: Mundo, c: Dictionary) -> String:
 		"segredo":
 			return m.L("Recebes %d. O outro reino fica zangado contigo.") % int(c["o"])
 		_:
-			return m.L("Vai lá em 10 dias: moral, amizade e um presente.")
+			return m.L("Vai lá em 4 dias: moral, amizade e um presente.")
 
 
 static func pode_aceitar(m: Mundo, c: Dictionary) -> bool:
@@ -148,7 +148,7 @@ static func aceitar(m: Mundo, c: Dictionary) -> void:
 			m.relacao[r] = maxf(m.relacao[r], -8.0)
 			Cronica.nota(m, "paz", "Paz com %s", "Acabou a guerra. Custou %d de ouro, e ninguém achou caro.", [Mundo.REINOS[r]["curto"]], [o])
 		"socorro":
-			m.promessas.append({"t": "socorro", "r": r, "e": int(c["e"]), "ate": m.dia() + 12, "o": o})
+			m.promessas.append({"t": "socorro", "r": r, "e": int(c["e"]), "ate": m.dia() + 5, "o": o})
 			m.mudar_relacao(r, 4.0)
 		"casar":
 			m.familia["par"] = {"nome": Dinastia.NOIVOS[r]["q"][o], "r": r, "desde": m.hora}
@@ -165,7 +165,7 @@ static func aceitar(m: Mundo, c: Dictionary) -> void:
 			m.mudar_relacao(int(c["e"]), -12.0)
 			m.mudar_relacao(r, 7.0)
 		"convite":
-			m.promessas.append({"t": "convite", "r": r, "i": int(c["i"]), "ate": m.dia() + 10})
+			m.promessas.append({"t": "convite", "r": r, "i": int(c["i"]), "ate": m.dia() + 4})
 			m.mudar_relacao(r, 2.0)
 
 
@@ -233,7 +233,7 @@ static func chegou(m: Mundo, i: int) -> void:
 		if p["t"] == "convite" and int(p["i"]) == i:
 			m.promessas.remove_at(k)
 			m.mudar_relacao(int(p["r"]), 16.0)
-			m.bencaos["coragem"] = maxf(float(m.bencaos.get("coragem", 0.0)), m.hora + 72.0)
+			m.bencaos["coragem"] = maxf(float(m.bencaos.get("coragem", 0.0)), m.hora + 24.0)
 			m.jogador().ouro += 120
 			Herois.viu(m, "festa", 8.0)
 			m._ev({"tipo": "carta", "ic": "lyre", "texto": m.L("A festa em %s durou até de manhã. Saíste de lá com amigos, uma bolsa e dor de cabeça.") % m.L(m.pov[i]["nome"])})

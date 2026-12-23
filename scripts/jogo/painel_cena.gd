@@ -9,6 +9,8 @@ var caixa: PanelContainer
 var _corpo: VBoxContainer
 var _assin := ""
 var _mexe: Quadro                     ## o desenho que se mexe: a arena ou a fogueira
+var _justa := {}                       ## a lança que se está a correr: {fase, t, alvo, zona, larg}
+var _espaco_antes := false
 var _passo := {}                       ## o duelo que se está a ver: {vai, k, bem, t}
 
 
@@ -41,6 +43,7 @@ func ver(delta: float) -> void:
 		if float(_passo["t"]) > 1.5:
 			_passo = {}
 			_assin = ""
+	_ver_justa(m, delta)
 	if _mexe != null and is_instance_valid(_mexe):
 		_mexe.queue_redraw()
 	var a := str(m.cena)
@@ -66,14 +69,236 @@ func _refazer(m: Mundo) -> void:
 		_noite(m, q)
 	elif q.get("duelo", false):
 		_duelo(m, q)
+	elif q.get("justa", false):
+		_fazer_justa(m, q)
 	else:
 		var v: VBoxContainer
-		if int(q["cara"]) >= 0:
+		if q.get("tabua", false):
+			_corpo.add_child(_tabua(m))
+		if q.has("vet"):
+			v = _com_vet(q)
+		elif int(q["cara"]) >= 0:
 			v = Ui.conversa(_corpo, int(q["cara"]), String(q["nome"]), String(q["fala"]), 560.0, Vector2(192, 224))
 		else:
 			v = _sem_cara(q)
 		_respostas(v, q)
 	caixa.reset_size()
+
+
+## O luto: o retrato de quem não voltou.
+func _com_vet(q: Dictionary) -> VBoxContainer:
+	var l := Ui.linha(16)
+	_corpo.add_child(l)
+	l.add_child(Rosto.quadro(q["vet"], Vector2(200, 232)))
+	var v := Ui.coluna(6)
+	l.add_child(v)
+	v.add_child(Ui.texto(String(q["nome"]), 23, Tema.CARMIM_TINTA, Tema.pixel))
+	v.add_child(Ui.par(String(q["fala"]), 18, Tema.OSSO, 560.0))
+	return v
+
+
+# ---------- o torneio ----------
+
+## A tábua dos oito nomes, com quem já passou.
+func _tabua(m: Mundo) -> Control:
+	var c := m.cena
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(772, 236)
+	var nome := func(k: int) -> String: return Torneio._nome(m) if k < 0 else Lingua.t(String(Torneio.GENTE[k][0]))
+	q.pintor = func(ci: Control) -> void:
+		var f := Tema.texto_forte
+		ci.draw_rect(Rect2(0, 0, 772, 236), Color("3a2212"))
+		ci.draw_rect(Rect2(3, 3, 766, 230), Color("6b4526"))
+		for k in 6:
+			ci.draw_rect(Rect2(3, 3 + k * 39, 766, 1), Color("4a2e18"))
+		var y_de := func(volta: int, k: int) -> float: return 26.0 + 27.0 * ([k, k * 2 + 0.5, k * 4 + 1.5][volta] as float)
+		var listas: Array = [c["lista"], c["ganhos"][0], c["ganhos"][1]]
+		for v in 3:
+			var n := [8, 4, 2][v] as int
+			for k in n:
+				var x := 16.0 + v * 256.0
+				var y: float = y_de.call(v, k)
+				var ha: bool = k < (listas[v] as Array).size()
+				var quem := int(listas[v][k]) if ha else 99
+				var cx := Rect2(x, y - 13.0, 222, 23)
+				ci.draw_rect(cx, Color("ead2a0") if ha else Color("b8976a"))
+				ci.draw_rect(cx, Color("c99532") if ha and quem < 0 else Color("4a2c14"), false, 2.0 if ha and quem < 0 else 1.0)
+				if ha:
+					var fora: bool = v < 2 and not (listas[v + 1] as Array).is_empty() and not quem in (listas[v + 1] as Array)
+					ci.draw_string(f, Vector2(x + 8, y + 5), nome.call(quem), HORIZONTAL_ALIGNMENT_LEFT, 210, 15, Tema.CARMIM_TINTA if quem < 0 else (Color("9a8260") if fora else Color("3a2212")))
+					if fora:
+						ci.draw_line(Vector2(x + 6, y - 1), Vector2(x + 200, y - 1), Color("8a2a20"), 2.0)
+				if v > 0:
+					var ya: float = y_de.call(v - 1, k * 2)
+					var yb: float = y_de.call(v - 1, k * 2 + 1)
+					ci.draw_line(Vector2(x - 18, ya), Vector2(x - 18, yb), Color("e2b04a"), 2.0)
+					ci.draw_line(Vector2(x - 34, ya), Vector2(x - 18, ya), Color("e2b04a"), 2.0)
+					ci.draw_line(Vector2(x - 34, yb), Vector2(x - 18, yb), Color("e2b04a"), 2.0)
+					ci.draw_line(Vector2(x - 18, y), Vector2(x, y), Color("e2b04a"), 2.0)
+	return q
+
+
+const CORRIDA := 2.3                   ## segundos de galope até ao choque
+
+
+func _fazer_justa(m: Mundo, q: Dictionary) -> void:
+	var c := m.cena
+	if _justa.is_empty():
+		_justa = {"fase": "espera", "t": 0.0, "alvo": 0, "zona": 0.7, "larg": 0.2}
+	var a := Quadro.new()
+	a.custom_minimum_size = Vector2(772, 300)
+	a.clip_contents = true
+	a.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	a.pintor = func(ci: Control) -> void: _pintar_justa(ci, m)
+	a.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			_picar(m))
+	_corpo.add_child(a)
+	_mexe = a
+	var v := Ui.conversa(_corpo, int(q["cara"]), String(q["nome"]), _fala_justa(m), 600.0, Vector2(144, 168))
+	var h := Ui.linha(8)
+	v.add_child(h)
+	if c.has("acabou"):
+		h.add_child(Ui.botao(Lingua.t("Seguir") if c["acabou"] else Lingua.t("Aceitar a derrota"), func() -> void:
+			_justa = {}
+			Torneio._passar(m, m.cena["acabou"])
+			_assin = ""))
+		return
+	h.add_child(Ui.texto(Lingua.t("Apontar a lança:"), 17, Tema.OSSO, Tema.texto_forte))
+	for k in 3:
+		var al: Dictionary = Torneio.ALVOS[k]
+		h.add_child(Ui.botao(Lingua.t(String(al["nome"])), func() -> void: _largar(m, k), true, Lingua.t(String(al["dica"]))))
+	v.add_child(Ui.par(Lingua.t("Escolhe o alvo e arranca. Depois carrega em espaço (ou na liça) quando a marca entrar na faixa dourada."), 14, Tema.CINZA, 600.0))
+
+
+func _fala_justa(m: Mundo) -> String:
+	var c := m.cena
+	var ul: Dictionary = c.get("ultima", {})
+	if ul.is_empty():
+		return Lingua.t("O teu cavalo já viu isto e não está impressionado.")
+	if ul["queda"]:
+		return Lingua.t("Em cheio no elmo! Sai da sela, dá uma volta no ar e aterra sentado, com muita dignidade.")
+	if c.has("acabou"):
+		return Lingua.t("Três lanças. %d a %d. Passas à final!") % [int(c["pt"][0]), int(c["pt"][1])] if c["acabou"] else Lingua.t("Três lanças. %d a %d. Desta vez não.") % [int(c["pt"][0]), int(c["pt"][1])]
+	if int(ul["meu"]) > 0 and int(ul["dele"]) > 0:
+		return Lingua.t("As duas lanças partem-se ao mesmo tempo. O povo gosta mais assim.")
+	if int(ul["meu"]) > 0:
+		return Lingua.t("A lança faz-se em lascas no peito dele. A tua mão ficou a tremer, mas não digas a ninguém.")
+	if int(ul["dele"]) > 0:
+		return Lingua.t("Acertaste no ar. O ar não se queixou. Ele acertou em ti.")
+	return Lingua.t("Passaram um pelo outro sem se tocar, como primos num casamento.")
+
+
+func _largar(m: Mundo, k: int) -> void:
+	if String(_justa.get("fase", "")) != "espera":
+		return
+	_justa = {"fase": "corre", "t": 0.0, "alvo": k, "zona": randf_range(0.58, 0.86), "larg": float(Torneio.ALVOS[k]["larg"]) + float(m.cena["mao_eu"])}
+	jogo.som.tocar("carga", 0.7)
+	_assin = str(m.cena)
+
+
+## O jogador carregou: é agora que a lança desce.
+func _picar(_m: Mundo) -> void:
+	if String(_justa.get("fase", "")) == "corre" and not _justa.has("pos"):
+		_justa["pos"] = float(_justa["t"]) / CORRIDA
+		jogo.som.tocar("silvo", 0.7)
+
+
+func _ver_justa(m: Mundo, delta: float) -> void:
+	var esp := Input.is_physical_key_pressed(KEY_SPACE)
+	if m.cena.get("p", "") != "justa":
+		_justa = {}
+		_espaco_antes = esp
+		return
+	if _justa.is_empty():
+		return
+	if esp and not _espaco_antes:
+		_picar(m)
+	_espaco_antes = esp
+	_justa["t"] = float(_justa["t"]) + delta
+	if _justa["fase"] == "corre" and float(_justa["t"]) >= CORRIDA:
+		var erro := absf(float(_justa.get("pos", 9.0)) - float(_justa["zona"]))
+		var ul := Torneio.embate(m, int(_justa["alvo"]), erro)
+		_justa["fase"] = "choque"
+		_justa["t"] = 0.0
+		_justa["ul"] = ul
+		_assin = str(m.cena)
+		jogo.som.tocar("estrondo_ferro" if int(ul["meu"]) + int(ul["dele"]) > 0 else "silvo", 1.0)
+		if int(ul["meu"]) > 0:
+			jogo.som.tocar("brado", 0.7)
+	elif _justa["fase"] == "choque" and float(_justa["t"]) > 2.2:
+		_justa = {"fase": "espera", "t": 0.0, "alvo": 0, "zona": 0.7, "larg": 0.2}
+		_assin = ""
+
+
+func _pintar_justa(ci: Control, m: Mundo) -> void:
+	var c := m.cena
+	if c.get("p", "") != "justa" or _justa.is_empty():
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	ci.draw_texture_rect(Mapa.tex("ui/lica"), Rect2(0, 0, 772, 300), false)
+	var fase: String = _justa["fase"]
+	var p := float(_justa["t"])
+	var xa := 90.0
+	var xb := 682.0
+	var pa := Lutador.PARADO + (int(t * 1.4) & 1)
+	var pb := Lutador.PARADO + (int(t * 1.4 + 0.5) & 1)
+	var tr := 0.0
+	var ul: Dictionary = _justa.get("ul", {})
+	if fase == "corre":
+		var k := p / CORRIDA
+		var f := k * k
+		xa = lerpf(90.0, 318.0, f)
+		xb = lerpf(682.0, 454.0, f)
+		pa = Lutador.CORRER + int(t * (6.0 + 8.0 * k)) % 6
+		pb = Lutador.CORRER + int(t * (6.0 + 8.0 * k) + 2.0) % 6
+	elif fase == "choque":
+		xa = 318.0 + p * 170.0
+		xb = 454.0 - p * 170.0
+		tr = 5.0 if p < 0.18 and int(ul["meu"]) + int(ul["dele"]) > 0 else 0.0
+		pa = Lutador.GOLPE_A + 2 if p < 0.35 else Lutador.CORRER + int(t * 9.0) % 6
+		pb = Lutador.GOLPE_A + 2 if p < 0.35 else Lutador.CORRER + int(t * 9.0 + 2.0) % 6
+		if int(ul["dele"]) > 0 and p > 0.12 and p < 0.8:
+			pa = Lutador.SOFRE
+		if int(ul["meu"]) > 0 and p > 0.12 and p < 0.8:
+			pb = Lutador.SOFRE
+		if ul["queda"] and p > 0.3:
+			pb = Lutador.CAIR + mini(2, int((p - 0.3) * 6.0))
+			xb = 454.0 - minf(p, 0.7) * 120.0
+	var o := Vector2(sin(t * 60.0), cos(t * 47.0)) * tr
+	_boneco(ci, int(Torneio.GENTE[Torneio.adversario(m)][2]), "cavalaria", Vector2(xb, 246) + o, pb, true, 3.0)
+	# a barreira, entre os dois
+	for k2 in 25:
+		ci.draw_rect(Rect2(-8 + k2 * 32, 236, 32, 20), Color("b8342e") if k2 % 2 == 0 else Color("eee2c4"))
+		ci.draw_rect(Rect2(-8 + k2 * 32, 252, 32, 4), Color("7a1f1c") if k2 % 2 == 0 else Color("b8a884"))
+	ci.draw_rect(Rect2(0, 232, 772, 4), Color("6b4526"))
+	_boneco(ci, 0, "cavalaria", Vector2(xa, 282) + o, pa, false, 3.0)
+	if fase == "choque" and p < 0.6:
+		for k3 in 26:
+			var an := k3 * 2.399
+			var d := p * (120.0 + (k3 * 37) % 90)
+			var pl := Vector2(386, 150) + Vector2(cos(an), sin(an) * 0.7 + p * 0.9) * d
+			if int(ul["meu"]) + int(ul["dele"]) > 0:
+				ci.draw_rect(Rect2((pl / 4.0).floor() * 4.0, Vector2(8 if k3 % 3 == 0 else 4, 4)), [Color("e8cf9a"), Color("a87c4a"), Color("fff6d0")][k3 % 3])
+	# a régua do momento certo
+	if fase == "corre":
+		var r := Rect2(186, 20, 400, 22)
+		ci.draw_rect(r.grow(4), Color("2a1509"))
+		ci.draw_rect(r, Color("6b4526"))
+		var z := float(_justa["zona"])
+		var l := float(_justa["larg"])
+		ci.draw_rect(Rect2(r.position.x + 400.0 * (z - l), 20, 400.0 * minf(l * 2.0, 1.0 - z + l), 22), Color("e2b04a"))
+		ci.draw_rect(Rect2(r.position.x + 400.0 * (z - l * 0.4), 20, 400.0 * l * 0.8, 22), Color("fff0b0"))
+		var pm := float(_justa.get("pos", p / CORRIDA))
+		ci.draw_rect(Rect2(r.position.x + 400.0 * pm - 3, 14, 6, 34), Color("d8343a") if not _justa.has("pos") else Color("f6f0e0"))
+	# os pontos
+	for ld in 2:
+		var x := 16.0 if ld == 0 else 772.0 - 66.0
+		ci.draw_rect(Rect2(x, 14, 50, 40), Color("2a1509"))
+		ci.draw_rect(Rect2(x + 3, 17, 44, 34), Color("ead2a0"))
+		ci.draw_string(Tema.pixel, Vector2(x, 46), str(int(c["pt"][ld])), HORIZONTAL_ALIGNMENT_CENTER, 50, 30, Tema.CARMIM_TINTA)
+	ci.draw_rect(Rect2(1, 1, 770, 298), Color("2a1509"), false, 4.0)
+	ci.draw_rect(Rect2(5, 5, 762, 290), Color("c99532"), false, 2.0)
 
 
 ## Um cão ou um monte de ossos não têm retrato: têm um desenho.
@@ -252,7 +477,8 @@ func _pintar_arena(ci: Control, m: Mundo) -> void:
 	if c.is_empty() or not c.has("eu"):
 		return
 	var t := Time.get_ticks_msec() / 1000.0
-	ci.draw_texture_rect(Mapa.tex("ui/arena"), Rect2(0, 0, 772, 300), false)
+	var lica: bool = String(c.get("por", "")) == "torneio"
+	ci.draw_texture_rect(Mapa.tex("ui/lica" if lica else "ui/arena"), Rect2(0, 0, 772, 300), false)
 	for k in 14:
 		var nv := fposmod(k * 97.0 + t * (4.0 + k % 3 * 3.0), 860.0) - 40.0
 		ci.draw_rect(Rect2((Vector2(nv, 232.0 + (k * 31) % 60) / 4.0).floor() * 4.0, Vector2(4, 4)), Color(0.96, 0.86, 0.5, 0.5))
@@ -290,7 +516,7 @@ func _pintar_arena(ci: Control, m: Mundo) -> void:
 			ax = -26.0
 	var o := Vector2(sin(t * 60.0), cos(t * 47.0)) * tr
 	_boneco(ci, 0, "pesada", Vector2(282 + ax * 2.0, 276) + o, pe, false)
-	_boneco(ci, 9 if String(c["por"]) == "rival" else 1, "pesada", Vector2(490 + bx * 2.0, 276) + o, pd, true)
+	_boneco(ci, int(Torneio.GENTE[Torneio.adversario(m)][2]) if lica else (9 if String(c["por"]) == "rival" else 1), "pesada", Vector2(490 + bx * 2.0, 276) + o, pd, true)
 	for k in 3:
 		Ui.desenhar_icone(ci, "hearts", Rect2(18 + k * 34, 14, 30, 30), Color("d8343a") if k < int(c["eu"]) else Color(0.1, 0.1, 0.1, 0.5))
 		Ui.desenhar_icone(ci, "hearts", Rect2(772 - 48 - k * 34, 14, 30, 30), Color("d8343a") if k < int(c["ele"]) else Color(0.1, 0.1, 0.1, 0.5))
@@ -298,14 +524,13 @@ func _pintar_arena(ci: Control, m: Mundo) -> void:
 	ci.draw_rect(Rect2(5, 5, 762, 290), Color("c99532"), false, 2.0)
 
 
-func _boneco(ci: Control, reino: int, tropa: String, pe: Vector2, pose: int, espelho: bool) -> void:
+func _boneco(ci: Control, reino: int, tropa: String, pe: Vector2, pose: int, espelho: bool, e: float = 4.0) -> void:
 	var tex := Lutador.de_lado(reino, tropa, Brasao.de(jogo.mundo) if reino == 0 else {})
 	var k := pose
 	@warning_ignore("integer_division")
 	var r := Rect2((k % Lutador.COLUNAS) * Lutador.L, (k / Lutador.COLUNAS) * Lutador.A, Lutador.L, Lutador.A)
-	var e := 4.0
 	ci.draw_set_transform(pe, 0.0, Vector2(1.0, 0.3))
-	ci.draw_circle(Vector2.ZERO, 62.0, Color(0, 0, 0, 0.3))
+	ci.draw_circle(Vector2.ZERO, 62.0 if e > 3.5 else 78.0, Color(0, 0, 0, 0.3))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var w := Lutador.L * e
 	ci.draw_texture_rect_region(tex, Rect2(pe.x - w / 2.0, pe.y - Lutador.PE.y * Lutador.F * e, -w if espelho else w, Lutador.A * e), r)

@@ -36,6 +36,10 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _livro()
 		"montra":
 			await _montra()
+		"cartaz":
+			await _cartaz()
+		"dez":
+			await _dez()
 		"vivo":
 			await _vivo()
 		"novidades":
@@ -1333,3 +1337,247 @@ func _montra() -> void:
 			n += 1
 		if c.b.acabou:
 			break
+
+
+## A versão 0.10: veteranos, noite, torneio e lama.
+func _dez() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var pm := jogo.interface.painel_mapa
+	var eu := m.jogador()
+	jogo.mapa.pausa = true
+	m.hora = 24.0 * 5 + 12.0
+	eu.unidades = eu.unidades.filter(func(u: Dictionary) -> bool: return u["tipo"] == "general")
+	for tt: String in ["lanceiros", "pesada", "levas", "arqueiros", "cavalaria"]:
+		eu.unidades.append({"tipo": tt, "nome": Tipos.de(tt).nome, "homens": 60, "max": 90})
+	eu.ouro = 3000
+	var fez := [m.L("aguentou de pé quando metade dos seus já tinha caído"), m.L("ficou com a lança firme quando vieram os cavalos"), m.L("lutou às escuras e nunca perdeu os seus de vista")]
+	for k in 8:
+		var v := Veteranos.nascer(m, eu.unidades[1 + k % 5], fez[k % 3])
+		v["bat"] = 2 + k
+		v["mata"] = 4 + k * 3
+		v["suj"] = [0.1, 0.9, 0.5, 0.0, 0.8, 0.4, 1.0, 0.2][k]
+		v["eq"] = {"elmo": [1, 0, 2, 0, 3, 0, 1, 0][k], "corpo": [1, 2, 0, 3, 3, 1, 0, 2][k], "arma": [1, 3, 0, 2, 3, 0, 1, 0][k], "escudo": k % 3}
+	for kk: Array in [[1, "olho"], [3, "cicatriz"], [3, "cara"], [5, "orelha"], [6, "nariz"], [7, "olho"]]:
+		(m.vets[kk[0]]["fer"] as Array).append(kk[1])
+	Veteranos.alcunhar(m, m.vets[1], "olho")
+	Veteranos.alcunhar(m, m.vets[4], "cavalos")
+	Veteranos.alcunhar(m, m.vets[6], "lama")
+	m.vets[1]["aco"] = "Madrugada"
+	pm.reino._quem = "vets"
+	pm.reino._vet = int(m.vets[1]["id"])
+	pm.reino.abrir("companhia")
+	await _espera(0.6)
+	await _foto("d_vets")
+	pm.reino.fechar()
+	# o luto
+	Veteranos.morrer(m, m.vets[4], m.L("Caiu em %s, com %d batalhas às costas.") % [m.L("Vale Fundo"), 6])
+	Veteranos.hora(m, eu)
+	await _espera(1.8)
+	await _foto("d_luto")
+	m.campas.append({"x": eu.x + 60.0, "y": eu.y + 30.0, "nome": Veteranos.nome(m, m.vets[4]), "dia": 5, "visto": m.hora})
+	m.cena = {}
+	# o torneio
+	var ci := m.povoacao_mais_perto(eu.x, eu.y, 0, true)
+	for i in m.pov.size():
+		if m.pov[i]["tipo"] == "cidade" and not m.em_guerra(0, int(m.pov[i]["lado"])):
+			ci = i
+			break
+	Torneio.abrir(m, ci)
+	eu.x = m.porta(ci).x
+	eu.y = m.porta(ci).y
+	eu.em_pov = ci
+	pm.cidade.abrir(ci)
+	pm.cidade._aba = "torneio"
+	pm.cidade.refazer()
+	await _espera(1.6)
+	await _foto("d_torneio_cidade")
+	pm.cidade.fechar()
+	Torneio.entrar(m, ci)
+	await _espera(1.5)
+	await _foto("d_torneio_quem")
+	Torneio.escolher(m, Torneio.quem_pode(m)[-1], 50)
+	await _espera(1.5)
+	await _foto("d_torneio_tabua")
+	Torneio.comecar_volta(m)
+	await _espera(1.2)
+	await _foto("d_torneio_duelo")
+	Torneio._passar(m, true)
+	Torneio.comecar_volta(m)
+	await _espera(1.0)
+	await _foto("d_justa_0")
+	pm.cena._largar(m, 1)
+	await _espera(1.1)
+	await _foto("d_justa_1")
+	pm.cena._justa["pos"] = pm.cena._justa["zona"]
+	await _espera(1.35)
+	await _foto("d_justa_2")
+	await _espera(3.0)
+	Torneio.embate(m, 2, 0.0)
+	pm.cena._assin = ""
+	await _espera(1.2)
+	await _foto("d_justa_3")
+	m.cena = {}
+	await _espera(0.4)
+	m.campas[0]["x"] = eu.x + 90.0
+	m.campas[0]["y"] = eu.y + 60.0
+	Torneio.abrir(m, ci)
+	await _espera(0.3)
+	await _foto("d_mapa")
+	# lama
+	var ini := _inimigos(m, eu)
+	m.encontro = {"a": eu.id, "b": ini.id, "quem": 0, "mar": false}
+	var c := Cenarios.de_encontro(m, eu, ini, 0, 77)
+	c["ceu"] = "trovoada"
+	c["terreno"]["lamas"] = [{"x": 620.0, "y": 520.0, "rx": 230.0, "ry": 90.0, "rot": 0.1}, {"x": 1130.0, "y": 450.0, "rx": 210.0, "ry": 85.0, "rot": -0.15}, {"x": 900.0, "y": 640.0, "rx": 160.0, "ry": 60.0, "rot": 0.0}]
+	await _lutar(c, 1.0)
+	for u in jogo.campo.b.unidades:
+		if u.lado == 0:
+			jogo.campo.b.mandar_mover(u, u.x, 480.0, false, 0.0, true)
+	jogo.campo.velocidade = 4.0
+	await _espera(6.0)
+	jogo.campo.velocidade = 1.0
+	await _foto("d_lama_0")
+	_perto()
+	await _espera(1.0)
+	await _foto("d_lama_1")
+	await _espera(8.0)
+	await _foto("d_lama_2")
+	# noite
+	m.hora = 24.0 * 6 + 23.0
+	c = Cenarios.de_encontro(m, eu, ini, 0, 78)
+	c["ceu"] = "limpo"
+	await _lutar(c, 1.0)
+	for u in jogo.campo.b.unidades:
+		if u.lado == 0:
+			jogo.campo.b.mandar_mover(u, u.x, 480.0, false, 0.0, true)
+	await _foto("d_noite_0")
+	jogo.campo.velocidade = 4.0
+	await _espera(8.0)
+	jogo.campo.velocidade = 1.0
+	_perto()
+	await _espera(1.0)
+	await _foto("d_noite_1")
+	# emboscada
+	m.encontro["emboscada"] = 0
+	c = Cenarios.de_encontro(m, eu, ini, 0, 79)
+	c["ceu"] = "limpo"
+	await _lutar(c, 1.0)
+	await _foto("d_emb_0")
+	for u in jogo.campo.b.unidades:
+		if u.lado == 0:
+			jogo.campo.b.mandar_mover(u, u.x, 330.0)
+	jogo.campo.velocidade = 4.0
+	await _espera(9.0)
+	jogo.campo.velocidade = 1.0
+	jogo.campo.centro = Vector2(900, 330 * Campo.KY)
+	jogo.campo._centro_alvo = jogo.campo.centro
+	await _espera(0.5)
+	await _foto("d_emb_1")
+	await _espera(4.0)
+	_perto()
+	await _espera(1.5)
+	await _foto("d_emb_2")
+	m.encontro["emboscada"] = 1
+	c = Cenarios.de_encontro(m, eu, ini, 1, 80)
+	c["ceu"] = "limpo"
+	await _lutar(c, 3.0)
+	await _foto("d_emb_3")
+	jogo.campo.velocidade = 4.0
+	await _espera(6.0)
+	jogo.campo.velocidade = 1.0
+	await _foto("d_emb_4")
+	# a folha do resultado
+	jogo.campo.velocidade = 4.0
+	for u in jogo.campo.b.unidades:
+		if u.lado == 1:
+			u.moral = -20.0
+		elif u.vets.size() > 0 and u.vets[0]["caiu"] == "":
+			jogo.campo.b._perigo(u, 400)
+	m.encontro = {"a": eu.id, "b": ini.id, "quem": 1, "mar": false}
+	await _espera(14.0)
+	await _foto("d_fim")
+	m.encontro = {}
+	jogo.voltar_ao_menu()
+	jogo.interface._treino.visible = true
+	await _espera(0.8)
+	await _foto("d_treino")
+
+
+func _inimigos(m: Mundo, eu: Hoste) -> Hoste:
+	var h := m.nova_hoste(Mundo.BANDIDOS, "Os da serra", eu.x + 30.0, eu.y - 20.0, [["levas", 0, 70], ["lanceiros", 0, 70], ["arqueiros", 0, 40], ["cavalaria", 0, 40]])
+	h.a_vista = true
+	return h
+
+
+func _lutar(c: Dictionary, seg: float) -> void:
+	c["brasao"] = Brasao.de(jogo.mundo)
+	jogo._mostrar_mapa(false)
+	jogo.em_campanha = true
+	jogo.estado = "batalha"
+	jogo.campo.preparar(c, {"dificuldade": 1, "semente": 5}, false)
+	jogo.interface.mostrar_batalha(true)
+	jogo.campo.comecar()
+	await _espera(seg)
+
+
+## A câmara em cima do meio da luta.
+func _perto() -> void:
+	var f := jogo.campo
+	var melhor: Unidade = null
+	for u in f.b.unidades:
+		if u.lado == 0 and u.estado == Unidade.OK and (melhor == null or (u.em_combate and not u.vets.is_empty())):
+			melhor = u
+	if melhor != null:
+		f.centrar_em(melhor)
+		f.zoom = 3
+		f._ajustar_ecra()
+		f.sel.clear()
+		f.sel.append(melhor.id)
+		f.selecao_mudou.emit()
+
+
+## Imagens para a página do jogo: a emboscada e o lamaçal, jogados pelo computador.
+func _cartaz() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	jogo.mapa.pausa = true
+	for q: Array in [["archotes", [36.0, 6.0, 10.0]], ["lamacal", [44.0, 9.0, 10.0]]]:
+		var c: Dictionary = Cenarios.por_id(q[0]).duplicate(true)
+		var k := 0
+		for spec: Dictionary in c["exercitos"][0]:
+			if k < 5:
+				var v := Veteranos.nascer(m, {"tipo": spec["tipo"], "nome": "x"}, "x")
+				if not v.is_empty():
+					v["eq"] = {"elmo": k % 3, "corpo": 1 + k % 3, "arma": k % 4, "escudo": 1}
+					v["suj"] = 0.5
+					Veteranos.alcunhar(m, v, ["olho", "cavalos", "vidas", "lama", "flecha"][k])
+					spec["vets"] = [{"id": v["id"], "nome": Veteranos.curto(m, v), "dom": Veteranos.dom(v), "eq": v["eq"], "fer": [], "suj": 0.5, "tipo": v["tipo"], "cara": v["cara"], "vivo": true, "caiu": ""}]
+			k += 1
+		await _lutar(c, 0.2)
+		var b := jogo.campo.b
+		if q[0] == "archotes":
+			for u in b.unidades:
+				if u.lado == 0:
+					b.mandar_mover(u, u.x, 285.0 if u.papel == "linha" else 345.0)
+		for z in 3:
+			jogo.campo.velocidade = 4.0
+			var alvo_t: float = b.tempo + float(q[1][z])
+			while b.tempo < alvo_t and not b.acabou:
+				if (b.alarme or q[0] != "archotes") and b.ia[0] == null:
+					b.ia[0] = IA.new(b, 0, "atacar" if q[0] == "archotes" else "defender", 1)
+				await jogo.get_tree().process_frame
+			jogo.campo.velocidade = 0.5
+			var sx := Vector2.ZERO
+			var n := 0
+			for u2 in b.vivas:
+				if u2.em_combate or (n == 0 and u2.lado == 0):
+					sx += Vector2(u2.x, u2.y)
+					n += 1
+			jogo.campo.zoom = 2 if z == 0 else 3
+			jogo.campo._ajustar_ecra()
+			jogo.campo.centro = Vector2(sx.x / maxi(1, n), sx.y / maxi(1, n) * Campo.KY)
+			jogo.campo._centro_alvo = jogo.campo.centro
+			await _espera(0.6)
+			await _foto("c_%s_%d" % [q[0], z])
+		m.vets.clear()

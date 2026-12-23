@@ -33,3 +33,20 @@ func atualizar(terra: int, ceu: String, noite: float, delta: float, mar: bool = 
 	mt.set_shader_parameter("calor", _v.z)
 	mt.set_shader_parameter("brilho", lerpf(0.34, 0.95, noite))
 	mt.set_shader_parameter("ligado", 1.0 if Opcoes.efeitos else 0.0)
+
+
+## As luzes da noite, em pontos do ecrã (x, y, raio). "noite" 0 desliga tudo.
+func luzes(noite: float, ls: PackedVector3Array, ecra: Sprite2D = null, _tam: Vector2 = Vector2.ONE, ceu: String = "limpo") -> void:
+	mt.set_shader_parameter("noite", noite * (1.0 if ceu in ["limpo", "nevoeiro"] else 1.12))
+	if noite <= 0.0 or ecra == null:
+		return
+	var t := ecra.texture.get_size()
+	var n := mini(64, ls.size())
+	var a := PackedVector3Array()
+	a.resize(64)
+	for i in n:
+		var p := (Vector2(ls[i].x, ls[i].y) - ecra.position) / ecra.scale
+		a[i] = Vector3(p.x, p.y, ls[i].z / ecra.scale.x)
+	mt.set_shader_parameter("n_luzes", n)
+	mt.set_shader_parameter("luz", a)
+	mt.set_shader_parameter("tam_ecra", t)

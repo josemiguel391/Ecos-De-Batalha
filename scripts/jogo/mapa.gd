@@ -18,7 +18,8 @@ const MARGEM := Vector2(0.0, 0.0)
 var m: Mundo
 var pausa := false
 ## Horas de jogo por segundo, na velocidade 1. Um dia inteiro dura perto de um minuto e meio.
-static var ritmo := 0.1                 ## horas por segundo à velocidade 1
+## Horas por segundo à velocidade 1. Decisão do Miguel: o dia (das 5 às 21) dura 10 minutos e a noite 5.
+const RITMO := 24.0 / 900.0
 var velocidade := 1.0                    ## 1, 2.5 ou 6 vezes o ritmo
 var _sozinho := false                    ## o tempo só está a andar porque a companhia anda: para quando ela parar
 var _guia := false                       ## a companhia está a ser levada com W A S D
@@ -862,7 +863,7 @@ func _process(delta: float) -> void:
 	var eu := m.jogador()
 	_guiar_companhia(eu)
 	if not pausa and m.encontro.is_empty():
-		m.passo(minf(delta, 0.1) * velocidade * ritmo)
+		m.passo(minf(delta, 0.1) * velocidade * RITMO)
 	# como no Bannerlord: se a companhia chegou e ninguém mandou esperar, o tempo fica parado
 	if _sozinho and not _guia and eu != null and not eu.a_andar and eu.caminho.is_empty() and m.encontro.is_empty():
 		_sozinho = false
@@ -932,8 +933,8 @@ var _neve := 0.0
 var _inv := 0                             ## quanta neve está pintada no chão, de 0 a 3
 var _forca_noite := 1.0
 
-const HORAS := [[0.0, Color(0.44, 0.50, 0.80)], [4.5, Color(0.44, 0.50, 0.80)], [6.5, Color(0.92, 0.76, 0.78)], [8.5, Color(1, 1, 1)],
-	[16.5, Color(1, 1, 1)], [18.8, Color(1.06, 0.83, 0.66)], [20.6, Color(0.60, 0.56, 0.80)], [22.0, Color(0.44, 0.50, 0.80)], [24.0, Color(0.44, 0.50, 0.80)]]
+const HORAS := [[0.0, Color(0.44, 0.50, 0.80)], [4.0, Color(0.44, 0.50, 0.80)], [5.2, Color(0.92, 0.76, 0.78)], [7.0, Color(1, 1, 1)],
+	[18.2, Color(1, 1, 1)], [19.9, Color(1.06, 0.83, 0.66)], [21.2, Color(0.60, 0.56, 0.80)], [22.2, Color(0.44, 0.50, 0.80)], [24.0, Color(0.44, 0.50, 0.80)]]
 
 
 ## A luz do dia: branca à tarde, dourada ao pôr do sol, azul de noite (sem nunca escurecer demais).
@@ -947,7 +948,7 @@ static func cor_da_hora(h: float) -> Color:
 
 ## 0 de dia, 1 de noite fechada.
 static func noite(h: float) -> float:
-	return clampf((h - 17.8) / 2.6, 0.0, 1.0) if h > 12.0 else clampf((7.2 - h) / 2.0, 0.0, 1.0)
+	return Mundo.noite(h)
 
 
 func _pintar_nuvens(ci: CanvasItem) -> void:
@@ -1623,6 +1624,28 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		if float(p["saque"]) > 0.0:
 			var s := Lingua.t("saqueada")
 			ci.draw_string(ft, caixa.position + Vector2(8, tam2 + 18), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Tema.MAU_VIVO)
+	var tn := Torneio.onde(m)
+	if tn >= 0:
+		var et := arte_para_ecra(_p(m.pov[tn]["x"], m.pov[tn]["y"]) + Vector2(0, -78))
+		if Rect2(Vector2(-60, -60), jan + Vector2(120, 120)).has_point(et):
+			et = (et + Vector2(0, sin(_t * 2.0) * 4.0)).round()
+			Ui.pintar_lacre(ci, et, "ouro", 1, "laurels", 26.0, 0.0, 0.62)
+			var tt := Lingua.t("Torneio")
+			var wt := f.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+			ci.draw_string_outline(f, et + Vector2(-wt / 2.0, -30), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(0.05, 0.04, 0.03, 0.85))
+			ci.draw_string(f, et + Vector2(-wt / 2.0, -30), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("ffe2a0"))
+	for cp in m.campas:
+		var ecp := arte_para_ecra(_p(cp["x"], cp["y"])).round()
+		if not Rect2(Vector2(-60, -60), jan + Vector2(120, 120)).has_point(ecp):
+			continue
+		var zg := roundf(zoom * 1.6)
+		for bl: Array in [[-3, -8, 6, 8, "2a2622"], [-2, -9, 4, 1, "2a2622"], [-2, -8, 4, 7, "8d8577"], [-2, -8, 1, 7, "c9c0ae"], [-1, -6, 2, 1, "4a463e"], [-1, -4, 2, 1, "4a463e"], [-4, -1, 8, 1, "4a6a34"], [2, -3, 1, 2, "d8606a"]]:
+			ci.draw_rect(Rect2(ecp + Vector2(bl[0], bl[1]) * zg, Vector2(bl[2], bl[3]) * zg), Color(String(bl[4])))
+		if zoom < 3:
+			continue
+		var wc := ft.get_string_size(cp["nome"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		ci.draw_string_outline(ft, ecp + Vector2(-wc / 2.0, 16), cp["nome"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.05, 0.05, 0.05, 0.7))
+		ci.draw_string(ft, ecp + Vector2(-wc / 2.0, 16), cp["nome"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.93, 0.90, 0.80, 0.9))
 	for hv in m.hostes:
 		if hv.a_vista or hv.visto_h < -900.0 or m.hora - hv.visto_h > 72.0:
 			continue

@@ -3,10 +3,10 @@ extends RefCounted
 ## O ofício da Xica: ir a uma cidade alheia, fazer o que lhe pediste e voltar, se ninguém a apanhar.
 
 const O := {
-	"planos": {"nome": "Roubar planos", "ic": "scroll-quill", "ouro": 60, "dias": 3.0, "hip": 0.70, "faz": "Trazes 45 pontos de técnica e ficas a saber quantos homens lá estão."},
-	"porta": {"nome": "Abrir as portas", "ic": "exit-door", "ouro": 140, "dias": 4.0, "hip": 0.50, "faz": "Se assaltares nos 12 dias a seguir, a porta já está aberta."},
-	"boatos": {"nome": "Espalhar boatos", "ic": "drama-masks", "ouro": 90, "dias": 3.0, "hip": 0.65, "faz": "O reino zanga-se com um vizinho e entra em guerra com ele."},
-	"cofre": {"nome": "Esvaziar o cofre", "ic": "coins", "ouro": 40, "dias": 3.0, "hip": 0.55, "faz": "Trazes entre 250 e 600 de ouro."},
+	"planos": {"nome": "Roubar planos", "ic": "scroll-quill", "ouro": 60, "dias": 1.5, "hip": 0.70, "faz": "Trazes 45 pontos de técnica e ficas a saber quantos homens lá estão."},
+	"porta": {"nome": "Abrir as portas", "ic": "exit-door", "ouro": 140, "dias": 2.0, "hip": 0.50, "faz": "Se assaltares nos 5 dias a seguir, a porta já está aberta."},
+	"boatos": {"nome": "Espalhar boatos", "ic": "drama-masks", "ouro": 90, "dias": 1.5, "hip": 0.65, "faz": "O reino zanga-se com um vizinho e entra em guerra com ele."},
+	"cofre": {"nome": "Esvaziar o cofre", "ic": "coins", "ouro": 40, "dias": 1.5, "hip": 0.55, "faz": "Trazes entre 250 e 600 de ouro."},
 }
 
 
@@ -67,8 +67,8 @@ static func hora(m: Mundo) -> void:
 			m.visitas["_espia_%d" % i] = m.hora
 			m._ev({"tipo": "espia", "ic": "scroll-quill", "texto": m.L("A Xica voltou de %s com planos debaixo da capa. A guarnição tem %d homens.") % [m.L(p["nome"]), int(p["guarda"])]})
 		"porta":
-			m.espiado[i] = m.hora + 24.0 * 12.0
-			m._ev({"tipo": "espia", "ic": "exit-door", "texto": m.L("Em %s há um porteiro mais rico. Durante 12 dias, a porta abre-se quando assaltares.") % m.L(p["nome"])})
+			m.espiado[i] = m.hora + 24.0 * 5.0
+			m._ev({"tipo": "espia", "ic": "exit-door", "texto": m.L("Em %s há um porteiro mais rico. Durante 5 dias, a porta abre-se quando assaltares.") % m.L(p["nome"])})
 		"boatos":
 			var ops: Array[int] = []
 			for v: Array in Mundo.VIZINHOS:

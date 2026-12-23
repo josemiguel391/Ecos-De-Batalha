@@ -14,7 +14,7 @@ const M := {
 }
 const CUSTO := 1400
 const LENHA := 180
-const DIAS := 18.0
+const DIAS := 7.0
 
 
 static func ef(m: Mundo, chave: String) -> float:
@@ -51,6 +51,6 @@ static func dia(m: Mundo) -> void:
 				p["marav"] = 1
 				m._ev({"tipo": "maravilha", "ic": M[int(p["terra"])]["ic"], "texto": m.L("Maravilha acabada em %s: %s!") % [m.L(p["nome"]), m.L(M[int(p["terra"])]["nome"])]})
 				Herois.viu(m, "obra", 12.0)
-		elif int(p["lado"]) > 0 and m.dia() > 25 and m.rng.randf() < 0.0025:
+		elif int(p["lado"]) > 0 and m.dia() > 10 and m.rng.randf() < 0.006:
 			p["obra_m"] = DIAS * 2.0
 			m._ev({"tipo": "maravilha", "ic": M[int(p["terra"])]["ic"], "longe": true, "texto": m.L("Em %s começaram a erguer uma maravilha: %s.") % [m.L(p["nome"]), m.L(M[int(p["terra"])]["nome"])]})

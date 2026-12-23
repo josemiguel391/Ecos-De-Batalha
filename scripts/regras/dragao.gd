@@ -18,7 +18,7 @@ static func condicoes(m: Mundo) -> Array:
 		{"txt": m.L("Vencer 15 batalhas"), "tem": m.vencidas, "de": 15},
 		{"txt": m.L("Ter duas terras tuas"), "tem": Cidades.minhas(m).size(), "de": 2},
 		{"txt": m.L("Visitar os Ossos de Vharn"), "tem": 1 if m.visitas.has("Ossos de Vharn") else 0, "de": 1},
-		{"txt": m.L("Chegar ao dia 60"), "tem": m.dia(), "de": 60},
+		{"txt": m.L("Chegar ao dia 20"), "tem": m.dia(), "de": 20},
 	]
 
 

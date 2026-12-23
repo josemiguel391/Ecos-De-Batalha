@@ -103,6 +103,18 @@ static func material(t: Terreno, org: Vector2, tam: Vector2, campo: Vector2, sem
 		m.set_shader_parameter("n_vaus", 0)
 
 	pos = PackedVector2Array()
+	raio = PackedVector2Array()
+	rot = PackedVector2Array()
+	for l in t.lamas:
+		pos.append(Vector2(l["x"], l["y"]))
+		raio.append(Vector2(l["rx"], l["ry"]))
+		rot.append(Vector2(l["c"], l["s"]))
+	m.set_shader_parameter("n_lamas", mini(8, pos.size()))
+	m.set_shader_parameter("lama_pos", _encher2(pos, 8))
+	m.set_shader_parameter("lama_raio", _encher2(raio, 8, Vector2.ONE))
+	m.set_shader_parameter("lama_rot", _encher2(rot, 8, Vector2(1, 0)))
+
+	pos = PackedVector2Array()
 	alt = PackedFloat32Array()
 	var tipo := PackedFloat32Array()
 	for e in t.ecos:

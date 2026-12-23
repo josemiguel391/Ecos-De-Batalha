@@ -159,7 +159,9 @@ func _ao_acabar(vencedor: int) -> void:
 		var d := _guardar_resultado(vencedor)
 		d["campanha"] = true
 		d["eco"] = ""
+		var antes := mundo.vets.size()
 		_resultado_no_mundo(vencedor)
+		d["vets"] = _os_que_tem_nome(antes)
 		interface.mostrar_fim(d)
 		return
 	if campo.montra:
@@ -304,7 +306,9 @@ func _batalha_no_mar(eu: Hoste, eles: Hoste, semente: int) -> void:
 	guardar_campanha()
 	var bn := BatalhaNaval.de_encontro(mundo, eu, eles, semente)
 	naval.preparar(bn, [0, eles.lado], func() -> void:
+		var vets_antes := Veteranos.contar(mundo)
 		bn.aplicar(eu, eles)
+		Veteranos.sem_ver(mundo, vets_antes, Lingua.t("Batalha no mar"))
 		mundo.em_batalha = false
 		mundo.depois_da_batalha(bn.vencedor)
 		guardar_campanha()
@@ -334,8 +338,23 @@ func _resultado_no_mundo(vencedor: int) -> void:
 	mundo.em_batalha = false
 	if not b.fera.is_empty():
 		mundo.encontro["dragao"] = float(b.fera["vida"])
+	var contra := Lingua.t((hostes[1] as Hoste).nome) if hostes[1] != null else ""
+	Veteranos.depois(mundo, b, vencedor == 0, contra)
 	mundo.depois_da_batalha(vencedor)
 	guardar_campanha()
+
+
+## O que aconteceu hoje a quem tem nome, para a folha do resultado: [ficha, frase, mau].
+func _os_que_tem_nome(antes: int) -> Array:
+	var out := []
+	for u in campo.b.unidades:
+		for q: Dictionary in u.vets:
+			var v := Veteranos.de(mundo, int(q["id"]))
+			if not v.is_empty():
+				out.append([v, Lingua.t({"morto": "não voltou", "ferido": "ferido"}.get(q["caiu"], "inteiro")), q["caiu"] != ""])
+	for k in range(antes, mundo.vets.size()):
+		out.append([mundo.vets[k], Lingua.t("fez-se notar"), false])
+	return out
 
 
 func voltar_ao_mapa() -> void:

@@ -4,7 +4,7 @@ extends RefCounted
 ## Em Vharn os anos passam depressa: cada dois dias contam um ano de vida.
 
 const DOTE := 400
-const ANO := 2.0            ## dias de jogo por cada ano de vida
+const ANO := 1.0            ## dias de jogo por cada ano de vida
 const ADULTO := 18
 ## Quem cada reino tem para casar (todos adultos) e o que traz consigo.
 const NOIVOS := {
@@ -95,7 +95,7 @@ static func dia(m: Mundo) -> void:
 		return
 	# as feridas saram devagar
 	if int(fa["feridas"]) > 0:
-		fa["cura"] = float(fa["cura"]) + 1.0 + Saber.ef(m, "cura")
+		fa["cura"] = float(fa["cura"]) + 2.5 + Saber.ef(m, "cura")
 		if float(fa["cura"]) >= 16.0:
 			fa["cura"] = 0.0
 			fa["feridas"] = int(fa["feridas"]) - 1
@@ -104,7 +104,7 @@ static func dia(m: Mundo) -> void:
 		return
 	m.relacao[int(par["r"])] = maxf(m.relacao[int(par["r"])], 5.0)
 	var fs: Array = fa["filhos"]
-	if fs.size() < 4 and m.hora - float(par["desde"]) > 24.0 * 8.0 and m.rng.randf() < 0.07 / (1.0 + fs.size()):
+	if fs.size() < 4 and m.hora - float(par["desde"]) > 24.0 * 3.0 and m.rng.randf() < 0.17 / (1.0 + fs.size()):
 		var livres := NOMES.filter(func(n: String) -> bool: return not fs.any(func(f: Dictionary) -> bool: return f["nome"] == n))
 		var nome: String = livres[m.rng.randi() % livres.size()]
 		fs.append({"nome": nome, "nasc": m.hora, "mestre": "", "feito": false})

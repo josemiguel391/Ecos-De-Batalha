@@ -8,7 +8,7 @@ const HOMENS := "Os Corvos"
 
 
 static func novo(m: Mundo) -> Dictionary:
-	return {"fase": "nunca", "cic": 0, "prox": 24.0 * m.rng.randf_range(6.0, 9.0), "hoste": -1, "eu": 0, "ele": 0}
+	return {"fase": "nunca", "cic": 0, "prox": 24.0 * m.rng.randf_range(2.0, 3.5), "hoste": -1, "eu": 0, "ele": 0}
 
 
 static func cara(m: Mundo) -> int:
@@ -23,13 +23,13 @@ static func dia(m: Mundo) -> void:
 	if r["fase"] == "caca":
 		if m.hoste(int(r["hoste"])) == null:
 			r["fase"] = "longe"
-			r["prox"] = m.hora + 24.0 * 9.0
+			r["prox"] = m.hora + 24.0 * 4.0
 		return
 	if m.hora < float(r["prox"]) or (Guia.a_ensinar(m) and m.vencidas < 1):
 		return
 	if r["fase"] == "nunca":
 		r["fase"] = "longe"
-		r["prox"] = m.hora + 24.0 * m.rng.randf_range(5.0, 8.0)
+		r["prox"] = m.hora + 24.0 * m.rng.randf_range(2.0, 3.0)
 		m.cena = {"id": "rival_ola", "p": "ini"}
 		return
 	aparecer(m)
@@ -73,7 +73,7 @@ static func depois(m: Mundo, ganhou: bool) -> void:
 	var r := m.rival
 	r["hoste"] = -1
 	r["fase"] = "longe"
-	r["prox"] = m.hora + 24.0 * m.rng.randf_range(9.0, 14.0)
+	r["prox"] = m.hora + 24.0 * m.rng.randf_range(3.5, 6.0)
 	if ganhou:
 		r["eu"] = int(r["eu"]) + 1
 		m.cena = {"id": "rival_perdeu", "p": "ini"}
@@ -88,7 +88,7 @@ static func depois_do_duelo(m: Mundo, ganhou: bool) -> void:
 	if ganhou:
 		m.cena = {"id": "rival_fim", "p": "ini"}
 	else:
-		m.rival["prox"] = m.hora + 24.0 * 10.0
+		m.rival["prox"] = m.hora + 24.0 * 4.0
 		m.rival["eu"] = 2
 		Estrada._animo(m, -5.0)
 		Estrada._fim(m, m.L("Podia ter acabado contigo. Em vez disso, limpa a espada na tua capa e vai-se embora. «Assim não tem graça. Treina.»"))
@@ -115,7 +115,7 @@ static func cena(m: Mundo) -> Dictionary:
 			o.append(Estrada._op(m.L("Há estrada para os dois."), func() -> void: Estrada._fim(m, m.L("«Não há», diz ele, e olha para a estrada como quem a mede."))))
 			o.append(Estrada._op(m.L("Desculpa, quem?"), func() -> void:
 				Estrada._todos(m, 2.0)
-				r["prox"] = m.hora + 24.0 * 3.0
+				r["prox"] = m.hora + 24.0 * 1.5
 				Estrada._fim(m, m.L("Fica vermelho até às orelhas. A companhia ainda se ri à noite. Ele, com certeza, não."))))
 		"rival_perdeu":
 			var k := int(r["eu"])

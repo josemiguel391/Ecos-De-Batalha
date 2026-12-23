@@ -37,6 +37,11 @@ var reforcos: Array[Dictionary] = []    ## o que esses poderes mudaram e até qu
 var fera := {}                          ## o dragão, se houver (ver Fera)
 var pedras: Array[Dictionary] = []      ## pedras dos trabucos que vão no ar
 var ceu := "limpo"
+var noite := 0.0                        ## 0 de dia, 1 de noite fechada
+var emboscada := -1                     ## que lado caiu em cima do outro às escuras (-1 = nenhum)
+var alarme := false                     ## já alguém gritou
+var fogos: Array[Vector2] = []          ## as fogueiras do acampamento (no campo): quem lhes está perto vê-se
+var _prox_vista := 0.0
 
 const PREF_FLECHAS := {"cavalaria": 1.25, "general": 1.1, "arqueiros": 1.15, "levas": 1.1, "lanceiros": 1.0, "pesada": 0.75}
 
@@ -100,6 +105,10 @@ static func criar(cenario: Dictionary, opcoes: Dictionary = {}) -> Batalha:
 	if cenario.has("fera"):
 		b.fera = Fera.nova(float(cenario["fera"]))
 	b.ceu = String(cenario.get("ceu", "limpo"))
+	b.noite = float(cenario.get("noite", 0.0))
+	b.emboscada = int(cenario.get("emboscada", -1))
+	for fg: Vector2 in cenario.get("fogos", []):
+		b.fogos.append(fg)
 	for pd: Dictionary in cenario.get("poderes", []):
 		b.poderes.append(pd.duplicate())
 	b.dif = Cenarios.DIFICULDADES[int(opcoes.get("dificuldade", 1))]
@@ -158,6 +167,15 @@ func _criar_unidade(spec: Dictionary, lado: int) -> Unidade:
 	u.papel = t.papel
 	u.atira = t.alcance > 0.0
 	u.reserva = spec.get("reserva", false)
+	u.ref = int(spec.get("ref", -1))
+	u.tochas = noite > 0.5 and bool(spec.get("tochas", true))
+	u.a_dormir = float(spec.get("dorme", 0.0))
+	for v: Dictionary in spec.get("vets", []):
+		u.vets.append(v)
+		u.mult_golpe *= 1.0 + float(v["dom"]["golpe"])
+		u.mult_guarda *= 1.0 + float(v["dom"]["guarda"])
+		u.moral += float(v["dom"]["moral"])
+	u.moral_base = u.moral
 	forma(u)
 	return u
 
@@ -248,6 +266,7 @@ func _ler_terreno(u: Unidade) -> void:
 	u.t_altura = t.altura(u.x, u.y) if not t.colinas.is_empty() else 0.0
 	u.t_floresta = t.na_floresta(u.x, u.y) if not t.florestas.is_empty() else false
 	u.t_agua = t.agua(u.x, u.y)
+	u.t_lama = t.lama(u.x, u.y) if not t.lamas.is_empty() else 0.0
 	if t.ecos.is_empty():
 		u.t_eco = {}
 	else:
@@ -306,6 +325,9 @@ func _abalo(u: Unidade, quanto: float, motivo: String = "") -> void:
 ## Alcance dos arqueiros de u (contra "alvo", se for dado: do alto atira-se mais longe).
 func alcance(u: Unidade, alvo: Unidade = null) -> float:
 	var a := u.tipo.alcance * float(CEUS[ceu]["alcance"])
+	if noite > 0.5:
+		# às escuras só se acerta em quem tem luz
+		a *= 0.55 if alvo != null and not alvo.tochas and not alvo.a_luz and tempo >= alvo.acesa_ate and not alvo.em_combate else 0.85
 	if alvo != null:
 		var dh := u.t_altura - alvo.t_altura
 		if dh > 0.12:
@@ -748,6 +770,13 @@ func _mult_andar(u: Unidade, hx: float, hy: float) -> float:
 	m *= 0.78 + 0.22 * clampf(u.folego / 100.0, 0.0, 1.0)
 	if u.aperto > 0.0:
 		m *= 0.65
+	if u.t_lama > 0.05:
+		# quanto mais pesado, mais se enterra
+		m *= 1.0 - u.t_lama * (0.62 if t.cavalaria else (0.22 + 0.45 * t.armadura))
+	if u.atolada > 0.0:
+		m *= 0.04
+	if noite > 0.5 and not u.tochas and u.fila.is_empty() and u.correr:
+		m *= 0.9             # às escuras, quem corre tropeça
 	var te: Dictionary = TERRAS[terra]
 	return m * float(te["cavalo"] if t.cavalaria else te["pe"]) * float(CEUS[ceu]["passo"])
 
@@ -762,7 +791,7 @@ func _procurar_briga(u: Unidade) -> void:
 	var melhor: Unidade = null
 	var bd := raio_b
 	for e in vivas:
-		if e.lado == u.lado or e.estado != Unidade.OK:
+		if e.lado == u.lado or e.estado != Unidade.OK or e.oculta:
 			continue
 		var d := dist(u, e)
 		if tem_flechas and d <= alcance(u, e):
@@ -780,6 +809,13 @@ func _cerebro(u: Unidade, dt: float) -> void:
 	u.a_carregar = false
 	if u.estado == Unidade.FUGA:
 		_fugir(u, dt)
+		return
+	if u.a_dormir != 0.0:
+		# ainda a dormir, ou à procura das botas
+		u.vel = 0.0
+		u.dist_corrida = 0.0
+		if u.a_dormir > 0.0:
+			u.a_dormir = maxf(0.0, u.a_dormir - dt)
 		return
 	var rumo := 0.0
 	var tem_rumo := false
@@ -1257,6 +1293,8 @@ func _carga_valida(u: Unidade) -> bool:
 func _impacto(a: Unidade, b: Unidade, z_a_em_b: int, z_b_em_a: int, mx: float, my: float) -> void:
 	var ca := _carga_valida(a)
 	var cb := _carga_valida(b)
+	_susto(a, b, mx, my)
+	_susto(b, a, mx, my)
 	if ca:
 		_carga(a, b, z_a_em_b, mx, my)
 	elif a.estado == Unidade.OK and b.estado == Unidade.OK and z_a_em_b != Contacto.FRENTE:
@@ -1291,6 +1329,9 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 		base *= 0.6
 	elif dh > 0.1:
 		base *= 1.2
+	base *= 1.0 - 0.75 * maxf(x.t_lama, y.t_lama)
+	if escuro_em(x, y):
+		base *= 1.25
 	if x.cunha:
 		base *= 1.3
 	var travada := false
@@ -1317,6 +1358,7 @@ func _carga(x: Unidade, y: Unidade, zona: int, mx: float, my: float) -> void:
 		y.t_flanco = tempo
 		y.zona_golpe = zona
 	if travada:
+		y.travou_cavalos = true
 		# os cavalos espetam-se nas lanças
 		_baixas(x, y.colunas * y.tipo.por_figura * 0.22 * (1.0 - t.armadura * 0.5), Contacto.FRENTE, y, "carga")
 		_abalo(x, 8.0)
@@ -1356,6 +1398,12 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 		forca_atq *= 0.92
 	if u.desordem > 0.0 or u.aperto > 0.0:
 		forca_atq *= 0.85
+	if u.atolada > 0.0:
+		forca_atq *= 0.65
+	if u.a_dormir != 0.0:
+		forca_atq *= 0.22
+	elif tempo < u.de_camisa:
+		forca_atq *= 0.88
 	if u.impeto > 0.0:
 		forca_atq *= 1.25
 	if u.parede:
@@ -1404,6 +1452,14 @@ func _ritmo_corpo(u: Unidade, c: Contacto) -> float:
 			res *= 0.8
 		if e.t_floresta and e.tipo.cavalaria:
 			res *= 0.7
+		if e.atolada > 0.0:
+			res *= 0.6
+		elif e.t_lama > 0.4:
+			res *= 0.88
+		if e.a_dormir != 0.0:
+			res *= 0.36
+		elif tempo < e.de_camisa:
+			res *= 0.80
 	var p := forca_atq / (forca_atq + res)
 	return comb * K_CORPO * p * (1.0 - e.tipo.armadura * ARM_CORPO) * (1.4 if e.estado == Unidade.FUGA else 1.0)
 
@@ -1485,6 +1541,8 @@ func _baixas(u: Unidade, quantas: float, zona: int, autor: Unidade, causa: Strin
 	perdas[u.lado] += n
 	if autor != null:
 		autor.mortes += n
+	if not u.vets.is_empty():
+		_perigo(u, n)
 	_ev({"tipo": "baixa", "u": u.id, "n": n, "lado": u.lado, "causa": causa})
 	if u.e_general and u.general_vivo:
 		for i in n:
@@ -1500,6 +1558,133 @@ func _baixas(u: Unidade, quantas: float, zona: int, autor: Unidade, causa: Strin
 		_destruir(u)
 		return
 	forma(u)
+
+
+## Caíram "n" homens: algum tinha nome?
+func _perigo(u: Unidade, n: int) -> void:
+	for v: Dictionary in u.vets:
+		if v["caiu"] != "":
+			continue
+		var protege := 1.0 - 0.13 * int(v["eq"]["corpo"]) - 0.07 * int(v["eq"]["elmo"])
+		if rng.randf() < float(n) / maxf(1.0, u.homens + n) * 0.5 * protege:
+			v["caiu"] = "morto" if rng.randf() < 0.36 else "ferido"
+			v["vivo"] = false
+			u.mult_golpe /= 1.0 + float(v["dom"]["golpe"])
+			u.mult_guarda /= 1.0 + float(v["dom"]["guarda"])
+			u.moral_base -= float(v["dom"]["moral"])
+			_abalo(u, 9.0 if v["caiu"] == "morto" else 4.0, Lingua.t("Viram cair %s") % v["nome"])
+			_ev({"tipo": "veterano", "u": u.id, "lado": u.lado, "nome": v["nome"], "como": v["caiu"], "id": v["id"], "x": u.x, "y": u.y})
+			return
+
+
+# ---------- lama ----------
+
+## Quão encharcado está o campo (0 a 1).
+func lama_geral() -> float:
+	return 0.0 if terreno.lamas.is_empty() else (1.0 if ceu == "trovoada" else (0.75 if ceu == "chuva" else 0.5))
+
+
+## Cavalos a galope num lamaçal: mais cedo ou mais tarde, ficam.
+func _atolar(u: Unidade, dt: float) -> void:
+	if u.atolada > 0.0:
+		u.atolada = maxf(0.0, u.atolada - dt)
+		u.folego = maxf(0.0, u.folego - 2.2 * dt)
+		return
+	if u.t_lama < 0.3 or not u.tipo.cavalaria or u.vel < 14.0:
+		return
+	if rng.randf() < dt * u.t_lama * (0.22 + u.vel * 0.012):
+		u.atolada = rng.randf_range(4.0, 7.0)
+		u.a_carregar = false
+		u.dist_corrida = 0.0
+		u.desordem = maxf(u.desordem, u.atolada + 1.0)
+		if u.vel > 30.0:
+			_baixas(u, u.homens * rng.randf_range(0.02, 0.05), Contacto.FRENTE, null, "lama")
+		_abalo(u, 6.0, Lingua.t("Os cavalos atolaram-se"))
+		_ev({"tipo": "atolou", "u": u.id, "lado": u.lado, "x": u.x, "y": u.y})
+
+
+# ---------- noite ----------
+
+## A que distância se dá por uma unidade sem tochas.
+func _ate_onde_se_ve(u: Unidade) -> float:
+	var d := 105.0 + (45.0 if u.vel > 3.0 else 0.0) + (70.0 if u.vel > u.tipo.passo * 1.25 else 0.0) + (30.0 if u.tipo.cavalaria else 0.0)
+	if u.t_floresta:
+		d *= 0.6
+	return d + (1.0 - noite) * 260.0
+
+
+func _ver_no_escuro() -> void:
+	for u in unidades:
+		if u.estado == Unidade.FORA:
+			u.oculta = false
+			continue
+		var ve := u.tochas or u.em_combate or tempo < u.acesa_ate or u.estado == Unidade.FUGA
+		u.a_luz = false
+		for f in fogos:
+			if Vector2(u.x, u.y).distance_to(f) < 130.0:
+				u.a_luz = true
+				ve = true
+				break
+		if not ve:
+			var ate := _ate_onde_se_ve(u)
+			for e in vivas:
+				# quem dorme não vê ninguém
+				if e.lado != u.lado and e.a_dormir == 0.0 and dist(u, e) < ate * (1.0 if not e.tochas else 1.15):
+					ve = true
+					break
+		if u.oculta and ve:
+			u.acesa_ate = maxf(u.acesa_ate, tempo + 1.2)
+			if u.lado == 1 and comecou:
+				_ev({"tipo": "vulto", "u": u.id, "lado": 1, "x": u.x, "y": u.y})
+		u.oculta = not ve
+	_acordar()
+
+
+## Emboscada: o acampamento dorme até alguém dar o alarme; depois acordam uns mais depressa do que outros.
+func _acordar() -> void:
+	if emboscada < 0 or alarme:
+		return
+	var dorme := 1 - emboscada
+	for u in vivas:
+		if u.lado == emboscada:
+			for e in vivas:
+				if e.lado == dorme and dist(u, e) < (38.0 if not u.tochas and u.vel < u.tipo.passo * 1.25 else (75.0 if not u.tochas else 210.0)):
+					_dar_alarme(e)
+					return
+	for e2 in vivas:
+		if e2.lado == dorme and (e2.em_combate or tempo - e2.t_golpe < 1.0):
+			_dar_alarme(e2)
+			return
+
+
+func _dar_alarme(quem: Unidade) -> void:
+	alarme = true
+	for u in vivas:
+		if u.lado != emboscada and u.a_dormir != 0.0:
+			u.a_dormir = 5.0 + dist(u, quem) * 0.012 + rng.randf_range(2.0, 11.0) * (1.5 - u.tipo.disciplina)
+			u.de_camisa = tempo + 55.0
+			u.desordem = maxf(u.desordem, u.a_dormir + 4.0)
+			_abalo(u, 16.0, Lingua.t("Acordaram com o inimigo em cima"))
+	_ev({"tipo": "alarme", "lado": 1 - emboscada, "x": quem.x, "y": quem.y})
+
+
+## Saíram do escuro sem ninguém dar por eles.
+func escuro_em(x: Unidade, y: Unidade) -> bool:
+	return noite > 0.5 and not x.tochas and (x.oculta or tempo < x.acesa_ate) and (y.a_dormir != 0.0 or y.t_combate < 1.0)
+
+
+func _susto(x: Unidade, y: Unidade, mx: float, my: float) -> void:
+	if x.estado != Unidade.OK or y.estado != Unidade.OK or not escuro_em(x, y):
+		return
+	_abalo(y, 24.0 if y.a_dormir != 0.0 else 15.0, Lingua.t("Saíram do escuro"))
+	y.desordem = maxf(y.desordem, 5.0)
+	_ev({"tipo": "susto", "u": x.id, "v": y.id, "lado": x.lado, "x": mx, "y": my})
+
+
+## Acende ou apaga as tochas de uma unidade.
+func por_tochas(u: Unidade, sim: bool) -> void:
+	if u.estado == Unidade.OK:
+		u.tochas = sim and noite > 0.5
 
 
 func _general_perdido(u: Unidade, morto: bool) -> void:
@@ -1603,7 +1788,7 @@ func _escolher_alvo(u: Unidade) -> Unidade:
 			continue
 		var d := dist(u, e)
 		var alc := alcance(u, e)
-		if d > alc:
+		if d > alc or e.oculta:
 			continue
 		if presa_com(e, u.lado):
 			continue      # sozinhos, os arqueiros não atiram para onde há amigos a lutar
@@ -1641,6 +1826,7 @@ func _disparar(u: Unidade, t: Unidade) -> void:
 	})
 	u.flechas -= 1
 	u.recarga = u.tipo.recarga * (0.9 + 0.2 * rng.randf())
+	u.acesa_ate = tempo + 3.0           # de noite, atirar com fogo mostra onde se está
 	u.t_tiro = tempo
 	if u.flechas == 0:
 		_ev({"tipo": "sem_flechas", "u": u.id, "lado": u.lado, "x": u.x, "y": u.y})
@@ -1699,7 +1885,7 @@ func _flechas(dt: float) -> void:
 		var t: Unidade = null
 		if u.alvo_tiro >= 0:
 			var ft := unidades[u.alvo_tiro]
-			if ft.estado != Unidade.FORA and dist(u, ft) <= alcance(u, ft):
+			if ft.estado != Unidade.FORA and not ft.oculta and dist(u, ft) <= alcance(u, ft):
 				t = ft
 		else:
 			t = _escolher_alvo(u)
@@ -1883,6 +2069,13 @@ func passo(dt: float) -> void:
 			vivas.append(u)
 	for u2 in vivas:
 		_ler_terreno(u2)
+		if u2.t_lama > 0.0 or u2.atolada > 0.0:
+			_atolar(u2, dt)
+			if u2.vel > 2.0 or u2.em_combate:
+				u2.sujo = minf(1.0, u2.sujo + dt * 0.045)
+	if noite > 0.5 and tempo >= _prox_vista:
+		_prox_vista = tempo + 0.2
+		_ver_no_escuro()
 	if not acabou:
 		for s in 2:
 			var a := ia[s]
@@ -1954,6 +2147,14 @@ func estados(u: Unidade) -> Array[Dictionary]:
 		out.append({"t": Lingua.t("Em quadrado"), "tom": "bom"})
 	if u.cunha:
 		out.append({"t": Lingua.t("Em cunha"), "tom": "bom"})
+	if u.a_dormir != 0.0:
+		out.append({"t": Lingua.t("A dormir") if u.a_dormir < 0.0 else Lingua.t("A pegar nas armas"), "tom": "mau"})
+	if u.atolada > 0.0:
+		out.append({"t": Lingua.t("Atolados"), "tom": "mau"})
+	elif u.t_lama > 0.2:
+		out.append({"t": Lingua.t("Na lama"), "tom": "mau" if u.tipo.cavalaria or u.tipo.armadura > 0.5 else "aviso"})
+	if noite > 0.5 and u.oculta:
+		out.append({"t": Lingua.t("Ninguém os vê"), "tom": "bom"})
 	if u.t_altura > 0.3:
 		out.append({"t": Lingua.t("Terreno alto"), "tom": "bom"})
 	if u.t_floresta:

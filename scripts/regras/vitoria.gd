@@ -3,12 +3,12 @@ extends RefCounted
 ## Como se ganha a campanha: pela conquista, pelo comércio, pela cultura ou como doge. Depois de ganhar, podes continuar.
 
 const CIDADES := 5
-const COMERCIO := 250.0
+const COMERCIO := 500.0
 const MARAVILHAS := 3
 const DOGE := 3
 const M := {
 	"conquista": {"nome": "Conquistador", "ic": "castle", "faz": "Ter 5 das 9 grandes cidades.", "fim": "Cinco grandes cidades abrem as portas quando chegas. Os mapas novos já trazem o teu nome."},
-	"comercio": {"nome": "Senhor das rotas", "ic": "trade", "faz": "Ganhar 250 de ouro por dia nas zonas de comércio.", "fim": "Não há saco de trigo nem fardo de seda que mude de mãos sem te deixar uma moeda."},
+	"comercio": {"nome": "Senhor das rotas", "ic": "trade", "faz": "Ganhar 500 de ouro por dia nas zonas de comércio.", "fim": "Não há saco de trigo nem fardo de seda que mude de mãos sem te deixar uma moeda."},
 	"cultura": {"nome": "Idade de ouro", "ic": "lyre", "faz": "Aprender «Idade de ouro» e ter 3 maravilhas de pé.", "fim": "Vêm de longe só para ver. Daqui a mil anos ainda se há de falar destes dias."},
 	"doge": {"nome": "Doge de Serenna", "ic": "vote", "faz": "Ganhar 3 eleições em Serenna.", "fim": "Três mandatos. Serenna já não se lembra de como era antes de ti."},
 }

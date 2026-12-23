@@ -70,4 +70,4 @@ static func fala(m: Mundo, i: int, papel: String) -> String:
 
 ## Quantos dias de mar até ao outro porto, à conta de quem lá vai todas as semanas.
 static func dias_de_mar(m: Mundo, i: int, j: int) -> float:
-	return Vector2(m.pov[i]["cais"]).distance_to(m.pov[j]["cais"]) * 1.35 / (90.0 * 2.4 * Mundo.marcha * 24.0)
+	return Vector2(m.pov[i]["cais"]).distance_to(m.pov[j]["cais"]) * 1.35 / (90.0 * 2.4 * Mundo.MARCHA * 24.0)

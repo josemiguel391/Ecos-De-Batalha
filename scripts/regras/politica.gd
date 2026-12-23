@@ -4,7 +4,7 @@ extends RefCounted
 
 const BAIRROS := [["Nobreza", "crown", 1.5], ["Mercadores", "two-coins", 1.2], ["Marinheiros", "anchor", 0.9], ["Artesãos", "hammer-nails", 0.9], ["Clero", "church", 1.1]]
 const CASAS := ["Casa Morelli", "Casa Fiorino", "Casa Dandola"]
-const MANDATO := 30
+const MANDATO := 12
 
 
 static func nova(m: Mundo) -> void:
@@ -78,12 +78,12 @@ static func dia(m: Mundo) -> int:
 		else:
 			m._ev({"tipo": "eleicao", "ic": "vote", "longe": not m.conhecido(m.pov[m.pov_de("Serenna")]["x"], m.pov[m.pov_de("Serenna")]["y"]), "texto": m.L("Eleições em Serenna: ganhou a %s.") % m.L(CASAS[melhor])})
 		nova(m)
-	return 90 if e_doge(m) else 0
+	return 180 if e_doge(m) else 0
 
 
-## O doge pode assinar um decreto de dez em dez dias.
+## O doge pode assinar um decreto de quatro em quatro dias.
 static func pode_decreto(m: Mundo) -> bool:
-	return e_doge(m) and m.dia() - int(m.eleicao.get("decreto", -99)) >= 10
+	return e_doge(m) and m.dia() - int(m.eleicao.get("decreto", -99)) >= 4
 
 
 static func decreto(m: Mundo, q: String, alvo: int = 0) -> void:
@@ -113,7 +113,7 @@ const PRESA := 110
 
 
 static func pedir_carta(m: Mundo, r: int) -> void:
-	m.corso = {"alvo": r, "ate": m.hora + 24.0 * 25.0, "presas": 0}
+	m.corso = {"alvo": r, "ate": m.hora + 24.0 * 10.0, "presas": 0}
 	m.mudar_relacao(r, -18.0)
 	Herois.viu(m, "corso", 6.0)
 	m._ev({"tipo": "corso", "ic": "pirate-flag", "texto": m.L("Tens carta de corso contra: %s. Cada navio que caia paga %d de ouro.") % [m.L(Mundo.REINOS[r]["nome"]), PRESA]})

@@ -8,20 +8,20 @@ const ANEIS := {"cidade": [6, 10, 14], "vila": [6, 10]}
 
 ## As estruturas, pela ordem das imagens (1 = casas). "gente": postos de trabalho por nível.
 const E := {
-	"casas": {"i": 1, "nome": "Casas", "ic": "huts-village", "faz": "Teto para 45 pessoas por nível.", "gente": 0, "ouro": 40, "lenha": 20, "dias": 2.0},
-	"cozinha": {"i": 2, "nome": "Cozinha", "ic": "camp-cooking-pot", "faz": "Estica a comida: cada nível poupa 12%.", "gente": 6, "ouro": 60, "lenha": 20, "dias": 2.0},
-	"cura": {"i": 3, "nome": "Casa de cura", "ic": "medical-pack", "faz": "Cura 7 doentes por dia, por nível.", "gente": 8, "ouro": 90, "lenha": 25, "dias": 3.0},
-	"serracao": {"i": 4, "nome": "Serração", "ic": "axe-in-log", "faz": "13 de lenha por dia, por nível.", "gente": 14, "ouro": 50, "lenha": 0, "dias": 2.0},
-	"estufa": {"i": 5, "nome": "Estufa", "ic": "greenhouse", "faz": "12 de comida por dia, por nível, mesmo no inverno.", "gente": 10, "ouro": 140, "lenha": 40, "dias": 4.0, "pede": "estufas"},
-	"cacadores": {"i": 6, "nome": "Cabana de caça", "ic": "deer-track", "faz": "9 de comida por dia, por nível. No inverno dá menos.", "gente": 12, "ouro": 50, "lenha": 10, "dias": 2.0},
-	"armazem": {"i": 7, "nome": "Armazém", "ic": "warehouse", "faz": "Guarda mais 200 de comida e de lenha, por nível.", "gente": 2, "ouro": 70, "lenha": 30, "dias": 2.0},
-	"taberna": {"i": 8, "nome": "Taberna", "ic": "beer-stein", "faz": "Menos 7 de zanga por nível, e algum ouro.", "gente": 5, "ouro": 80, "lenha": 20, "dias": 2.0},
-	"escola": {"i": 9, "nome": "Escola", "ic": "open-book", "faz": "Mais 1 de saber por dia em cada árvore, por nível.", "gente": 6, "ouro": 120, "lenha": 25, "dias": 3.0, "pede": "escolas"},
-	"oficina": {"i": 10, "nome": "Oficina", "ic": "gears", "faz": "9 de ouro por dia, por nível.", "gente": 12, "ouro": 90, "lenha": 25, "dias": 3.0},
-	"torre": {"i": 11, "nome": "Torre de vigia", "ic": "watchtower", "faz": "Menos 4 de zanga e mais 25 homens de guarnição, por nível.", "gente": 6, "ouro": 90, "lenha": 30, "dias": 3.0},
-	"arena": {"i": 12, "nome": "Arena", "ic": "crossed-swords", "faz": "Menos 10 de zanga por nível. Às vezes alguém se aleija.", "gente": 4, "ouro": 130, "lenha": 30, "dias": 4.0},
-	"altar": {"i": 13, "nome": "Altar", "ic": "prayer", "faz": "Mais 8 de esperança por nível.", "gente": 3, "ouro": 80, "lenha": 10, "dias": 2.0},
-	"cisterna": {"i": 14, "nome": "Cisterna", "ic": "well", "faz": "Menos doença, e os incêndios apagam-se depressa.", "gente": 2, "ouro": 60, "lenha": 10, "dias": 2.0},
+	"casas": {"i": 1, "nome": "Casas", "ic": "huts-village", "faz": "Teto para 45 pessoas por nível.", "gente": 0, "ouro": 40, "lenha": 20, "dias": 1.0},
+	"cozinha": {"i": 2, "nome": "Cozinha", "ic": "camp-cooking-pot", "faz": "Estica a comida: cada nível poupa 12%.", "gente": 6, "ouro": 60, "lenha": 20, "dias": 1.0},
+	"cura": {"i": 3, "nome": "Casa de cura", "ic": "medical-pack", "faz": "Cura 7 doentes por dia, por nível.", "gente": 8, "ouro": 90, "lenha": 25, "dias": 1.0},
+	"serracao": {"i": 4, "nome": "Serração", "ic": "axe-in-log", "faz": "13 de lenha por dia, por nível.", "gente": 14, "ouro": 50, "lenha": 0, "dias": 1.0},
+	"estufa": {"i": 5, "nome": "Estufa", "ic": "greenhouse", "faz": "12 de comida por dia, por nível, mesmo no inverno.", "gente": 10, "ouro": 140, "lenha": 40, "dias": 2.0, "pede": "estufas"},
+	"cacadores": {"i": 6, "nome": "Cabana de caça", "ic": "deer-track", "faz": "9 de comida por dia, por nível. No inverno dá menos.", "gente": 12, "ouro": 50, "lenha": 10, "dias": 1.0},
+	"armazem": {"i": 7, "nome": "Armazém", "ic": "warehouse", "faz": "Guarda mais 200 de comida e de lenha, por nível.", "gente": 2, "ouro": 70, "lenha": 30, "dias": 1.0},
+	"taberna": {"i": 8, "nome": "Taberna", "ic": "beer-stein", "faz": "Menos 7 de zanga por nível, e algum ouro.", "gente": 5, "ouro": 80, "lenha": 20, "dias": 1.0},
+	"escola": {"i": 9, "nome": "Escola", "ic": "open-book", "faz": "Mais 1 de saber por dia em cada árvore, por nível.", "gente": 6, "ouro": 120, "lenha": 25, "dias": 1.0, "pede": "escolas"},
+	"oficina": {"i": 10, "nome": "Oficina", "ic": "gears", "faz": "9 de ouro por dia, por nível.", "gente": 12, "ouro": 90, "lenha": 25, "dias": 1.0},
+	"torre": {"i": 11, "nome": "Torre de vigia", "ic": "watchtower", "faz": "Menos 4 de zanga e mais 25 homens de guarnição, por nível.", "gente": 6, "ouro": 90, "lenha": 30, "dias": 1.0},
+	"arena": {"i": 12, "nome": "Arena", "ic": "crossed-swords", "faz": "Menos 10 de zanga por nível. Às vezes alguém se aleija.", "gente": 4, "ouro": 130, "lenha": 30, "dias": 2.0},
+	"altar": {"i": 13, "nome": "Altar", "ic": "prayer", "faz": "Mais 8 de esperança por nível.", "gente": 3, "ouro": 80, "lenha": 10, "dias": 1.0},
+	"cisterna": {"i": 14, "nome": "Cisterna", "ic": "well", "faz": "Menos doença, e os incêndios apagam-se depressa.", "gente": 2, "ouro": 60, "lenha": 10, "dias": 1.0},
 }
 const ORDEM := ["casas", "serracao", "cacadores", "cozinha", "cura", "armazem", "taberna", "altar", "oficina", "torre", "cisterna", "arena", "escola", "estufa"]
 
@@ -58,19 +58,19 @@ const CASOS := {
 
 # ---------- o tempo ----------
 
-const ANO := 48
+const ANO := 20
 const ESTACOES := ["Primavera", "Verão", "Outono", "Inverno"]
 
 
 static func estacao(m: Mundo) -> int:
 	@warning_ignore("integer_division")
-	return ((m.dia() - 1) % ANO) / 12
+	return ((m.dia() - 1) % ANO) / 5
 
 
 ## 0 fora do inverno; sobe até 1 a meio dele. Serve para pintar a neve no mapa.
 static func inverno(m: Mundo) -> float:
 	var d := fposmod(m.hora / 24.0, float(ANO))
-	return clampf(1.0 - absf(d - 42.0) / 8.0, 0.0, 1.0)
+	return clampf(1.0 - absf(d - 17.5) / 3.4, 0.0, 1.0)
 
 
 const TERRA_T := [13.0, -5.0, 17.0, 29.0, 15.0, 19.0, 25.0, 15.0]
@@ -79,7 +79,7 @@ const TERRA_T := [13.0, -5.0, 17.0, 29.0, 15.0, 19.0, 25.0, 15.0]
 static func temperatura(m: Mundo, x: float, y: float) -> float:
 	var rg := TerrenoMundo.regiao(x, y)
 	var d := fposmod(m.hora / 24.0, float(ANO))
-	var ano := cos((d - 18.0) / ANO * TAU) * 15.0 * (0.4 if rg in [3, 6] else 1.0)
+	var ano := cos((d - 7.5) / ANO * TAU) * 15.0 * (0.4 if rg in [3, 6] else 1.0)
 	var t: float = TERRA_T[rg] + ano + cos((m.hora_do_dia() - 14.0) / 24.0 * TAU) * 4.0
 	t += {"neve": -4.0, "nevao": -11.0, "chuva": -2.0, "trovoada": -3.0, "cinza": 3.0}.get(m.tempo_em(x, y), 0.0)
 	if float(m.vaga.get("ate", -1.0)) > m.hora:
@@ -343,7 +343,7 @@ static func prometer(m: Mundo, i: int) -> void:
 	if not (v["promessa"] as Dictionary).is_empty():
 		return
 	var o := "comida" if float(v["comida"]) < gasto_comida(m, i) * 4.0 else ("casas" if tetos(m, i) < int(v["gente"]) else "calma")
-	v["promessa"] = {"q": o, "ate": m.hora + 120.0}
+	v["promessa"] = {"q": o, "ate": m.hora + 60.0}
 	v["zanga"] = maxf(0.0, float(v["zanga"]) - 18.0)
 
 

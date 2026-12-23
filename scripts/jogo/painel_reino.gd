@@ -13,6 +13,9 @@ var janela: Moldura
 var _aba := "companhia"
 var _arvore := "tec"
 var _heroi := "brites"
+var _quem := "herois"                    ## que gente mostra a página da companhia: "herois" ou "vets"
+var _vet := -1
+var _peca := ""                         ## a peça que se está a passar a outro
 var _no := ""
 
 
@@ -96,6 +99,18 @@ func _bt(txt: String, faz: Callable, pode: bool = true, dica: String = "", ic: S
 # ---------- a companhia e os heróis ----------
 
 func _companhia_(c: VBoxContainer, m: Mundo) -> void:
+	if not m.vets.is_empty() and not m.herois.is_empty():
+		var sel := Ui.linha(6)
+		janela.esquerda_pag.add_child(sel)
+		for s: Array in [["herois", Lingua.t("Companheiros")], ["vets", Lingua.t("Veteranos") + " (%d)" % Veteranos.vivos(m).size()]]:
+			var b := _bt(s[1], func() -> void: _quem = s[0])
+			b.toggle_mode = true
+			b.set_pressed_no_signal(_quem == s[0])
+			sel.add_child(b)
+		if _quem == "vets":
+			_pagina_vets(janela.esquerda_pag, m)
+			_vida_vet(janela.direita_pag, m)
+			return
 	if m.herois.is_empty():
 		c.add_child(Ui.par(Lingua.t("Já não anda ninguém contigo dos que começaram."), 17))
 		return
@@ -103,6 +118,137 @@ func _companhia_(c: VBoxContainer, m: Mundo) -> void:
 		_heroi = m.herois.keys()[0]
 	_pagina_heroi(janela.esquerda_pag, m, _heroi)
 	_historia(janela.direita_pag, m, _heroi)
+
+
+## Os veteranos: um retrato grande do escolhido, com o que veste e o que perdeu, e os outros por baixo.
+func _pagina_vets(c: VBoxContainer, m: Mundo) -> void:
+	var todos := Veteranos.vivos(m)
+	todos.append_array(m.vets.filter(func(x: Dictionary) -> bool: return not x["vivo"]))
+	var v := Veteranos.de(m, _vet)
+	if v.is_empty():
+		v = todos[0]
+		_vet = int(v["id"])
+	var l := Ui.linha(14)
+	c.add_child(l)
+	l.add_child(Rosto.quadro(v, Vector2(200, 232)))
+	var d := Ui.coluna(4)
+	d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(d)
+	d.add_child(Ui.par(String(v["nome"]), 25, Tema.OSSO))
+	(d.get_child(0) as Label).add_theme_font_override("font", Tema.pixel)
+	if v["alc"] != "":
+		d.add_child(Ui.texto("«%s»" % Veteranos.alcunha(m, v), 22, Tema.CARMIM_TINTA, Tema.pixel))
+	var u := Veteranos.unidade(m, v)
+	var de := Lingua.t(String(u["nome"])) if not u.is_empty() else Lingua.t(Tipos.de(String(v["tipo"])).nome)
+	d.add_child(Ui.par(Lingua.t("%s · de %s") % [de, Lingua.t(String(v["terra"]))], 16, Tema.CLARO))
+	d.add_child(Ui.texto(Lingua.t("%d batalhas · %d inimigos") % [int(v["bat"]), int(v["mata"])], 16, Tema.OURO_TINTA, Tema.texto_forte))
+	if v["vivo"]:
+		var dm := Veteranos.dom(v)
+		d.add_child(Ui.texto(Lingua.t("+%d%% golpe · +%d%% defesa · +%d moral") % [roundi(float(dm["golpe"]) * 100.0), roundi(float(dm["guarda"]) * 100.0), roundi(float(dm["moral"]))], 15, Tema.AZUL_TINTA, Tema.texto_forte))
+		if float(v["folga"]) > 0.0:
+			d.add_child(Ui.texto(Lingua.t("A curar-se: não luta por agora."), 15, Tema.CARMIM_TINTA))
+	else:
+		d.add_child(Ui.texto(Lingua.t("Morreu no dia %d.") % int(v.get("morreu", 0)), 16, Tema.CARMIM_TINTA, Tema.texto_forte))
+	for f: String in v["fer"]:
+		d.add_child(Ui.texto("· " + Lingua.t(String(Veteranos.FERIDAS[f]["nome"])), 15, Tema.CARMIM_TINTA))
+	# o que traz vestido
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 14)
+	c.add_child(g)
+	for k: String in ["elmo", "corpo", "arma", "escudo"]:
+		var n := int(v["eq"][k])
+		var h := Ui.linha(6)
+		h.custom_minimum_size = Vector2(232, 0)
+		var nome := Lingua.t(String(Veteranos.PECAS[k][n]))
+		if k == "arma" and v["aco"] != "":
+			nome = "«%s»" % Lingua.t(String(v["aco"]))
+		h.add_child(Ui.texto("◆".repeat(n) + "◇".repeat(3 - n), 15, Tema.OURO_TINTA if n > 0 else Tema.CINZA))
+		h.add_child(Ui.texto(nome, 15, Tema.OSSO if n > 0 else Tema.CINZA, Tema.texto_forte))
+		g.add_child(h)
+	var suj := Ui.linha(8)
+	c.add_child(suj)
+	suj.add_child(Ui.texto(Lingua.t("Lama e ferrugem"), 15, Tema.CLARO, Tema.texto_forte))
+	suj.add_child(Ui.barra(float(v["suj"]), Color("8a5a30"), 130.0, 10.0))
+	c.add_child(ui._ornamento())
+	var gr := GridContainer.new()
+	gr.columns = 6
+	gr.add_theme_constant_override("h_separation", 6)
+	gr.add_theme_constant_override("v_separation", 4)
+	c.add_child(gr)
+	for x: Dictionary in todos.slice(0, 12):
+		gr.add_child(_medalha_vet(m, x))
+
+
+func _medalha_vet(m: Mundo, x: Dictionary) -> Control:
+	var b := Ui._vazio(Veteranos.nome(m, x), Vector2(78, 98))
+	b.pressed.connect(func() -> void:
+		_vet = int(x["id"])
+		_peca = ""
+		refazer.call_deferred())
+	var q: Quadro = b.get_meta("q")
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var n := Veteranos.curto(m, x)
+	var este: bool = int(x["id"]) == _vet
+	q.pintor = func(ci: Control) -> void:
+		Rosto.pintar(ci, x, Rect2(7, 0, 64, 74))
+		if este:
+			ci.draw_rect(Rect2(5, -2, 68, 78), Tema.CARMIM, false, 2.0)
+		var f := Tema.texto_forte
+		var tam := 14
+		while tam > 10 and f.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > 80.0:
+			tam -= 1
+		var w := f.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+		ci.draw_string(f, Vector2(39.0 - w / 2.0, 90), n, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Tema.CARMIM_TINTA if este or b.is_hovered() else (Tema.OSSO if x["vivo"] else Tema.CINZA))
+	return b
+
+
+## Página da direita: o que lhe aconteceu, e o que podes fazer por ele.
+func _vida_vet(c: VBoxContainer, m: Mundo) -> void:
+	var v := Veteranos.de(m, _vet)
+	if v.is_empty():
+		return
+	var tt := Ui.texto(Lingua.t("O que se conta dela") if Veteranos.e_ela(v) else Lingua.t("O que se conta dele"), 32, Tema.CARMIM_TINTA, Tema.pixel)
+	tt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(tt)
+	c.add_child(ui._ornamento())
+	var hs: Array = v["hist"]
+	for h: Array in hs.slice(maxi(0, hs.size() - 9)):
+		var l := Ui.linha(8)
+		c.add_child(l)
+		var dd := Ui.texto(Lingua.t("Dia %d") % int(h[0]), 15, Tema.CARMIM_TINTA, Tema.texto_forte)
+		dd.custom_minimum_size = Vector2(56, 0)
+		dd.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		l.add_child(dd)
+		var txt := String(h[1])
+		l.add_child(Ui.par(txt.left(1).to_upper() + txt.substr(1) + ("" if txt.ends_with(".") else "."), 17, Tema.OSSO, 380.0))
+	if not v["vivo"]:
+		var ha := m.campas.any(func(k: Dictionary) -> bool: return String(k["nome"]).begins_with(String(v["nome"])))
+		c.add_child(Ui.par(Lingua.t("A campa está na estrada onde caiu, com o nome numa pedra.") if ha else Lingua.t("Não tem campa. Tem quem se lembre."), 17, Tema.CINZA))
+		return
+	c.add_child(ui._ornamento())
+	var custo := Veteranos.custo_limpar(m)
+	c.add_child(_bt(Lingua.t("Um dia de limpezas para todos: %d de ouro") % custo, func() -> void:
+		if Veteranos.limpar(m):
+			jogo.som.tocar("lamina", 0.5), custo > 0 and m.jogador().ouro >= custo, Lingua.t("Ferro sujo corta menos e protege menos.")))
+	var ls := Ui.linha(6)
+	c.add_child(ls)
+	ls.add_child(Ui.texto(Lingua.t("Passar a outro:"), 16, Tema.CLARO, Tema.texto_forte))
+	for k: String in ["elmo", "corpo", "arma", "escudo"]:
+		var bp := _bt(Lingua.t({"elmo": "Elmo", "corpo": "Armadura", "arma": "Arma", "escudo": "Escudo"}[k]), func() -> void: _peca = "" if _peca == k else k, int(v["eq"][k]) > 0)
+		bp.toggle_mode = true
+		bp.set_pressed_no_signal(_peca == k)
+		ls.add_child(bp)
+	if _peca != "" and int(v["eq"][_peca]) > 0:
+		var fl := HFlowContainer.new()
+		c.add_child(fl)
+		for o in Veteranos.vivos(m):
+			if o == v or int(o["eq"][_peca]) >= int(v["eq"][_peca]):
+				continue
+			var pc := _peca
+			fl.add_child(_bt(Veteranos.curto(m, o), func() -> void:
+				Veteranos.trocar(m, v, o, pc)
+				_peca = ""))
 
 
 ## Página da esquerda: quem é, o que sabe fazer, onde anda e os outros nove.
@@ -587,7 +733,7 @@ func _familia_(c: VBoxContainer, m: Mundo) -> void:
 	lf.add_child(Ui.texto(Lingua.t("Feridas por sarar:"), 15))
 	for k in 3:
 		lf.add_child(Ui.icone("arm-bandage", 22.0, Tema.CARMIM if k < int(fa["feridas"]) else Color(Tema.CINZA, 0.45)))
-	c.add_child(Ui.par(Lingua.t("Se perderes batalhas com a tua guarda desfeita, ficas ferido. À terceira ferida por sarar, morres e manda quem herdar. Cada dois dias contam um ano de vida."), 14, Tema.CINZA))
+	c.add_child(Ui.par(Lingua.t("Se perderes batalhas com a tua guarda desfeita, ficas ferido. À terceira ferida por sarar, morres e manda quem herdar. Cada dia conta um ano de vida."), 14, Tema.CINZA))
 	var par: Dictionary = fa["par"]
 	if par.is_empty():
 		c.add_child(ui._cabecalho(Lingua.t("Casar")))
@@ -703,7 +849,7 @@ func _espias_(c: VBoxContainer, m: Mundo) -> void:
 ## Serenna em eleições.
 func eleicoes(c: VBoxContainer, m: Mundo, eu: Hoste, refaz: Callable) -> void:
 	var e := m.eleicao
-	c.add_child(Ui.par(Lingua.t("Os cinco bairros de Serenna escolhem o doge de 30 em 30 dias. Cada bairro vale um quinto dos votos, repartidos por quem lá tem mais amigos. Os amigos compram-se."), 15))
+	c.add_child(Ui.par(Lingua.t("Os cinco bairros de Serenna escolhem o doge de 12 em 12 dias. Cada bairro vale um quinto dos votos, repartidos por quem lá tem mais amigos. Os amigos compram-se."), 15))
 	c.add_child(Ui.texto(Lingua.t("Faltam %d dias. Doge: %s.") % [maxi(0, int(e["dia"]) - m.dia()), Lingua.t("tu") if Politica.e_doge(m) else Lingua.t(String(Politica.CASAS[int(e["doge"])]))], 17, Tema.OURO_TINTA, Tema.texto_forte))
 	var cores := [Color("c2487f"), Color("4a78c2"), Color("6aa05a"), Color("ffd766")]
 	for b in Politica.BAIRROS.size():
@@ -741,7 +887,7 @@ func eleicoes(c: VBoxContainer, m: Mundo, eu: Hoste, refaz: Callable) -> void:
 		c.add_child(Ui.par(Lingua.t("Serenna não te quer ver nem pintado. Melhora a relação com a República para poderes concorrer."), 15, Tema.CARMIM_TINTA))
 	if Politica.e_doge(m):
 		c.add_child(ui._cabecalho(Lingua.t("Decretos do doge")))
-		c.add_child(Ui.par(Lingua.t("A República paga-te 90 de ouro por dia e o canal não te cobra. De dez em dez dias podes assinar um decreto."), 15))
+		c.add_child(Ui.par(Lingua.t("A República paga-te 180 de ouro por dia e o canal não te cobra. De quatro em quatro dias podes assinar um decreto."), 15))
 		var ld := Ui.linha(8)
 		c.add_child(ld)
 		var da := Politica.pode_decreto(m)
@@ -759,7 +905,7 @@ func eleicoes(c: VBoxContainer, m: Mundo, eu: Hoste, refaz: Callable) -> void:
 
 ## Porto Fortuna passa cartas de corso.
 func corso(c: VBoxContainer, m: Mundo, eu: Hoste, refaz: Callable) -> void:
-	c.add_child(Ui.par(Lingua.t("A República dos Corsários paga %d de ouro por cada navio de um reino que lhe tragas ou afundes. A carta dura 25 dias. Esse reino vai saber, mas os outros não te levam a mal.") % Politica.PRESA, 16))
+	c.add_child(Ui.par(Lingua.t("A República dos Corsários paga %d de ouro por cada navio de um reino que lhe tragas ou afundes. A carta dura 10 dias. Esse reino vai saber, mas os outros não te levam a mal.") % Politica.PRESA, 16))
 	if not m.corso.is_empty() and float(m.corso["ate"]) > m.hora:
 		c.add_child(Ui.texto(Lingua.t("Tens carta contra: %s. Faltam %d dias. Presas: %d.") % [Lingua.t(String(Mundo.REINOS[int(m.corso["alvo"])]["nome"])), ceili((float(m.corso["ate"]) - m.hora) / 24.0), int(m.corso["presas"])], 17, Tema.OURO_TINTA, Tema.texto_forte))
 		return

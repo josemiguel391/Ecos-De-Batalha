@@ -37,6 +37,9 @@ var em_luta := false
 var atribuidos := {}          ## id do alvo -> quantos dos meus já vão para ele
 var apoio := {}
 var folga_min := INF
+var escondidos: Array[Unidade] = []   ## de noite: os que não se veem
+var _palpite := Vector2(900, 475)     ## por onde se julga que eles andam
+var _prox_palpite := 0.0
 
 
 func _init(batalha: Batalha, o_lado: int, a_postura: String, o_nivel: int) -> void:
@@ -161,10 +164,13 @@ func pensar() -> void:
 	inimigos.clear()
 	fugitivos.clear()
 	linha.clear()
+	escondidos.clear()
 	for u in b.vivas:
 		if u.lado == lado:
-			if u.estado == Unidade.OK:
+			if u.estado == Unidade.OK and u.a_dormir == 0.0:
 				meus.append(u)
+		elif u.oculta:
+			escondidos.append(u)
 		elif u.estado == Unidade.OK:
 			inimigos.append(u)
 		elif u.estado == Unidade.FUGA:
@@ -172,7 +178,10 @@ func pensar() -> void:
 	if meus.is_empty():
 		return
 	if inimigos.is_empty():
-		_sem_inimigos()
+		if escondidos.is_empty() or postura != "atacar":
+			_sem_inimigos()
+		else:
+			_as_escuras()
 		return
 
 	meus_homens = 0
@@ -257,6 +266,24 @@ func pensar() -> void:
 			_reserva(u2)
 		else:
 			_linha(u2)
+
+
+## Não se vê ninguém: avança-se com tochas para onde se julga ter ouvido barulho.
+func _as_escuras() -> void:
+	if b.tempo >= _prox_palpite:
+		_prox_palpite = b.tempo + 7.0
+		var c := Vector2.ZERO
+		for e in escondidos:
+			c += Vector2(e.x, e.y) / escondidos.size()
+		_palpite = c + Vector2(b.rng.randf_range(-190, 190), b.rng.randf_range(-130, 130))
+	for u in meus:
+		if u.descontrolo > 0.0 or u.reserva:
+			continue
+		var lg: Dictionary = lugares.get(u.id, {})
+		var dx := clampf(u.x - _palpite.x, -330.0, 330.0)
+		var tras := 110.0 if u.e_general or u.papel == "tiro" else 0.0
+		if not lg.is_empty() and Vector2(u.x, u.y).distance_to(_palpite) > 170.0:
+			_mover(u, clampf(_palpite.x + dx, 60.0, b.larg - 60.0), clampf(_palpite.y - avanco * tras, 60.0, b.alt - 60.0), false)
 
 
 func _sem_inimigos() -> void:

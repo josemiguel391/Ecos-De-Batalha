@@ -34,6 +34,10 @@ You need a 64-bit computer with OpenGL 3.3, which covers most machines from the 
 - **Meet people on the road**: a knight who wants a duel, a bridge with an owner, a circus that ate its map.
 - **Camp at night** and listen to your companions talk, argue and ask you to take sides.
 - **Make an enemy for life.** A rival captain grows with you, and comes back with every scar you gave him.
+- **Know your veterans by name.** Soldiers who stand out earn a nickname, better gear and scars. They can lose an eye, and one day they may not come back.
+- **Ambush at night.** Put out the torches, walk up to a sleeping camp, and hope nobody steps on a twig. They can do it to you too.
+- **Watch the ground when it rains.** Mud stops horses and tires men in armour.
+- **Enter tournaments**: a duel on foot, a joust and a final, with a golden prize.
 - **Draw your own banner** and see it on your soldiers, your walls and your book.
 - **Get to know ten companions**, each with a story that ends in a decision and a power they use in battle once they trust you.
 - **Answer sealed letters** from kings: accept, refuse, burn them, or have your spy forge the reply.
@@ -48,6 +52,8 @@ There are four ways to win: conquest, trade, culture, or three terms as doge of 
 |---|---|
 | ![A living world](docs/img/living.jpg) | ![A night at the campfire](docs/img/campfire.jpg) |
 | ![A duel on the road](docs/img/duel.jpg) | ![Drawing your own banner](docs/img/banner.jpg) |
+| ![An ambush at night](docs/img/ambush.jpg) | ![Horses stuck in the mud](docs/img/mud.jpg) |
+| ![A veteran and his story](docs/img/veterans.jpg) | ![A joust](docs/img/tournament.jpg) |
 | ![A dragon in battle](docs/img/dragon.jpg) | ![City life in winter](docs/img/city.jpg) |
 | ![A siege in the desert](docs/img/siege.jpg) | ![Companion stories](docs/img/heroes.jpg) |
 | ![The chronicle of your company](docs/img/chronicle.jpg) | ![A sealed letter](docs/img/encounter.jpg) |
@@ -67,6 +73,7 @@ Choose **New campaign**, then **Show me how to play**. A card in the top right c
 | M | the whole world |
 | 1 to 9 | in battle: choose a unit |
 | F · Shift F · B · N | in battle: attack · charge · hit the flank · fall back |
+| J | in battle at night: light or put out the torches |
 | F1 to F10 | in battle: your companions' powers |
 | H | help, and how everything works |
 
@@ -74,7 +81,7 @@ The game saves by itself. The language can be changed to Portuguese in Options.
 
 ## Good to know
 
-This is an early version (0.9). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
+This is an early version (0.10). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
 
 Each release has a `SHA256SUMS.txt` file, so you can check that your download is the original. Only download the game from this page.
 

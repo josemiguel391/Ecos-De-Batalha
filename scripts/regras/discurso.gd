@@ -59,6 +59,7 @@ static func cai_estandarte(b: Batalha, u: Unidade) -> void:
 		return
 	u.sem_estandarte = true
 	b.estandartes[quem.lado] += 1
+	quem.tomou_estandarte = true
 	var mais := 9.0 if quem.lado == 0 and b.discurso == "ouro" else 5.0
 	for f in b.vivas:
 		if f.lado == quem.lado and f.estado == Unidade.OK and Batalha.dist(f, u) < 320.0:

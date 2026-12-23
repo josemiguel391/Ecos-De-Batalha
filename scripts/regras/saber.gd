@@ -97,6 +97,8 @@ static func por_dia(m: Mundo) -> Dictionary:
 		var e := Vida.saber_de(m, i)
 		for k: String in d:
 			d[k] += e
+	for k2: String in d:
+		d[k2] *= Mundo.VIDA
 	return d
 
 

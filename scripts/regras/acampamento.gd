@@ -31,13 +31,18 @@ const NOITES := [
 ]
 
 
+## A noite vai das 21 às 5 (cinco minutos de jogo).
+static func e_noite(h: float) -> bool:
+	return h >= 20.6 or h < 4.8
+
+
 ## Pode-se acampar de noite, em terra, sem ninguém em cima.
 static func pode(m: Mundo) -> bool:
 	var eu := m.jogador()
 	if eu == null or eu.no_mar or eu.em_pov >= 0 or not m.encontro.is_empty() or not m.cena.is_empty() or not m.passagem.is_empty():
 		return false
 	var h := m.hora_do_dia()
-	return h >= 19.5 or h < 4.5
+	return e_noite(h)
 
 
 static func montar(m: Mundo) -> void:
@@ -85,7 +90,7 @@ static func cena(m: Mundo) -> Dictionary:
 static func dormir(m: Mundo) -> void:
 	m.cena = {}
 	var eu := m.jogador()
-	var falta := fposmod(6.5 - m.hora_do_dia(), 24.0)
+	var falta := fposmod(5.6 - m.hora_do_dia(), 24.0)
 	var ate := m.hora + falta
 	while m.hora < ate and m.encontro.is_empty() and m.cena.is_empty():
 		m.passo(0.1)

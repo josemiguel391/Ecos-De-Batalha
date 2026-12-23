@@ -10,7 +10,6 @@ static var vol_efeitos := 0.85
 static var rato_bordas := true     ## o rato encostado à borda do ecrã move a câmara
 static var aula_feita := false          ## já viu a aula da primeira batalha
 static var abrandar := true        ## as cargas e a queda de um general abrandam o tempo por um instante
-static var dia := 4                ## quantos minutos dura um dia no mapa, à velocidade 1
 static var efeitos := true         ## água viva, claridade e cor do ar (desligar em computadores fracos)
 static var _lido := false
 
@@ -28,8 +27,6 @@ static func ler() -> void:
 	efeitos = bool(cfg.get_value("imagem", "efeitos", efeitos))
 	aula_feita = bool(cfg.get_value("jogo", "aula_feita", aula_feita))
 	abrandar = bool(cfg.get_value("jogo", "abrandar", abrandar))
-	dia = clampi(int(cfg.get_value("jogo", "dia", dia)), 2, 10)
-	acertar_dia()
 	rato_bordas = bool(cfg.get_value("camara", "rato_bordas", rato_bordas))
 
 
@@ -43,14 +40,7 @@ static func gravar() -> void:
 	cfg.set_value("imagem", "efeitos", efeitos)
 	cfg.set_value("jogo", "aula_feita", aula_feita)
 	cfg.set_value("jogo", "abrandar", abrandar)
-	cfg.set_value("jogo", "dia", dia)
 	cfg.save(FICHEIRO)
-
-
-## Um dia mais comprido não faz a companhia andar mais devagar: o que muda é quanto se faz num dia.
-static func acertar_dia() -> void:
-	Mapa.ritmo = 24.0 / (dia * 60.0)
-	Mundo.marcha = 0.5 / Mapa.ritmo
 
 
 ## Move a câmara quando o rato está encostado a uma borda da janela. Devolve a direção (ou zero).

@@ -2,13 +2,13 @@ class_name Desastres
 extends RefCounted
 ## O que o mundo faz sem pedir licença, de longe a longe: o Monte Brasa, terramotos, vagas de frio e cheias.
 
-const DURA := 132.0
+const DURA := 54.0
 
 
 static func comecar(m: Mundo) -> void:
-	m.vulcao = {"prox": m.hora + 24.0 * m.rng.randf_range(16.0, 34.0), "ate": -1.0}
-	m.sismo = {"prox": m.hora + 24.0 * m.rng.randf_range(10.0, 26.0), "h": -999.0, "x": 0.0, "y": 0.0}
-	m.vaga = {"prox": m.hora + 24.0 * m.rng.randf_range(12.0, 24.0), "ate": -1.0, "graus": 0.0}
+	m.vulcao = {"prox": m.hora + 24.0 * m.rng.randf_range(6.0, 14.0), "ate": -1.0}
+	m.sismo = {"prox": m.hora + 24.0 * m.rng.randf_range(4.0, 10.0), "h": -999.0, "x": 0.0, "y": 0.0}
+	m.vaga = {"prox": m.hora + 24.0 * m.rng.randf_range(5.0, 10.0), "ate": -1.0, "graus": 0.0}
 
 
 ## De 0 (calmo) a 1 (em plena erupção).
@@ -28,7 +28,7 @@ static func hora(m: Mundo) -> void:
 	if m.vulcao.is_empty():
 		comecar(m)
 	if m.hora > float(m.vulcao["prox"]):
-		m.vulcao = {"prox": m.hora + DURA + 24.0 * m.rng.randf_range(38.0, 75.0), "ate": m.hora + DURA}
+		m.vulcao = {"prox": m.hora + DURA + 24.0 * m.rng.randf_range(15.0, 30.0), "ate": m.hora + DURA}
 		m._ev({"tipo": "vulcao", "ic": "volcano", "lado": 1, "texto": m.L("O Monte Brasa rebentou! A lava corre pela terra queimada e a cinza tapa o sol.")})
 		for i in m.pov.size():
 			var p := m.pov[i]
@@ -39,7 +39,7 @@ static func hora(m: Mundo) -> void:
 		_terramoto(m)
 	if m.hora > float(m.vaga["prox"]):
 		var g := m.rng.randf_range(7.0, 12.0) + (4.0 if Vida.estacao(m) == 3 else 0.0)
-		m.vaga = {"prox": m.hora + 24.0 * m.rng.randf_range(16.0, 34.0), "ate": m.hora + 24.0 * m.rng.randf_range(3.0, 6.0), "graus": g}
+		m.vaga = {"prox": m.hora + 24.0 * m.rng.randf_range(6.0, 14.0), "ate": m.hora + 24.0 * m.rng.randf_range(1.2, 2.4), "graus": g}
 		m._ev({"tipo": "frio", "ic": "snowflake-2", "lado": 1, "texto": m.L("Vem aí uma vaga de frio: menos %d graus durante uns dias. Junta lenha.") % roundi(g)})
 	if m.rng.randf() < 0.0012 and Vida.estacao(m) in [0, 2]:
 		_cheia(m)
@@ -56,7 +56,7 @@ static func _vida(p: Dictionary, doentes: float, esperanca: float) -> void:
 static func _terramoto(m: Mundo) -> void:
 	var e := m.pov[m.rng.randi() % m.pov.size()]
 	var c := Vector2(e["x"], e["y"]) + Vector2.from_angle(m.rng.randf() * TAU) * m.rng.randf_range(100.0, 900.0)
-	m.sismo = {"prox": m.hora + 24.0 * m.rng.randf_range(22.0, 50.0), "h": m.hora, "x": c.x, "y": c.y}
+	m.sismo = {"prox": m.hora + 24.0 * m.rng.randf_range(9.0, 20.0), "h": m.hora, "x": c.x, "y": c.y}
 	var nomes: Array[String] = []
 	for i in m.pov.size():
 		var p := m.pov[i]

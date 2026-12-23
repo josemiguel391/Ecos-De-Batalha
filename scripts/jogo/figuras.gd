@@ -376,7 +376,12 @@ static func _compor(tipo: String, variante: int, vista: int, pose: int) -> Packe
 	return g
 
 
+static var _meu := {}                    ## o equipamento de um veterano, enquanto se desenha o boneco dele
+
+
 static func _kit(tipo: String, v: int, chave: String) -> Variant:
+	if _meu.has(chave):
+		return _meu[chave]
 	var x: Variant = (KITS[tipo] as Dictionary).get(chave, "")
 	var proprio: Dictionary = (KITS_REINO.get(_reino, {}) as Dictionary).get(tipo, {})
 	if proprio.has(chave):
@@ -892,6 +897,8 @@ static func _paleta(tipo: String, lado: int, v: int) -> Array:
 		p["H"] = Color("2a2632")
 	elif elmo_r == "lenco" or elmo_r == "chapeu":
 		p["n"] = Color("241d26") if tipo != "general" else Color("2a2230")
+	for kc: String in (_meu.get("cores", {}) as Dictionary):
+		p[kc] = _meu["cores"][kc]
 	var out := {}
 	var claro := {}
 	var escuro := {}

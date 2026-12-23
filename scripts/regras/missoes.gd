@@ -91,7 +91,7 @@ static func ef(m: Mundo, chave: String) -> float:
 
 ## Um companheiro de cada vez vem ter contigo.
 static func dia(m: Mundo) -> void:
-	if m.dia() < 4 or m.dia() < int(m.gloria.get("prox_mis", 0)):
+	if m.dia() < 2 or m.dia() < int(m.gloria.get("prox_mis", 0)):
 		return
 	var ids: Array[String] = []
 	for id: String in m.herois:
@@ -104,7 +104,7 @@ static func dia(m: Mundo) -> void:
 		return
 	var e := ids[m.rng.randi() % ids.size()]
 	m.herois[e]["mis"] = {"p": 0, "h": -1}
-	m.gloria["prox_mis"] = m.dia() + 5
+	m.gloria["prox_mis"] = m.dia() + 2
 	m._ev({"tipo": "missao", "ic": Herois.H[e]["ic"], "heroi": e, "texto": m.L("%s quer falar contigo: «%s».") % [m.L(Herois.H[e]["nome"]), m.L(S[e]["nome"])]})
 	_preparar(m, e)
 

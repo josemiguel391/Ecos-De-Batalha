@@ -9,6 +9,10 @@ uniform float contraste = 1.0;
 uniform float calor = 0.0;                 // ar a tremer, no deserto e na cinza
 uniform float ligado = 1.0;
 uniform float grao = 1.0;                  // quantos pixels do ecrã tem um ponto do desenho
+uniform float noite = 0.0;                 // 0 dia, 1 noite fechada (só na batalha)
+uniform int n_luzes = 0;
+uniform vec3 luz[64];                      // x, y, raio em pontos desta imagem
+uniform vec2 tam_ecra = vec2(720.0, 405.0);
 uniform sampler2D liso : filter_linear, repeat_disable;
 
 vec3 clara(vec2 uv) {
@@ -25,11 +29,32 @@ void fragment() {
 		uv.x += floor(sin(UV.y / px.y * 0.21 + TIME * 3.1) * sin(UV.y / px.y * 0.047 - TIME * 1.3) * k * 1.4 + 0.5) * px.x;
 	}
 	vec3 c = texture(TEXTURE, uv).rgb;
+	float aceso = 1.0;
+	if (noite > 0.01) {
+		vec2 p = floor(UV * tam_ecra / max(grao, 1.0)) * max(grao, 1.0);
+		float k = 0.0;
+		for (int i = 0; i < n_luzes; i++) {
+			vec2 d = (p - luz[i].xy) * vec2(1.0, 1.55);
+			float f = max(0.0, 1.0 - length(d) / luz[i].z);
+			k += f * f * (3.0 - 2.0 * f) * 0.95;
+		}
+		k = min(k, 1.25);
+		// a luz cai aos degraus, com uma trama entre eles
+		vec2 g = floor(p / max(grao, 1.0));
+		float tr = fract(g.x * 0.5 + g.y * g.y * 0.75) - 0.5;
+		k = floor(k * 7.0 + tr * 0.9 + 0.5) / 7.0;
+		float lum = dot(c, vec3(0.30, 0.59, 0.11));
+		vec3 lua = mix(vec3(lum), c, 0.45) * vec3(0.27, 0.36, 0.62) + vec3(0.006, 0.010, 0.030);
+		vec3 fogo = mix(vec3(lum), c, 0.22 + 0.36 * clamp(k, 0.0, 1.0)) * mix(vec3(0.96, 0.52, 0.26), vec3(1.40, 1.00, 0.60), clamp(k, 0.0, 1.0));
+		float vivo = step(0.985, c.r) * step(c.b + 0.18, c.r);     // chamas não escurecem
+		c = mix(c, mix(lua, fogo, clamp(max(k, vivo), 0.0, 1.0)), min(noite, 1.0));
+		aceso = mix(1.0, clamp(max(k, vivo), 0.06, 1.0), min(noite, 1.0));
+	}
 	if (ligado > 0.5) {
 		vec3 b = vec3(0.0);
 		b += clara(uv + px * vec2(2.5, 0.5)) + clara(uv + px * vec2(-2.5, -0.5)) + clara(uv + px * vec2(0.5, 2.5)) + clara(uv + px * vec2(-0.5, -2.5));
 		b += 0.6 * (clara(uv + px * vec2(5.5, 4.5)) + clara(uv + px * vec2(-5.5, 4.5)) + clara(uv + px * vec2(5.5, -4.5)) + clara(uv + px * vec2(-5.5, -4.5)));
-		c += b / 6.4 * brilho * (1.0 - c * 0.7);
+		c += b / 6.4 * brilho * aceso * (1.0 - c * 0.7);
 		float l = dot(c, vec3(0.30, 0.59, 0.11));
 		c = mix(vec3(l), c, sat);
 		c = (c - 0.5) * contraste + 0.5;

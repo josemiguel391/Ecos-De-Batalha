@@ -50,7 +50,7 @@ static func longe(m: Mundo, s: Vector2) -> String:
 	var v := s - Vector2(eu.x, eu.y)
 	if v.length() < 260.0:
 		return m.L("é aqui")
-	var dias := v.length() * 1.25 / (eu.velocidade() * Mundo.marcha * 24.0)
+	var dias := v.length() * 1.25 / (eu.velocidade() * Mundo.MARCHA * 24.0)
 	var quanto := m.L("menos de um dia") if dias < 0.8 else (m.L("um dia") if dias < 1.5 else m.L("%d dias") % roundi(dias))
 	return m.L("a %s · %s") % [rumo(v), quanto]
 

@@ -16,6 +16,7 @@ const COMO_JOGAR := [
 	["B  ·  N", "dar a volta e atacar de flanco · recuar sem virar costas."],
 	["1 a 9  ·  Tab", "escolher a unidade com esse número (outra vez: ir ter com ela) · a seguinte."],
 	["T  ·  R  ·  Y", "parar · correr · arqueiros: suster ou retomar o fogo."],
+	["J", "de noite: acender ou apagar as tochas."],
 	["Espaço", "pausa. Podes dar ordens em pausa (menos em Marechal)."],
 	["+  ·  −", "mais depressa · mais devagar."],
 	["Roda do rato", "aproximar e afastar."],
@@ -86,6 +87,8 @@ var _bt_post: Array[Button] = []
 var _bt_parar: Button
 var _bt_correr: Button
 var _bt_fogo: Button
+var _bt_tochas: Button
+var _p_vets: HBoxContainer              ## os veteranos da unidade escolhida
 var _plantel: HBoxContainer
 var _cartoes := {}                ## id da unidade -> Quadro
 var _pilula: PanelContainer
@@ -421,7 +424,7 @@ func _fazer_menu() -> void:
 		var cen: Dictionary = Cenarios.LISTA[i]
 		var b := _botao("", "", true)
 		b.button_group = grupo
-		b.custom_minimum_size = Vector2(560, 72)
+		b.custom_minimum_size = Vector2(560, 62)
 		b.add_theme_stylebox_override("normal", Tema.cartao("", 0.0, 0.0))
 		b.add_theme_stylebox_override("hover", Tema.cartao("sim", 0.0, 0.0))
 		var escolhido := Tema.placa("hover", 0.0, 0.0)
@@ -431,8 +434,8 @@ func _fazer_menu() -> void:
 		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		m.add_theme_constant_override("margin_left", 16)
 		m.add_theme_constant_override("margin_right", 16)
-		m.add_theme_constant_override("margin_top", 8)
-		m.add_theme_constant_override("margin_bottom", 8)
+		m.add_theme_constant_override("margin_top", 5)
+		m.add_theme_constant_override("margin_bottom", 4)
 		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(m)
 		var v := VBoxContainer.new()
@@ -741,6 +744,9 @@ func _fazer_hud() -> void:
 	pc.add_child(_p_barras)
 	_p_estados = HFlowContainer.new()
 	pc.add_child(_p_estados)
+	_p_vets = HBoxContainer.new()
+	_p_vets.add_theme_constant_override("separation", 8)
+	pc.add_child(_p_vets)
 	_p_desc = _paragrafo("", 13, Tema.CINZA)
 	_p_desc.visible = false
 	_p_desc.custom_minimum_size = Vector2(372, 0)
@@ -804,6 +810,11 @@ func _fazer_hud() -> void:
 		campo.ordem_fogo()
 		_atualizar_painel())
 	la.add_child(_bt_fogo)
+	_bt_tochas = _botao_tecla(Lingua.t("Tochas"), "J", Lingua.t("De noite: com tochas atiram e andam melhor, mas veem-se de longe. Apagadas, o inimigo só dá por eles ao pé, e quem é apanhado de surpresa perde a cabeça."), true)
+	_bt_tochas.pressed.connect(func() -> void:
+		campo.ordem_tochas()
+		_atualizar_painel())
+	la.add_child(_bt_tochas)
 
 	baixo.add_child(_espaco())
 	var dir_ := VBoxContainer.new()
@@ -1083,6 +1094,19 @@ func _atualizar_painel() -> void:
 	_refrescar_painel()
 
 
+## Um veterano no painel da unidade: a cara, como lhe chamam e se ainda está de pé.
+func _cartao_vet(q: Dictionary) -> Control:
+	var l := HBoxContainer.new()
+	l.add_theme_constant_override("separation", 5)
+	var ficha := q.duplicate()
+	ficha["vivo"] = q["caiu"] != "morto"
+	l.add_child(Rosto.quadro(ficha, Vector2(44, 50)))
+	var n := _rotulo("%s\n%s" % [q["nome"], Lingua.t({"": "de pé", "morto": "caiu", "ferido": "ferido"}[q["caiu"]])], 14, Tema.OSSO if q["caiu"] == "" else Tema.MAU, Tema.texto_forte)
+	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.add_child(n)
+	return l
+
+
 ## Algumas vezes por segundo: números, barras e botões do painel.
 func _refrescar_painel() -> void:
 	if not _painel.visible:
@@ -1110,11 +1134,19 @@ func _refrescar_painel() -> void:
 		var assinatura := str(um.id)
 		for e in lista:
 			assinatura += "|" + String(e["t"])
+		for vq: Dictionary in um.vets:
+			assinatura += "|" + str(vq["id"]) + String(vq["caiu"])
 		if assinatura != _estados_vistos:
 			_estados_vistos = assinatura
 			for c in _p_estados.get_children():
 				_p_estados.remove_child(c)
 				c.queue_free()
+			for c2 in _p_vets.get_children():
+				_p_vets.remove_child(c2)
+				c2.queue_free()
+			_p_vets.visible = not um.vets.is_empty()
+			for vq2: Dictionary in um.vets:
+				_p_vets.add_child(_cartao_vet(vq2))
 			for e in lista:
 				var chip := PanelContainer.new()
 				var tom := String(e["tom"])
@@ -1170,6 +1202,8 @@ func _refrescar_painel() -> void:
 	for p in 3:
 		_bt_post[p].set_pressed_no_signal(post[p])
 	_bt_correr.set_pressed_no_signal(corre)
+	_bt_tochas.visible = b.noite > 0.5
+	_bt_tochas.set_pressed_no_signal(not meus.is_empty() and meus[0].tochas)
 	_bt_fogo.visible = atira
 	_bt_fogo.set_pressed_no_signal(atira and susteve)
 
@@ -1530,20 +1564,6 @@ func _fazer_opcoes() -> void:
 		Opcoes.abrandar = v
 		Opcoes.gravar())
 	esq.add_child(ab)
-	esq.add_child(_cabecalho(Lingua.t("Quanto dura um dia no mapa")))
-	var ld := HBoxContainer.new()
-	ld.add_theme_constant_override("separation", 6)
-	esq.add_child(ld)
-	var gd := ButtonGroup.new()
-	for op: Array in [[2, Lingua.t("%d minutos") % 2], [4, Lingua.t("%d minutos") % 4], [7, Lingua.t("%d minutos") % 7], [10, Lingua.t("%d minutos") % 10]]:
-		var bd2 := _botao(Lingua.t(String(op[1])), "", true)
-		bd2.button_group = gd
-		bd2.button_pressed = Opcoes.dia == int(op[0])
-		bd2.pressed.connect(func() -> void:
-			Opcoes.dia = int(op[0])
-			Opcoes.acertar_dia()
-			Opcoes.gravar())
-		ld.add_child(bd2)
 
 	# controlos
 	dir.add_child(_cabecalho(Lingua.t("Controlos")))
@@ -1722,6 +1742,20 @@ func mostrar_fim(d: Dictionary) -> void:
 		gu.add_child(_rotulo(String(u[0]), 14, Tema.CLARO))
 		gu.add_child(_rotulo(String(u[1]), 14, Tema.MAU if mal else Tema.OSSO, Tema.texto_forte))
 	_fim_corpo.add_child(gu)
+	if not (d.get("vets", []) as Array).is_empty():
+		_fim_corpo.add_child(_cabecalho(Lingua.t("Os que têm nome")))
+		var gv := HFlowContainer.new()
+		gv.add_theme_constant_override("h_separation", 16)
+		gv.add_theme_constant_override("v_separation", 6)
+		_fim_corpo.add_child(gv)
+		for x: Array in d["vets"]:
+			var hv := HBoxContainer.new()
+			hv.add_theme_constant_override("separation", 6)
+			hv.add_child(Rosto.quadro(x[0], Vector2(48, 55)))
+			var lv := _rotulo("%s\n%s" % [Veteranos.curto(jogo.mundo, x[0]), x[1]], 14, Tema.MAU if x[2] else Tema.OSSO, Tema.texto_forte)
+			lv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hv.add_child(lv)
+			gv.add_child(hv)
 	if String(d["eco"]) != "":
 		var eco := PanelContainer.new()
 		var cx := Tema.cartao("sim" if ganhou else "alerta", 16.0, 10.0)

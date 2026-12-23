@@ -46,6 +46,7 @@ var jy := PackedFloat32Array()
 var ritmo := PackedFloat32Array()       ## uns andam mais depressa do que outros
 var atraso := PackedFloat32Array()      ## uns reagem mais tarde do que outros (0 a 1)
 var vari := PackedByteArray()           ## variante do boneco (pele, pelagem, chapéu)
+var vet := PackedInt32Array()           ## qual dos veteranos da unidade é este boneco (-1 = nenhum)
 var anda := PackedByteArray()           ## 1 se está a andar
 var luta := PackedByteArray()           ## 1 se está encostado ao inimigo
 var abalo := PackedFloat32Array()       ## > 0 enquanto recua por levar um golpe ou um encontrão
@@ -125,6 +126,15 @@ func _init(unidade: Unidade, semente: int) -> void:
 		fase[i] = _rng.randf() * 4.0
 		prox[i] = _rng.randf() * 1.5
 		vari[i] = _rng.randi() % Figuras.N_VAR
+	vet.resize(n)
+	vet.fill(-1)
+	# os que têm nome vão à frente, ao lado do estandarte
+	var meio := maxi(0, roundi(u.colunas * u.tipo.esp_x / esx) >> 1)
+	var abre := maxi(1, roundi(meio * 0.62))
+	for q in u.vets.size():
+		var onde := clampi(meio + [abre, -abre, 1][q % 3], 0, n - 1)
+		if n > q and vet[onde] < 0:
+			vet[onde] = q
 	_lugares()
 	for i in n:
 		x[i] = _sx[i] + jx[i] * 0.6
@@ -370,6 +380,19 @@ func _quantos() -> int:
 func _vitima() -> int:
 	if n <= 1:
 		return 0
+	if not u.vets.is_empty():
+		# se as regras dizem que um veterano caiu, é ele que cai; e quem elas não derrubaram fica de pé até ao fim
+		for i0 in n:
+			if vet[i0] >= 0 and u.vets[vet[i0]]["caiu"] != "":
+				return i0
+		for _k in 6:
+			var c := _sorteia()
+			if vet[c] < 0:
+				return c
+	return _sorteia()
+
+
+func _sorteia() -> int:
 	if causa != "flechas" and u.em_combate:
 		# cai quem acabou de levar um golpe; à falta disso, alguém da frente
 		var frente := -1
@@ -396,7 +419,7 @@ func _cair(k: int) -> void:
 		var a := _rng.randf() * TAU
 		caidos.append(cos(a) * 0.4)
 		caidos.append(sin(a) * 0.4)
-	caidos.append(float(vari[k]))
+	caidos.append(float(vari[k] + 10 * (vet[k] + 1)))
 	var ult := n - 1
 	if k != ult:
 		# o último da formação vem ocupar o lugar de quem caiu (mas parte de onde está)
@@ -417,6 +440,7 @@ func _cair(k: int) -> void:
 		ritmo[k] = ritmo[ult]
 		atraso[k] = atraso[ult]
 		vari[k] = vari[ult]
+		vet[k] = vet[ult]
 		anda[k] = anda[ult]
 		luta[k] = 0
 		gx[k] = gx[ult]

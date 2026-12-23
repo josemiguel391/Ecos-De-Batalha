@@ -119,7 +119,7 @@ func ponto(k: int, d: float) -> Vector2:
 ## Acrescenta à lista do que se desenha tudo o que está dentro de "vis" (em pontos do mundo).
 func juntar(ordem: Array[Dictionary], vis: Rect2, t: float) -> void:
 	var h := m.hora_do_dia()
-	var dia := clampf(minf(h - 5.5, 20.5 - h) * 1.4, 0.0, 1.0)
+	var dia := clampf(minf(h - 5.2, 21.0 - h) * 1.4, 0.0, 1.0)
 	var neve := inverno
 	for k in estradas.size():
 		if not _caixas[k].grow(20.0).intersects(vis):

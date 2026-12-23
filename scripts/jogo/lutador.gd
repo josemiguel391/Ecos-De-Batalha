@@ -587,6 +587,10 @@ static func _braco(ombro: Vector2, mao: Vector2, letra: String) -> void:
 
 static func _cabeca(tipo: String, v: int, vista: int, x: float, y: float) -> void:
 	_por(Figuras.CARA[vista], x, y)
+	if Figuras._meu.has("pala") and vista != 0:
+		# a pala do olho e a fita que a segura
+		_por(["yykkkkyy." if vista == 1 else "..kkkkk.."], x + 2, y + 2)
+		_por(["kk"], x + (4 if vista == 1 else 7), y + 3)
 	var barba: String = Figuras.BARBAS[v % 3]
 	var elmo: String = Figuras._kit(tipo, v, "elmo")
 	if barba != "" and elmo != "fechado" and elmo != "coroa":
@@ -1262,3 +1266,75 @@ static func de_lado(reino: int, tropa: String, b: Dictionary = {}) -> Texture2D:
 			Brasao.vestir(im, b)
 		_texturas[ch] = ImageTexture.create_from_image(im)
 	return _texturas[ch]
+
+
+# ---------- os veteranos: cada um com o seu boneco ----------
+
+static var _vets := {}                   ## "id_vista_pose" -> textura
+static var _vets_ja := 0                 ## quantos se fizeram nesta imagem (para não engasgar)
+
+
+static func limpar_vets() -> void:
+	_vets.clear()
+
+
+## Uma célula do boneco de um veterano. Faz-se na primeira vez que é precisa; null se já se fizeram muitas nesta imagem.
+static func cel_vet(q: Dictionary, reino: int, b: Dictionary, vista: int, pose: int, ja: bool = false) -> ImageTexture:
+	var ch := "%d_%d_%d" % [int(q["id"]), vista, pose]
+	if _vets.has(ch):
+		return _vets[ch]
+	if _vets_ja > 2 and not ja:
+		return null
+	_vets_ja += 1
+	var eq: Dictionary = q["eq"]
+	var tipo: String = q["tipo"]
+	var v := int(q["cara"]) % Figuras.N_VAR
+	var meu := {"elmo": ["", "nasal", "fechado", "fechado"][int(eq["elmo"])]}
+	if int(eq["corpo"]) > 0:
+		meu["corpo"] = ["tunica", "malha", "placas", "placas"][int(eq["corpo"])]
+	if "olho" in q["fer"] and meu["elmo"] != "fechado":
+		meu["pala"] = true
+	var cores := {}
+	if int(eq["corpo"]) > 0:
+		cores["a"] = Color("e6b84e") if int(eq["corpo"]) == 3 else Color("b4bdc9")
+		cores["A"] = Color("a8752a") if int(eq["corpo"]) == 3 else Color("727c8a")
+	if int(eq["elmo"]) > 0:
+		cores["h"] = Color("f0c45e") if int(eq["elmo"]) == 3 else Color("c2cbd6")
+		cores["H"] = Color("a8752a") if int(eq["elmo"]) == 3 else Color("8590a0")
+	if int(eq["arma"]) == 3:
+		cores["i"] = Color("fff0b8")
+	meu["cores"] = cores
+	Figuras._reino = reino
+	Figuras._meu = meu
+	var pal := Figuras._paleta(tipo, reino, v)
+	compor(tipo, v, vista, pose)
+	var dados := PackedByteArray()
+	dados.resize(L * A * 4)
+	_pintar(pal, dados, L, 0, 0)
+	Figuras._reino = 0
+	Figuras._meu = {}
+	var im := Image.create_from_data(L, A, false, Image.FORMAT_RGBA8, dados)
+	if not b.is_empty():
+		Brasao.vestir(im, b)
+	var suj := float(q["suj"])
+	if suj > 0.25:
+		var r := RandomNumberGenerator.new()
+		r.seed = int(q["id"]) * 77 + 5
+		for _k in int(260.0 * suj):
+			var x := r.randi() % L
+			var y := int(A * (0.36 + 0.55 * sqrt(r.randf())))
+			for d2: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				var p := Vector2i(mini(L - 1, x + d2.x), mini(A - 1, y + d2.y))
+				var c := im.get_pixelv(p)
+				if c.a > 0.95 and c.get_luminance() > 0.12:
+					im.set_pixelv(p, c.lerp(Color("5a4026"), 0.62))
+	_vets[ch] = ImageTexture.create_from_image(im)
+	return _vets[ch]
+
+
+static func desenhar_vet(ci: CanvasItem, tex: Texture2D, onde: Vector2, espelho: bool, cor: Color = Color.WHITE, esc: float = ESC * 1.06) -> void:
+	var w := L * esc
+	var x := onde.x - PE.x * F * esc
+	if espelho:
+		x = onde.x - (L - PE.x * F) * esc
+	ci.draw_texture_rect_region(tex, Rect2(x, onde.y - (PE.y + 1.0) * F * esc, -w if espelho else w, A * esc), Rect2(0, 0, L, A), cor)

@@ -72,14 +72,14 @@ static func hora(m: Mundo, eu: Hoste) -> void:
 		return
 	# quanto mais histórias já se viveram, mais espaçadas vêm
 	var cansa := 1.0 + minf(1.0, float(m.gloria.get("n_beira", 0)) / 16.0)
-	m.gloria["prox_beira"] = m.hora + m.rng.randf_range(7.0, 16.0) * cansa
+	m.gloria["prox_beira"] = m.hora + m.rng.randf_range(3.0, 6.5) * cansa
 	var s := a_frente(m, eu, m.rng.randf_range(620.0, 980.0))
 	if s == Vector2.INF:
 		return
 	var feitos: Array = m.gloria.get("feitas", [])
 	var op := []
 	for id: String in C:
-		if id in feitos or (id == "cao" and m.gloria.has("cao")) or (id == "ossos" and m.dia() < 12):
+		if id in feitos or (id == "cao" and m.gloria.has("cao")) or (id == "ossos" and m.dia() < 5):
 			continue
 		op.append(id)
 	if op.is_empty():
@@ -141,6 +141,10 @@ static func cena(m: Mundo) -> Dictionary:
 	var eu := m.jogador()
 	if id == "acampar":
 		return Acampamento.cena(m)
+	if id == "luto":
+		return Veteranos.cena(m)
+	if id == "torneio":
+		return Torneio.cena(m)
 	if id.begins_with("rival"):
 		return Rival.cena(m)
 	if c["p"] == "duelo":
@@ -425,6 +429,9 @@ static func responder(m: Mundo, k: int) -> void:
 
 
 static func _acabou_duelo(m: Mundo, ganhou: bool) -> void:
+	if String(m.cena["por"]) == "torneio":
+		Torneio.depois_do_duelo(m, ganhou)
+		return
 	if String(m.cena["por"]) == "rival":
 		Rival.depois_do_duelo(m, ganhou)
 		return
@@ -444,9 +451,9 @@ static func _acabou_duelo(m: Mundo, ganhou: bool) -> void:
 ## De tempos a tempos, a fama traz caçadores de prémios atrás da companhia.
 static func dia(m: Mundo) -> void:
 	var eu := m.jogador()
-	if eu == null or m.dia() < 7 or eu.no_mar or eu.em_pov >= 0 or m.hora < float(m.gloria.get("prox_cacada", 0.0)) or Guia.a_ensinar(m):
+	if eu == null or m.dia() < 3 or eu.no_mar or eu.em_pov >= 0 or m.hora < float(m.gloria.get("prox_cacada", 0.0)) or Guia.a_ensinar(m):
 		return
-	m.gloria["prox_cacada"] = m.hora + 24.0 * m.rng.randf_range(4.0, 8.0)
+	m.gloria["prox_cacada"] = m.hora + 24.0 * m.rng.randf_range(1.6, 3.2)
 	if m.rng.randf() > 0.35 + clampf(eu.ouro / 4000.0, 0.0, 0.45):
 		return
 	var s := a_frente(m, eu, -1500.0)

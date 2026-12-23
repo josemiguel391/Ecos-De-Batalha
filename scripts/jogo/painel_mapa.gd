@@ -22,19 +22,22 @@ const TECLAS := [
 
 ## Como funciona o mundo, assunto a assunto.
 const LIVRO := [
-	["O tempo", "sun", "O mundo só anda quando a companhia anda, ou quando mandas esperar com o Espaço. Um dia dura uns quatro minutos (muda-se nas opções). Todos os dias pagas soldos e recebes rendas. O ano tem quatro estações, e no inverno a neve atrasa a marcha e as cidades precisam de lenha."],
+	["O tempo", "sun", "O mundo só anda quando a companhia anda, ou quando mandas esperar com o Espaço. O dia dura dez minutos e a noite cinco. Todos os dias pagas soldos e recebes rendas. O ano tem quatro estações, e no inverno a neve atrasa a marcha e as cidades precisam de lenha."],
 	["Ouro e soldos", "two-coins", "Cada homem recebe soldo todos os dias. Se o ouro acabar, começam a ir-se embora. No princípio, o ouro vem dos trabalhos e dos despojos. Mais tarde vem das terras, das feitorias e do comércio: compra onde é barato, vende onde é caro."],
 	["Batalhas", "crossed-swords", "Uma unidade foge quando a moral acaba, não quando morrem todos. Bater de lado ou por trás assusta muito mais do que bater de frente. Lanças paradas travam cavalos. Quem está num alto aguenta mais. Quem corre cansa-se. Podes sempre deixar os capitães decidir."],
+	["De noite e à chuva", "moon", "De noite, quem leva tochas vê-se de longe. Apaga-as (J) e o inimigo só dá por ti ao pé: quem é apanhado às escuras perde a cabeça. Quando encontras alguém de noite, podes tentar uma emboscada. Também ta podem fazer a ti; cada companheiro na companhia faz um turno e torna isso mais raro. Depois da chuva há lama: os cavalos atolam-se, e quem leva armadura anda devagar."],
+	["Veteranos", "broadsword", "Quem se faz notar numa batalha ganha nome. Luta à frente, dá coragem à unidade dele e apanha armas melhores do campo. Também perde olhos, orelhas e dedos, e ganha alcunha. Vê-os na primeira página do livro (F1): lá passas armas de uns para os outros e mandas limpá-las. Quando um morre, a companhia espera que digas alguma coisa."],
+	["Torneios", "laurels", "De vez em quando, uma cidade amiga abre uma liça e aparece um lacre de ouro por cima dela no mapa. São três voltas: a pé, a justa e a final. Na justa, escolhe o alvo e carrega em espaço quando a marca entrar na faixa dourada. Podes ir tu, um companheiro ou um veterano."],
 	["Lealdade e poderes", "hearts", "Cada companheiro tem cinco corações. Com três, usa o seu poder uma vez por batalha (F1 a F10, ou clica no retrato). Com quatro, o poder é mais forte. Com cinco, usa-o duas vezes. Ganhas corações a beber com eles, a oferecer prendas, a fazer festas e a fazer aquilo de que cada um gosta. Se um coração chegar ao fim, vão-se embora."],
 	["Os reinos e as fronteiras", "crown", "As linhas tracejadas mostram onde acaba cada reino. Só se veem nas terras que já exploraste, e mudam quando uma cidade muda de mãos. Cada reino tem uma opinião sobre ti: abaixo de menos trinta, está em guerra contigo. Atacar quem não te fez mal estraga tudo."],
 	["A estrada", "walking-boot", "Há gente à beira do caminho com um balão por cima da cabeça: chega-te a ela para falar. Quem anda na estrada também te procura, sobretudo se levares muito ouro e poucos homens. Cavalos de reserva aligeiram a marcha. Mulas carregadas e bombardas atrasam-na."],
 	["A noite", "campfire", "Quando escurece, podes acampar (N). Os homens descansam e acordam com mais ânimo, e os companheiros conversam, discutem e pedem-te que escolhas. O que respondes mexe nos corações deles."],
-	["Cartas", "scroll-quill", "Os reis escrevem-te. Parte o lacre e decide: aceitar, recusar, queimar, ou deixar a Xica falsificar a resposta. Uma carta sem resposta durante doze dias ofende. Uma promessa por cumprir ofende mais."],
+	["Cartas", "scroll-quill", "Os reis escrevem-te. Parte o lacre e decide: aceitar, recusar, queimar, ou deixar a Xica falsificar a resposta. Uma carta sem resposta durante cinco dias ofende. Uma promessa por cumprir ofende mais."],
 	["Terras tuas", "castle", "Podes ganhar uma aldeia ao serviço de um reino, ou cercar uma cidade secundária. Numa cidade tua há uma Grande Fogueira, comida, lenha, esperança e zanga. Se a esperança acabar ou a zanga encher, há revolta. Os distritos dão renda, gente e armas."],
 	["Comércio", "trade", "O mundo tem vinte zonas de comércio. A riqueza corre de umas para as outras pelas setas. A tua parte cresce com feitorias, terras e navios em cada zona. Vê tudo no separador Comércio (F3)."],
 	["O mar", "sailboat", "Com navios que cheguem para todos, a companhia embarca em qualquer praia. Sem navios, pede transporte num porto: levam-te a outro continente pelo preço da viagem."],
 	["Saber e leis", "open-book", "Há três árvores: técnica, cultura e governo. Os pontos chegam sozinhos todos os dias. As leis mudam a vida nas tuas cidades, e uma lei assinada não se rasga."],
-	["O dragão", "dragon-head", "Não acorda sozinho. Primeiro tens de vencer quinze batalhas, ter duas terras tuas, visitar os Ossos de Vharn e chegar ao dia 60. Depois há lá um corno. Só se mata no covil, e sobretudo quando pousa: lanças no chão, arqueiros sempre."],
+	["O dragão", "dragon-head", "Não acorda sozinho. Primeiro tens de vencer quinze batalhas, ter duas terras tuas, visitar os Ossos de Vharn e chegar ao dia 20. Depois há lá um corno. Só se mata no covil, e sobretudo quando pousa: lanças no chão, arqueiros sempre."],
 	["Como se ganha", "laurels", "Há quatro maneiras: conquista, comércio, cultura ou três mandatos como doge. Vê como vais na primeira página da crónica (F9)."],
 ]
 
@@ -620,7 +623,7 @@ func _pintar_astro(ci: Control) -> void:
 	var no := Mapa.noite(h)
 	var ceu_a := Color("4a86d0").lerp(Color("0e1534"), no)
 	var ceu_b := Color("bfe0f4").lerp(Color("2c3a70"), no)
-	var tarde := clampf(1.0 - absf(h - 19.0) / 2.5, 0.0, 1.0) + clampf(1.0 - absf(h - 6.5) / 2.0, 0.0, 1.0)
+	var tarde := clampf(1.0 - absf(h - 20.2) / 1.8, 0.0, 1.0) + clampf(1.0 - absf(h - 5.4) / 1.6, 0.0, 1.0)
 	ceu_b = ceu_b.lerp(Color("f4a05a"), minf(1.0, tarde) * 0.75)
 	for y in range(-40, 41, 2):
 		var w := roundf(sqrt(maxf(0.0, 1600.0 - y * y)) / 2.0) * 2.0
@@ -905,6 +908,12 @@ func _mostrar_encontro() -> void:
 		txt = Lingua.t("O dragão ouviu-te chegar. Leva arqueiros, e ataca-o com lanças quando pousar.")
 	elif amigos:
 		txt = Lingua.t("Esta gente não te fez mal nenhum. Se a atacares, o reino dela não te perdoa: %s.") % Lingua.t(String(Mundo.REINOS[eles.lado]["nome"]))
+	if int(m.encontro.get("emboscada", -1)) == 1:
+		txt = Lingua.t("Saíram do escuro! A companhia estava a dormir: alguns ainda procuram as botas.")
+		if m.vigias() > 0:
+			txt += " " + Lingua.t("Os teus companheiros faziam o turno e gritaram a tempo.")
+	elif m.noite_agora() > 0.5 and not mar and not defesa:
+		txt += " " + Lingua.t("É de noite: leva tochas, ou apaga-as e apanha-os de surpresa.")
 	if defesa:
 		pass
 	elif mar:
@@ -946,6 +955,18 @@ func _mostrar_encontro() -> void:
 		var ganhou := m.resolver_sem_batalha()
 		ui._avisar((Lingua.t("Vitória! Perdeste %d homens, eles %d.") if ganhou else Lingua.t("Derrota. Perdeste %d homens, eles %d.")) % [antes_eu - eu.homens(), antes_eles - eles.homens()]))
 	linha.add_child(auto)
+	var hip := m.hipotese_emboscada()
+	if hip > 0.0:
+		var emb := ui._botao(Lingua.t("Emboscada (%d%%)") % roundi(hip * 100.0), Lingua.t("Apagar as tochas e cair-lhes em cima enquanto dormem. Quanto mais gente e mais cavalos levas, mais barulho fazes. Se derem por ti, lutam acordados e atacam primeiro."))
+		emb.custom_minimum_size = Vector2(0, 46)
+		emb.pressed.connect(func() -> void:
+			_enc.visible = false
+			if m.tentar_emboscada():
+				ui._avisar(Lingua.t("Ninguém deu por vocês. Avancem com as tochas apagadas."))
+			else:
+				ui._avisar(Lingua.t("Alguém pisou um galho. Já estão acordados."))
+			jogo.batalha_do_mapa())
+		linha.add_child(emb)
 	var lutar := ui._botao_ouro(Lingua.t("Defender") if defesa else (Lingua.t("Atacar") if amigos else Lingua.t("Dar batalha")))
 	lutar.pressed.connect(func() -> void:
 		_enc.visible = false

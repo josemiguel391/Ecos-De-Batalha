@@ -5,6 +5,7 @@ extends RefCounted
 var colinas: Array[Dictionary] = []
 var florestas: Array[Dictionary] = []
 var ecos: Array[Dictionary] = []
+var lamas: Array[Dictionary] = []     ## lamaçais: onde a chuva se junta. Prendem cavalos
 var rio := {}                 ## vazio se não houver rio
 var tem_rio := false
 var ponte := false            ## a passagem é uma ponte de pedra: não atrasa nem desordena
@@ -24,6 +25,8 @@ static func criar(cen: Dictionary, ecos_cronica: Array = []) -> Terreno:
 		t.colinas.append(_com_rotacao(h))
 	for f: Dictionary in d.get("florestas", []):
 		t.florestas.append(_com_rotacao(f))
+	for l: Dictionary in d.get("lamas", []):
+		t.lamas.append(_com_rotacao(l))
 	for e: Dictionary in d.get("ecos", []):
 		var c := e.duplicate()
 		c["lado"] = int(c.get("lado", -1))
@@ -93,6 +96,18 @@ func altura(x: float, y: float) -> float:
 			var f := 1.0 - d2
 			h += float(k["h"]) * f * f
 	return minf(h, 1.2)
+
+
+## Quanta lama há aqui: 0 é chão firme, 1 é o meio de um lamaçal.
+func lama(x: float, y: float) -> float:
+	var m := 0.0
+	for e in lamas:
+		var dx: float = x - e["x"]
+		var dy: float = y - e["y"]
+		var lx: float = (dx * e["c"] + dy * e["s"]) / e["rx"]
+		var ly: float = (-dx * e["s"] + dy * e["c"]) / e["ry"]
+		m = maxf(m, clampf((1.0 - lx * lx - ly * ly) * 1.8, 0.0, 1.0))
+	return m
 
 
 static func dentro_elipse(e: Dictionary, x: float, y: float) -> bool:

@@ -39,9 +39,9 @@ static func lista(m: Mundo, i: int) -> Array[Dictionary]:
 		if j == i or d2 < 900.0 or d2 > 5200.0 or int(m.pov[j]["lado"]) == 8 or m.massa_da_pov(j) != m.massa_da_pov(i) or m.em_guerra(0, int(m.pov[j]["lado"])):
 			continue
 		if outros.is_empty():
-			outros.append({"tipo": "entrega", "para": j, "ouro": roundi(50 + d2 * 0.055), "de": i, "prazo": 60.0 + d2 / 60.0})
+			outros.append({"tipo": "entrega", "para": j, "ouro": roundi(50 + d2 * 0.055), "de": i, "prazo": 24.0 + d2 / 170.0})
 		elif outros.size() == 1:
-			outros.append({"tipo": "escolta", "para": j, "ouro": roundi(120 + d2 * 0.075), "de": i, "prazo": 72.0 + d2 / 55.0, "quem": r.randi() % QUEM.size()})
+			outros.append({"tipo": "escolta", "para": j, "ouro": roundi(120 + d2 * 0.075), "de": i, "prazo": 28.0 + d2 / 150.0, "quem": r.randi() % QUEM.size()})
 			break
 	var sitios := []
 	for s: Dictionary in Mundo.PAISAGEM + Geografia.MARCOS:

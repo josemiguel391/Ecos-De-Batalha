@@ -364,7 +364,7 @@ func _noites() -> void:
 			voltas += 1
 			var q := Estrada.cena(m)
 			(q["op"][n % q["op"].size()]["faz"] as Callable).call()
-		if m.encontro.is_empty() and m.cena.is_empty() and absf(m.hora_do_dia() - 6.5) > 0.3:
+		if m.encontro.is_empty() and m.cena.is_empty() and absf(m.hora_do_dia() - 5.7) > 0.3:
 			_certo(false, "a noite não acaba de manhã: %.1f" % m.hora_do_dia())
 	_certo(vistas.size() >= 9, "%d noites diferentes à fogueira" % vistas.size())
 

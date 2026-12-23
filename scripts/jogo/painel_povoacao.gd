@@ -110,6 +110,8 @@ func refazer() -> void:
 		lista.push_front(["gente", Lingua.t("Alistar"), "person"])
 		lista.append(["mercado", Lingua.t("Mercado"), "trade"])
 		lista.append(["estabulo", Lingua.t("Estrebaria"), "horse-head"])
+		if Torneio.aberto(m, _i):
+			lista.push_front(["torneio", Lingua.t("Torneio"), "laurels", true])
 		if p.has("cais"):
 			lista.append(["porto", Lingua.t("Porto"), "sailboat"])
 		if not minha:
@@ -135,6 +137,25 @@ func refazer() -> void:
 	var sair := ui._botao_ouro(Lingua.t("Fechar") if _longe else Lingua.t("Partir"))
 	sair.pressed.connect(fechar)
 	janela.rodape.add_child(sair)
+
+
+## O torneio: a liça, quem lá anda e a lista por preencher.
+func _torneio(m: Mundo, _p: Dictionary, _eu: Hoste) -> void:
+	var a := Quadro.new()
+	a.custom_minimum_size = Vector2(772, 300)
+	a.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	a.pintor = func(ci: Control) -> void:
+		ci.draw_texture_rect(Mapa.tex("ui/lica"), Rect2(0, 0, 772, 300), false)
+		ci.draw_rect(Rect2(1, 1, 770, 298), Color("2a1509"), false, 4.0)
+		ci.draw_rect(Rect2(5, 5, 762, 290), Color("c99532"), false, 2.0)
+	_corpo.add_child(a)
+	var v := Ui.conversa(_corpo, 3, Lingua.t("O arauto"), Lingua.t("Oito nomes, três voltas: a pé, a cavalo, e a final. Podes ir tu, um companheiro ou um veterano. O prémio são %d de ouro e uma peça dourada. A lista fecha daqui a %d horas.") % [Torneio.premio(m), int(float(m.gloria["torneio"]["ate"]) - m.hora)], 600.0)
+	var b := Ui.botao(Lingua.t("Ver a lista"), func() -> void:
+		fechar()
+		Torneio.entrar(m, _i))
+	b.custom_minimum_size = Vector2(220, 42)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(b)
 
 
 func _vida(m: Mundo, _p: Dictionary, _eu: Hoste) -> void:
@@ -409,7 +430,7 @@ func _pintar_planta(ci: Control, m: Mundo, p: Dictionary, pl: Dictionary) -> voi
 func _governo(m: Mundo, p: Dictionary, _eu: Hoste) -> void:
 	_corpo.add_child(ui._paragrafo(Lingua.t("Rende %d de ouro por dia. Tem %d homens de guarnição e cresce devagar enquanto houver paz.") % [Cidades.renda(m, _i), int(p["guarda"])], 16))
 	if float(p["cerco"]) > 0.0:
-		_corpo.add_child(ui._paragrafo(Lingua.t("Está cercada há %d horas! Aguenta ao todo %d. Se chegares a tempo e venceres quem a cerca, salva-se.") % [int(p["cerco"]), int(Cidades.aguenta(m, _i))], 16, Tema.CARMIM_TINTA))
+		_corpo.add_child(ui._paragrafo(Lingua.t("Está cercada há %d horas! Aguenta ao todo %d. Se chegares a tempo e venceres quem a cerca, salva-se.") % [int(float(p["cerco"]) / Mundo.VIDA), int(Cidades.aguenta(m, _i) / Mundo.VIDA)], 16, Tema.CARMIM_TINTA))
 		var quem := Cidades.cercador(m, _i)
 		if quem != null and p["tipo"] != "aldeia":
 			_corpo.add_child(ui._paragrafo(Lingua.t("Lá fora estão cerca de %d homens. Podes esperar por ajuda ou obrigá-los a atacar já, contigo a comandar a muralha.") % (roundi(quem.homens() / 10.0) * 10), 15))
@@ -481,7 +502,7 @@ func _cerco(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 		return
 	var c := m.cerco
 	var mx := 100.0 if p["tipo"] == "cidade" else 70.0
-	for b: Array in [["Muralha", float(c["muralha"]) / mx, Lingua.t("Brechas: %d") % Cidades.brechas(m)], ["Comida lá dentro", float(c["comida"]) / 13.0, Lingua.t("%d dias") % ceili(float(c["comida"]))], ["Guarnição", float(p["guarda"]) / Cidades.guarda_max(p), Lingua.t("cerca de %d homens") % (roundi(float(p["guarda"]) / 10.0) * 10)]]:
+	for b: Array in [["Muralha", float(c["muralha"]) / mx, Lingua.t("Brechas: %d") % Cidades.brechas(m)], ["Comida lá dentro", float(c["comida"]) / 13.0, Lingua.t("%d dias") % ceili(float(c["comida"]) / Mundo.VIDA)], ["Guarnição", float(p["guarda"]) / Cidades.guarda_max(p), Lingua.t("cerca de %d homens") % (roundi(float(p["guarda"]) / 10.0) * 10)]]:
 		var l := _linha()
 		l.add_child(_celula(Lingua.t(String(b[0])), 160, 16, Tema.OSSO, Tema.texto_forte))
 		var ba := Quadro.new()
@@ -492,16 +513,16 @@ func _cerco(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 		l.add_child(ba)
 		l.add_child(_celula(String(b[2]), 200, 15))
 		_corpo.add_child(l)
-	_corpo.add_child(ui._paragrafo(Lingua.t("Cercas há %d horas. Tens %d homens. A comida da companhia custa %d de ouro por dia, e o frio e a doença levam gente.") % [int(c["horas"]), eu.homens(), roundi(eu.homens() * 0.38)], 15))
+	_corpo.add_child(ui._paragrafo(Lingua.t("Cercas há %d horas. Tens %d homens. A comida da companhia custa %d de ouro por dia, e o frio e a doença levam gente.") % [int(float(c["horas"]) / Mundo.VIDA), eu.homens(), roundi(eu.homens() * 0.96)], 15))
 	for q: String in Cidades.MAQUINAS:
 		var t: Dictionary = Cidades.MAQUINAS[q]
 		var l2 := _linha()
 		l2.add_child(_celula("%s (%d)" % [Lingua.t(String(t["nome"])), int(c[q])], 130, 16, Tema.OSSO, Tema.texto_forte))
 		l2.add_child(_celula(Lingua.t(String(t["faz"])), 400, 15))
 		if c["obra"] == q:
-			l2.add_child(_celula(Lingua.t("a construir: faltam %d horas") % ceili(float(c["falta"])), 240, 15, Tema.AZUL_TINTA))
+			l2.add_child(_celula(Lingua.t("a construir: faltam %d horas") % ceili(float(c["falta"]) / Mundo.VIDA), 240, 15, Tema.AZUL_TINTA))
 		else:
-			l2.add_child(_bt(Lingua.t("Construir por %d (%d horas)") % [int(t["ouro"]), int(t["horas"])], func() -> void: Cidades.fazer_maquina(m, q), c["obra"] == "" and int(c[q]) < int(t["max"]) and eu.ouro >= int(t["ouro"]) and (not t.has("pede") or t["pede"] in m.sabidos), Lingua.t("Falta aprender: %s.") % Lingua.t(String(Saber.NOS[t["pede"]]["nome"])) if t.has("pede") and t["pede"] not in m.sabidos else ""))
+			l2.add_child(_bt(Lingua.t("Construir por %d (%d horas)") % [int(t["ouro"]), ceili(float(t["horas"]) / Mundo.VIDA)], func() -> void: Cidades.fazer_maquina(m, q), c["obra"] == "" and int(c[q]) < int(t["max"]) and eu.ouro >= int(t["ouro"]) and (not t.has("pede") or t["pede"] in m.sabidos), Lingua.t("Falta aprender: %s.") % Lingua.t(String(Saber.NOS[t["pede"]]["nome"])) if t.has("pede") and t["pede"] not in m.sabidos else ""))
 		_corpo.add_child(l2)
 	var l3 := _linha()
 	for hh: int in [6, 24]:

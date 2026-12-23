@@ -7,7 +7,10 @@ const LARG := Geografia.LARG
 const ALT := Geografia.ALT
 const CEL := 40.0                        ## tamanho de cada quadrado da grelha dos caminhos
 ## Quanto se anda por hora, em relação aos números das tropas.
-static var marcha := 5.0          ## quanto se anda por hora; muda com a duração do dia (ver Opcoes.acertar_dia), para a companhia andar sempre ao mesmo ritmo no ecrã
+const MARCHA := 18.75             ## quanto se anda por hora: 0,5 / Mapa.RITMO, para a companhia ter sempre o mesmo passo no ecrã
+## O dia do mapa é comprido (15 minutos), mas a vida corre como se fosse de seis: tudo o que se conta em horas
+## (cercos, saques, feridas, recrutas) avança VIDA vezes mais depressa do que o relógio.
+const VIDA := 2.5
 const ENCONTRO := 46.0                   ## a esta distância duas hostes inimigas encontram-se
 const VISTA_IA := 520.0                  ## até onde uma hoste do computador repara nas outras
 const PIRATAS := 8
@@ -131,6 +134,8 @@ var promessas: Array[Dictionary] = []    ## a palavra que deste
 var cronica: Array[Dictionary] = []      ## o livro que se escreve sozinho (ver cronica.gd)
 var passagem := {}                       ## a viagem que pagaste num porto: {para, mar}
 var beira: Array[Dictionary] = []        ## gente à beira da estrada (ver estrada.gd)
+var vets: Array[Dictionary] = []         ## os soldados que ganharam nome (ver veteranos.gd)
+var campas: Array[Dictionary] = []       ## onde ficaram enterrados
 var cena := {}                           ## a conversa que está a decorrer, ou vazio: enquanto dura, o tempo para
 var rival := {}                          ## ver rival.gd
 var zonas: Array[Dictionary] = []        ## contas das zonas de comércio (refazem-se todos os dias)
@@ -291,12 +296,12 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "beira", "cena", "rival", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "beira", "cena", "vets", "campas", "rival", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
 const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos", "vida", "marav", "obra_m"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 8, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 9, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -311,9 +316,9 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) not in [5, 6, 7, 8] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) not in [5, 6, 7, 8, 9] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
-	if int(d["versao"]) == 8 and not d.has_all(_GUARDAR):
+	if int(d["versao"]) == 9 and not d.has_all(_GUARDAR):
 		return null
 	var m := _base()
 	for k: String in _GUARDAR:
@@ -341,7 +346,7 @@ static func de_dic(d: Dictionary) -> Mundo:
 		m.dragao = Dragao.novo(m)
 	if m.rival.is_empty():
 		m.rival = Rival.novo(m)
-		m.rival["prox"] = m.hora + 24.0 * 3.0
+		m.rival["prox"] = m.hora + 24.0 * 1.5
 	m._ver(0.0)
 	return m
 
@@ -563,7 +568,7 @@ func visao_da_hoste(h: Hoste) -> float:
 	elif terreno.na_floresta(h.x, h.y):
 		r *= 0.6
 	var hd := hora_do_dia()
-	if hd < 5.5 or hd > 21.0:
+	if hd < 5.0 or hd > 21.0:
 		r *= 0.75
 	if Cidades.abencoado(self, "vista"):
 		r *= 1.5
@@ -745,9 +750,36 @@ const TEMPOS := {
 
 
 ## O tempo que faz num sítio. São frentes grandes que passam pelo mundo; o que trazem depende da terra.
+## 0 de dia, 1 de noite fechada.
+static func noite(h: float) -> float:
+	return clampf((h - 20.0) / 1.8, 0.0, 1.0) if h > 12.0 else clampf((5.8 - h) / 1.6, 0.0, 1.0)
+
+
+func noite_agora() -> float:
+	return noite(hora_do_dia())
+
+
+## Quanta lama há: 0 se está seco, 1 com trovoada. Fica lama umas horas depois de parar de chover.
+func encharcado(x: float, y: float) -> float:
+	if TerrenoMundo.regiao(x, y) in [2, 3]:
+		return 0.0
+	var agora := hora
+	var q := 0.0
+	for k in 4:
+		hora = maxf(0.0, agora - 1.6 * k)
+		var c := tempo_em(x, y)
+		if c == "trovoada":
+			q = maxf(q, 1.0 - 0.2 * k)
+		elif c == "chuva":
+			q = maxf(q, 0.75 - 0.18 * k)
+	hora = agora
+	return q
+
+
 func tempo_em(x: float, y: float) -> String:
 	var s := semente % 997 * 0.13
-	var v := sin(x / 2100.0 - hora * 0.071 + s) + sin(y / 1700.0 + hora * 0.043 + s * 1.7) + sin((x + y) / 3300.0 - hora * 0.029 + s * 0.6)
+	var t := hora * VIDA
+	var v := sin(x / 2100.0 - t * 0.071 + s) + sin(y / 1700.0 + t * 0.043 + s * 1.7) + sin((x + y) / 3300.0 - t * 0.029 + s * 0.6)
 	var hd := hora_do_dia()
 	v += 0.30 + (0.35 if Vida.estacao(self) in [0, 2, 3] else 0.0)
 	if Desastres.erupcao(self) > 0.1 and TerrenoMundo.regiao(x, y) == 2:
@@ -775,7 +807,7 @@ func tempo_em(x: float, y: float) -> String:
 
 ## Para onde sopra o vento (roda devagar com os dias).
 func vento() -> float:
-	return semente % 31 * 0.2 + hora * 0.021 + sin(hora * 0.055) * 0.9
+	return semente % 31 * 0.2 + hora * VIDA * 0.021 + sin(hora * VIDA * 0.055) * 0.9
 
 
 # ---------- terreno e caminhos ----------
@@ -994,6 +1026,14 @@ func povoacao_mais_perto(x: float, y: float, de_quem: int = -1, abrigo: bool = f
 
 ## Faz passar "dt" horas. Para sozinho quando há um encontro (a interface decide o que fazer).
 func passo(dt: float) -> void:
+	# em pedaços curtos, para nenhuma volta do relógio ficar por contar
+	while dt > 0.1:
+		_passo(0.1)
+		dt -= 0.1
+	_passo(dt)
+
+
+func _passo(dt: float) -> void:
 	if not encontro.is_empty() or not cena.is_empty():
 		return
 	hora += dt
@@ -1019,11 +1059,13 @@ func passo(dt: float) -> void:
 			Missoes.hora(self, eu0)
 			Trabalhos.hora(self, eu0)
 			Estrada.hora(self, eu0)
+			Veteranos.hora(self, eu0)
+			Torneio.hora(self, eu0)
 		_ef_vista = Saber.ef(self, "vista")
 		_ef_marcha = Saber.ef(self, "marcha")
 		_ef_mar = Saber.ef(self, "mar")
 		_ef_recruta = Saber.ef(self, "recruta")
-		_relogio = 0.25
+		_relogio = 0.25 / VIDA           # cada volta conta como um quarto de hora
 		_tique += 1
 		for k in range(hostes.size() - 1, -1, -1):
 			var h2 := hostes[k]
@@ -1040,7 +1082,7 @@ func passo(dt: float) -> void:
 
 
 func _andar(h: Hoste, dt: float) -> void:
-	h.descanso = maxf(0.0, h.descanso - dt)
+	h.descanso = maxf(0.0, h.descanso - dt * VIDA)
 	if h.alvo_hoste >= 0:
 		var alvo := hoste(h.alvo_hoste)
 		if alvo == null or not alvo.viva():
@@ -1080,7 +1122,7 @@ func _andar(h: Hoste, dt: float) -> void:
 			v *= 0.7
 	if h.lado == 0 and h.no_mar and not passagem.is_empty():
 		v *= 2.4   # quem vive disto conhece as correntes
-	var resta := v * dt * marcha
+	var resta := v * dt * MARCHA
 	while resta > 0.0 and not h.caminho.is_empty():
 		var alvo_p := h.caminho[0]
 		var d := Vector2(h.x, h.y).distance_to(alvo_p)
@@ -1149,13 +1191,15 @@ func _dia_novo() -> void:
 		Espias.dia(self)
 		Estrada.dia(self)
 		Rival.dia(self)
+		Veteranos.dia(self)
+		Torneio.dia(self)
 		if gloria.has("animo"):
-			gloria["animo"] = move_toward(float(gloria["animo"]), 0.0, 1.5)
+			gloria["animo"] = move_toward(float(gloria["animo"]), 0.0, 3.0)
 		Vitoria.dia(self)
 		Herois.dia(self, eu.ouro + renda - paga >= 0)
 		Herois.viu(self, "ouro", 1.0 if renda > paga else -0.5)
 		if jurado > 0:
-			renda += 30 + eu.homens()
+			renda += (30 + eu.homens()) * 2
 		eu.ouro += renda - paga
 		if eu.ouro < 0:
 			eu.ouro = 0
@@ -1177,20 +1221,20 @@ func _dia_novo() -> void:
 	for h in hostes:
 		conta[h.classe + str(h.lado)] = int(conta.get(h.classe + str(h.lado), 0)) + 1
 	for r in range(1, 8):
-		if int(conta.get("hoste" + str(r), 0)) < 2 and rng.randf() < 0.3:
+		if int(conta.get("hoste" + str(r), 0)) < 2 and rng.randf() < 0.6:
 			_novo_senhor(r)
-	if int(conta.get("salteadores9", 0)) < 16 and rng.randf() < 0.7:
+	if int(conta.get("salteadores9", 0)) < 16 and rng.randf() < 0.95:
 		_novo_bando()
-	if int(conta.get("frota8", 0)) < 6 and rng.randf() < 0.4:
+	if int(conta.get("frota8", 0)) < 6 and rng.randf() < 0.75:
 		_nova_frota()
 	var por_rota := {}
 	for h2 in hostes:
 		if h2.rota >= 0:
 			por_rota[h2.rota] = true
 	for i in ROTAS.size():
-		if not por_rota.has(i) and rng.randf() < 0.4:
+		if not por_rota.has(i) and rng.randf() < 0.75:
 			_novo_mercador(i)
-	if rng.randf() < 0.10:
+	if rng.randf() < 0.24:
 		_mudar_guerras()
 
 
@@ -1235,7 +1279,7 @@ func _saques(dt: float) -> void:
 			continue
 		var meu := Cidades.e_tua(self, i)
 		if meu and float(p["cerco"]) <= 0.0:
-			_ev({"tipo": "cercada", "lado": 1, "texto": Lingua.t("%s está cercada por %s! Aguenta umas %d horas.") % [Lingua.t(String(p["nome"])), Lingua.t(quem.nome), int(Cidades.aguenta(self, i))]})
+			_ev({"tipo": "cercada", "lado": 1, "texto": Lingua.t("%s está cercada por %s! Aguenta umas %d horas.") % [Lingua.t(String(p["nome"])), Lingua.t(quem.nome), int(Cidades.aguenta(self, i) / VIDA)]})
 			_chamar_aliados(i)
 		p["cerco"] = float(p["cerco"]) + dt
 		if p["tipo"] == "aldeia" and float(p["cerco"]) > Cidades.aguenta(self, i):
@@ -1496,11 +1540,55 @@ func _procurar_encontros() -> void:
 		if eu.descanso > 0.0 and h.descanso > 0.0:
 			continue
 		encontro = {"a": eu.id, "b": h.id, "quem": quem, "mar": eu.no_mar}
+		if quem == 1 and not eu.no_mar and rng.randf() < perigo_de_noite(eu, h):
+			encontro["emboscada"] = 1
+			encontro["sono"] = 1.0 - 0.18 * vigias()
 		eu.caminho = PackedVector2Array()
 		eu.alvo_hoste = -1
 		h.caminho = PackedVector2Array()
 		_ev({"tipo": "encontro", "texto": Lingua.t("%s está à vista!") % Lingua.t(h.nome)})
 		return
+
+
+## Quem faz os turnos da noite: cada companheiro apto conta (até três).
+func vigias() -> int:
+	return mini(3, herois.keys().filter(func(id: String) -> bool: return Herois.apto(self, id)).size())
+
+
+## A probabilidade de seres tu a ser apanhado às escuras.
+func perigo_de_noite(_eu: Hoste, h: Hoste) -> float:
+	if noite_agora() < 0.6:
+		return 0.0
+	return clampf((0.62 if h.lado == BANDIDOS or h.id == int(rival.get("hoste", -1)) else 0.34) - 0.09 * vigias(), 0.08, 0.7)
+
+
+## A probabilidade de lhes caíres em cima sem darem por ti: poucos homens e nenhum cavalo ajudam.
+func hipotese_emboscada() -> float:
+	var eu := hoste(int(encontro.get("a", -1)))
+	var eles := hoste(int(encontro.get("b", -1)))
+	if eu == null or eles == null or noite_agora() < 0.5 or encontro.get("mar", false) or encontro.has("assalto") or encontro.has("defesa") or encontro.has("emboscada") or Dragao.e_covil(self, eles):
+		return 0.0
+	var cavs := 0
+	for u in eu.unidades:
+		if Tipos.de(String(u["tipo"])).cavalaria:
+			cavs += int(u["homens"])
+	var q := 0.92 - eu.homens() * 0.0011 - cavs * 0.0016
+	if tempo_em(eu.x, eu.y) in ["chuva", "trovoada", "nevoeiro"]:
+		q += 0.15                    # a chuva tapa os passos
+	if terreno.na_floresta(eu.x, eu.y):
+		q += 0.1
+	if int(encontro["quem"]) == 1:
+		q -= 0.35                    # já andavam à tua procura
+	return clampf(q, 0.1, 0.95)
+
+
+## Tentar a emboscada. Se correr mal, eles estão acordados e à espera.
+func tentar_emboscada() -> bool:
+	var bem := rng.randf() < hipotese_emboscada()
+	encontro["emboscada"] = 0 if bem else -1
+	if not bem:
+		encontro["quem"] = 1
+	return bem
 
 
 ## Encontraste gente que não te fez mal: seguir viagem sem lutar.
@@ -1571,6 +1659,12 @@ func resolver_sem_batalha() -> bool:
 	encontro["n"] = [eu.homens(), eles.homens()]
 	var fa := eu.forca() * rng.randf_range(0.8, 1.2)
 	var fb := eles.forca() * rng.randf_range(0.8, 1.2)
+	if encontro.has("emboscada") and int(encontro["emboscada"]) >= 0:
+		if int(encontro["emboscada"]) == 0:
+			fa *= 1.35
+		else:
+			fb *= 1.25
+	var vets_antes := Veteranos.contar(self)
 	if encontro.has("defesa"):
 		fa *= 1.45                   # quem está em cima da muralha tem vantagem
 	if Dragao.e_covil(self, eles):
@@ -1581,8 +1675,14 @@ func resolver_sem_batalha() -> bool:
 	var razao := minf(fa, fb) / maxf(fa, fb)
 	_aplicar_perdas_simples(eu, (0.08 + 0.25 * razao) if ganhou else (0.35 + 0.25 * razao))
 	_aplicar_perdas_simples(eles, (0.35 + 0.25 * razao) if ganhou else (0.08 + 0.25 * razao))
+	Veteranos.sem_ver(self, vets_antes, _onde_estou(eu))
 	depois_da_batalha(0 if ganhou else 1)
 	return ganhou
+
+
+func _onde_estou(h: Hoste) -> String:
+	var p := povoacao_mais_perto(h.x, h.y)
+	return Lingua.t(String(pov[p]["nome"])) if p >= 0 else Lingua.t("Batalha no campo")
 
 
 ## Depois de a batalha acabar (ou de ser resolvida): despojos, fama, e quem perdeu foge ou desfaz-se.

@@ -131,7 +131,7 @@ static func alistar(m: Mundo, i: int, tipo: String, n: int) -> int:
 static func soldos(h: Hoste, m: Mundo = null) -> int:
 	var s := 0.0
 	for u in h.unidades:
-		s += int(u["homens"]) * float(SOLDO.get(u["tipo"], 1.0))
+		s += 2.0 * int(u["homens"]) * float(SOLDO.get(u["tipo"], 1.0))
 	return roundi(s * (maxf(0.3, 1.0 + Saber.ef(m, "soldo")) if m != null else 1.0))
 
 

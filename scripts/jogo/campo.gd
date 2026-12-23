@@ -148,6 +148,11 @@ var _cx_placa: Array = []
 var custo_regras := 0.0
 var custo_bonecos := 0.0
 var custo_desenho := 0.0
+var _brasao := {}
+var _tex_vet: Array[Texture2D] = []     ## os bonecos dos veteranos nesta imagem
+var _vets_sitio: Array = []             ## onde está cada um: [ponto no desenho, veterano, a cavalo]
+var _caidos_vet: Array[Dictionary] = []
+var _gotas: Array[Dictionary] = []      ## lama a saltar
 var n_desenhados := 0
 
 
@@ -278,6 +283,7 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	b = Batalha.criar(cenario, opcoes)
 	var semente := int(opcoes.get("semente", 1))
 	tropas.clear()
+	Lutador.limpar_vets()
 	_por_tropas(semente)
 	sel.clear()
 	inspecionada = -1
@@ -293,6 +299,8 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	_lascas.clear()
 	_sangue.clear()
 	_quedas.clear()
+	_caidos_vet.clear()
+	_gotas.clear()
 	_salpicos.clear()
 	_espetadas.clear()
 	_flutuantes.clear()
@@ -328,6 +336,7 @@ func _por_tropas(semente: int) -> void:
 	quais.sort()
 	Lutador.preparar(quais)
 	var meu: Dictionary = cen.get("brasao", Brasao.inicial())
+	_brasao = meu if int(Tema.lados[0]) == 0 else {}
 	Figuras.bandeiras(meu, Brasao.REINOS[clampi(int(Tema.lados[1]), 0, 9)])
 	_nit.set_shader_parameter("meu_ate", float(Lutador.meu_ate) if int(meu["c1"]) != 0 and int(Tema.lados[0]) == 0 else 0.0)
 	_nit.set_shader_parameter("minha_cor", Brasao.cor(int(meu["c1"])))
@@ -414,6 +423,19 @@ func _montar_cenario(sem: int) -> void:
 		if d.has("fogo"):
 			var pa := _p(d["x"], d["y"])
 			_fogos.append(pa.round() + Vector2(0, -3))
+
+	var dono := int(cen.get("acampados", -1))
+	for kf in b.fogos.size():
+		var ff := b.fogos[kf]
+		if t.muralha:
+			_fogos.append((_p(ff.x, ff.y) + Vector2(0, -34)).round())
+			continue
+		_orla.append({"x": ff.x, "y": ff.y, "peca": "fogueira"})
+		_fogos.append(_p(ff.x, ff.y).round() + Vector2(0, -3))
+		if dono >= 0:
+			for q in 3:
+				_orla.append({"x": ff.x + [-62.0, 58.0, 4.0][q], "y": ff.y + [-18.0, -26.0, -66.0][q], "peca": "tenda_%d" % dono if not (kf == 1 and q == 2) else "pavilhao_%d" % dono})
+			_orla.append({"x": ff.x + 30.0, "y": ff.y + 24.0, "peca": ["armas", "barril", "caixa", "saco"][kf % 4]})
 
 	# brilhos na água e ciscos de luz perto das matas e dos ecos
 	_brilhos = Chao.brilhos_da_agua(t, campo, sem)
@@ -1032,7 +1054,9 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_ceu.atualizar(b.ceu, zoom, _tl, 0.0 if pausa else delta, _t < 0.5)
-	_olhar.atualizar(b.terra, b.ceu, 0.0, delta)
+	_olhar.atualizar(b.terra, b.ceu, b.noite, delta)
+	Lutador._vets_ja = 0
+	_sol.visible = b.noite < 0.5
 	var dt_jogo := 0.0
 	var t0 := Time.get_ticks_usec()
 	if not pausa and b.comecou:
@@ -1153,6 +1177,32 @@ func _ler_eventos() -> void:
 				aviso.emit(Lingua.t("%s foram destruídos.") % u.nome, lado)
 			"saiu":
 				aviso.emit(Lingua.t("%s abandonaram o campo.") % u.nome, lado)
+			"veterano":
+				var morto: bool = e["como"] == "morto"
+				_dizer(ex, ey, Lingua.t("%s caiu!" if morto else "%s está ferido!") % e["nome"], "grande" if morto else "mau")
+				aviso.emit(Lingua.t("%s caiu. Os outros viram." if morto else "%s foi levado para trás, ferido.") % e["nome"], 1)
+				som.emit("fuga", ex, ey, 0.5)
+				if morto:
+					_abrandar(1.2)
+					som.emit("tambor", ex, ey, 1.0)
+			"atolou":
+				_dizer(ex, ey, Lingua.t("Atolados na lama!"), "mau" if meu else "bom")
+				if meu:
+					aviso.emit(Lingua.t("%s atolaram-se. Dá a volta à lama com os cavalos.") % u.nome, 0)
+				som.emit("fuga", ex, ey, 0.5)
+				for _kl in 26:
+					_salpicar(ex + _rng.randf_range(-40.0, 40.0), ey + _rng.randf_range(-22.0, 22.0), 1.6)
+			"vulto":
+				_dizer(ex, ey, Lingua.t("Vêm aí!"), "mau")
+				som.emit("trompa_longe", ex, ey, 0.4)
+			"alarme":
+				_dizer(ex, ey, Lingua.t("Às armas!"), "grande")
+				aviso.emit(Lingua.t("Deram o alarme! O acampamento acordou.") if not meu else Lingua.t("Estão a cair-nos em cima! Às armas!"), lado)
+				som.emit("trompa_inicio", ex, ey, 1.0)
+				som.emit("brado", ex, ey, 0.8)
+			"susto":
+				_dizer(ex, ey, Lingua.t("Saíram do escuro!"), "bom" if meu else "mau")
+				_abrandar(0.5)
 			"estandarte":
 				_panos.append({"x": ex, "y": ey, "lado": 1 - lado, "t": 0.0})
 				if meu:
@@ -1284,6 +1334,14 @@ func _puf(wx: float, wy: float, forca: float) -> void:
 		"t": 0.0, "dur": _rng.randf_range(0.6, 1.3), "g": _rng.randi() % 2})
 
 
+## Lama a saltar debaixo dos pés.
+func _salpicar(wx: float, wy: float, forca: float) -> void:
+	if _gotas.size() > 220:
+		return
+	var a := _p(wx, wy)
+	_gotas.append({"x": a.x, "y": a.y, "vx": _rng.randf_range(-22.0, 22.0) * forca, "vy": -_rng.randf_range(18.0, 46.0) * forca, "t": 0.0, "dur": _rng.randf_range(0.35, 0.7), "c": _rng.randi() % 3})
+
+
 func _espetar(e: Dictionary) -> void:
 	var n := mini(int(e["n"]), 9)
 	var c := cos(float(e["dir"]))
@@ -1336,6 +1394,9 @@ func _comecar_quedas(t: Tropa) -> void:
 		var kx := t.caidos[j + 2]
 		var ky := t.caidos[j + 3]
 		var v := int(t.caidos[j + 4])
+		@warning_ignore("integer_division")
+		var vq := v / 10 - 1
+		v = v % 10
 		j += passo
 		if _quedas.size() > 260:
 			_deixar_corpo(Lutador.celula(Lutador.bloco(lado, Figuras.TIPOS[t.tipo_i]), v, 0, 0), _rng.randf() < 0.5, wx, wy)
@@ -1347,7 +1408,7 @@ func _comecar_quedas(t: Tropa) -> void:
 		elif ky < 0.0:
 			vista = 1
 		var base := Lutador.bloco(lado, Figuras.TIPOS[t.tipo_i])
-		_quedas.append({"x": wx, "y": wy, "kx": kx, "ky": ky, "t": 0.0, "lado": lado, "cav": t.cavalo, "cel": Lutador.celula(base, v, vista, 0), "esp": vista == 3})
+		_quedas.append({"x": wx, "y": wy, "kx": kx, "ky": ky, "t": 0.0, "lado": lado, "cav": t.cavalo, "cel": Lutador.celula(base, v, vista, 0), "esp": vista == 3, "vet": t.u.vets[vq] if vq >= 0 and vq < t.u.vets.size() else {}, "vista": mini(vista, 2)})
 		# um salpico de sangue
 		if _rng.randf() < 0.8 and _salpicos.size() < 600:
 			var a := _p(wx, wy) + Vector2(0, -7.0 if not t.cavalo else -10.0)
@@ -1366,7 +1427,10 @@ func _avancar_quedas(dt: float) -> void:
 		if float(q["t"]) >= T_QUEDA:
 			var wx: float = float(q["x"]) + float(q["kx"]) * 5.0
 			var wy: float = float(q["y"]) + float(q["ky"]) * 5.0
-			_deixar_corpo(int(q["cel"]), bool(q["esp"]), wx, wy)
+			if (q["vet"] as Dictionary).is_empty():
+				_deixar_corpo(int(q["cel"]), bool(q["esp"]), wx, wy)
+			else:
+				_caidos_vet.append({"q": q["vet"], "vista": q["vista"], "esp": q["esp"], "a": _p(wx, wy).round()})
 			_quedas.remove_at(i)
 		i -= 1
 	var k := _salpicos.size() - 2
@@ -1439,12 +1503,30 @@ func _efeitos(delta: float, dt_jogo: float) -> void:
 		if float(g["t"]) >= 0.55:
 			_pings.remove_at(i)
 		i -= 1
-	# cavalaria a galope levanta pó
+	i = _gotas.size() - 1
+	while i >= 0:
+		var gt := _gotas[i]
+		gt["t"] = float(gt["t"]) + delta
+		gt["vy"] = float(gt["vy"]) + 150.0 * delta
+		gt["x"] = float(gt["x"]) + float(gt["vx"]) * delta
+		gt["y"] = float(gt["y"]) + float(gt["vy"]) * delta
+		if float(gt["t"]) >= float(gt["dur"]):
+			_gotas.remove_at(i)
+		i -= 1
+	# cavalaria a galope levanta pó; na lama, toda a gente a faz saltar
 	if dt_jogo > 0.0:
 		_prox_po -= dt_jogo
 		if _prox_po <= 0.0:
 			_prox_po = 0.09
+			var molhado := not b.terreno.lamas.is_empty()
 			for t in tropas:
+				if molhado:
+					if t.n > 0 and t.u.t_lama > 0.1 and (t.u.vel > 3.0 or t.u.em_combate) and not (t.u.oculta and t.u.lado == 1):
+						for _g in 3 if t.cavalo else 2:
+							var kg := _rng.randi() % t.n
+							if b.terreno.lama(t.x[kg], t.y[kg]) > 0.1:
+								_salpicar(t.x[kg], t.y[kg], 1.1 if t.cavalo else 0.7)
+					continue
 				if t.cavalo and t.n > 0 and t.u.vel > 38.0:
 					var k := _rng.randi() % t.n
 					_puf(t.x[k], t.y[k], 0.6)
@@ -1582,7 +1664,7 @@ func _pintar_sob(ci: CanvasItem) -> void:
 			ci.draw_polyline(_contorno(ui, 3.0), COR_ALVO, -1.0)
 	if hover >= 0 and not sel.has(hover) and hover != inspecionada:
 		var uh := b.unidades[hover]
-		if uh.estado != Unidade.FORA:
+		if uh.estado != Unidade.FORA and not (uh.oculta and uh.lado == 1):
 			ci.draw_polyline(_contorno(uh, 3.0), Color(1, 1, 1, 0.8) if uh.lado == 0 else Color(COR_ALVO, 0.9), -1.0)
 	for g2: Array in _previa:
 		ci.draw_polyline(_contorno_em(g2[1], g2[2], g2[3], g2[4], g2[5]), Color(COR_SEL, 0.9), -1.0)
@@ -1621,6 +1703,8 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		_dsomb.resize(cap)
 		_chaves.resize(cap)
 	var k := 0
+	_tex_vet.clear()
+	_vets_sitio.clear()
 	var terreno := b.terreno
 	var colinas := _tem_colinas
 	var muro := not _blocos.is_empty()
@@ -1632,7 +1716,10 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		if n == 0:
 			continue
 		var u := t.u
+		if u.oculta and u.lado == 1:
+			continue                # às escuras: não se veem
 		var foge := u.estado == Unidade.FUGA
+		var com_vets := not u.vets.is_empty()
 		var alcance := maxf(u.meia_larg, u.meia_prof) + (150.0 if foge else 50.0)
 		var ca := Vector2(u.x, u.y * KY - u.t_altura * ALT_PX)
 		if ca.x < x0 - alcance or ca.x > x1 + alcance or ca.y < y0 - alcance or ca.y > y1 + alcance:
@@ -1664,6 +1751,8 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			if axp < x0 or axp > x1 or ayp < y0 or ayp > y1:
 				continue
 			var pose := t.pose_de(i, _t, tempo)
+			if u.a_dormir != 0.0 and i % 11 != 4 and (u.a_dormir < 0.0 or t.atraso[i] * 6.0 < u.a_dormir):
+				pose = Lutador.CORPO         # a dormir, enrolado na manta
 			var g := tg[i]
 			if g > 0.0:
 				# encolhe-se a ganhar balanço e depois entra com o corpo todo
@@ -1692,8 +1781,16 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			_dw[k] = -1.0                            # um boneco: a célula vem do atlas dos lutadores
 			_dh[k] = 1.0 if t.abalo[i] > (0.42 if t.abalo[i] > 0.36 else 0.29) else 0.0
 			_da[k] = 1.0
+			_da[k] = 1.0 - 0.55 * u.sujo
 			_dsomb[k] = 0 if no_ar else sombra
 			_chaves[k] = ((int(chave_y * 8.0) + 16384) << 20) | k
+			if com_vets and t.vet[i] >= 0:
+				var tv := Lutador.cel_vet(u.vets[t.vet[i]], int(Tema.lados[u.lado]), _brasao, mini(vista, 2), pose)
+				if tv != null:
+					_dw[k] = -2.0
+					_dsx[k] = float(_tex_vet.size())
+					_tex_vet.append(tv)
+				_vets_sitio.append([Vector2(axp, ayp), u.vets[t.vet[i]], cav])
 			k += 1
 			if i == porta:
 				# o estandarte: um pau e um pano que abana
@@ -1778,8 +1875,15 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			_pintar_bloco(ci, grandes[ig])
 			ig += 1
 		var i := chave & 0xFFFFF
+		if _dw[i] < -1.5:
+			Lutador.desenhar_vet(ci, _tex_vet[int(_dsx[i])], Vector2(_dx[i] + Figuras.PE.x, _dy[i] + Figuras.PE.y), _dsy[i] > 0.0, brilho if _dh[i] > 0.0 else branco)
+			continue
 		if _dw[i] < 0.0:
-			Lutador.desenhar(ci, int(_dsx[i]), Vector2(_dx[i] + Figuras.PE.x, _dy[i] + Figuras.PE.y), _dsy[i] > 0.0, brilho if _dh[i] > 0.0 else branco)
+			var cb := brilho if _dh[i] > 0.0 else branco
+			if _da[i] < 0.99:
+				var sj := (1.0 - _da[i]) / 0.55
+				cb = cb.lerp(Color(0.66, 0.54, 0.40), sj * 0.8)       # quem anda na lama fica da cor dela
+			Lutador.desenhar(ci, int(_dsx[i]), Vector2(_dx[i] + Figuras.PE.x, _dy[i] + Figuras.PE.y), _dsy[i] > 0.0, cb)
 			continue
 		var alfa := _da[i]
 		ci.draw_texture_rect_region(atlas, Rect2(_dx[i], _dy[i], _dw[i], _dh[i]), Rect2(_dsx[i], _dsy[i], _dw[i], _dh[i]),
@@ -1797,6 +1901,9 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		var hq := terreno.altura(wx, wy) if colinas else 0.0
 		var pp := Vector2(roundf(wx), roundf(wy * KY - hq * ALT_PX - sin(PI * pq) * 3.0))
 		if not _vis.grow(30.0).has_point(pp):
+			continue
+		if not (q["vet"] as Dictionary).is_empty():
+			Lutador.desenhar_vet(ci, Lutador.cel_vet(q["vet"], int(Tema.lados[int(q["lado"])]), _brasao, int(q["vista"]), Lutador.CAIR + mini(2, int(pq * 3.0)), true), pp, q["esp"])
 			continue
 		Lutador.desenhar(ci, int(q["cel"]) + Lutador.CAIR + mini(2, int(pq * 3.0)), pp, q["esp"])
 	# faíscas dos golpes e gotas no ar
@@ -1937,6 +2044,9 @@ func _pintar_ar(ci: CanvasItem) -> void:
 			ci.draw_multiline(pts, Color(0.16, 0.13, 0.12), -1.0)
 			for q in pontas:
 				ci.draw_texture_rect_region(atlas, Rect2(roundf(q.x), roundf(q.y), 1, 1), pixel, Color(0.95, 0.93, 0.86))
+	for gt in _gotas:
+		ci.draw_texture_rect_region(atlas, Rect2(roundf(gt["x"]), roundf(gt["y"]), 1 + int(gt["c"]) % 2, 1), pixel, [Color("4a3420"), Color("6b4e30"), Color("8a6a44")][int(gt["c"])])
+	_pintar_tochas(ci)
 	# pó
 	var po1: Rect2 = Figuras.pecas["po_1"]["r"]
 	var po2: Rect2 = Figuras.pecas["po_2"]["r"]
@@ -1944,6 +2054,50 @@ func _pintar_ar(ci: CanvasItem) -> void:
 		var k := float(d["t"]) / float(d["dur"])
 		var r: Rect2 = po2 if int(d["g"]) == 1 and k < 0.6 else po1
 		ci.draw_texture_rect_region(atlas, Rect2(roundf(float(d["x"])) - 2.0, roundf(float(d["y"])) - 2.0, r.size.x, r.size.y), r, Color(0.84, 0.76, 0.6, 0.6 * (1.0 - k)))
+
+
+## As tochas, uma em cada sete homens, e a luz que deitam (que é o olhar final que pinta).
+func _pintar_tochas(ci: CanvasItem) -> void:
+	if b.noite <= 0.5:
+		_olhar.luzes(0.0, PackedVector3Array())
+		return
+	var atlas := Figuras.atlas
+	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
+	var tam := Vector2(_vista.size)
+	var luzes := PackedVector3Array()
+	for f in _fogos:
+		if _vis.grow(120.0).has_point(f):
+			luzes.append(Vector3(f.x, f.y, 128.0 + sin(_t * 7.0 + f.x) * 4.0))
+	for c in _chamas:
+		if luzes.size() < 40 and float(c["t"]) >= 0.0 and int(float(c["x"])) % 3 == 0:
+			var pc := _p(c["x"], c["y"])
+			luzes.append(Vector3(pc.x, pc.y, 60.0))
+	var cores := [Color("fff6c8"), Color("ffcf5a"), Color("ff8a34")]
+	for t in tropas:
+		var u := t.u
+		if t.n == 0 or not u.tochas or u.estado != Unidade.OK or u.a_dormir != 0.0 or (u.oculta and u.lado == 1):
+			continue
+		if not _vis.grow(130.0).has_point(_p(u.x, u.y)):
+			continue
+		var de := 7 if t.n > 14 else 4
+		var ks := 0
+		for i in range(mini(2, t.n - 1), t.n, de):
+			var a := _p(t.x[i], t.y[i])
+			var mao := (a + Vector2(5.0 if not t.cavalo else 7.0, -21.0 if not t.cavalo else -31.0)).round()
+			ci.draw_texture_rect_region(atlas, Rect2(mao.x, mao.y - 7.0, 1, 8), pixel, Color("5a3a20"))
+			for q in 9:
+				var sm := i * 13 + q * 7 + int(_t * 11.0)
+				var dx := floorf(_acaso(sm) * 4.0) - 1.5
+				var al := floorf(_acaso(sm + 3) * (6.0 - absf(dx)))
+				ci.draw_texture_rect_region(atlas, Rect2(mao.x + dx, mao.y - 8.0 - al, 1.5, 1.5), pixel, cores[mini(2, int(al * 0.45 + absf(dx) * 0.5))])
+			if ks % 2 == 0 and luzes.size() < 60:
+				luzes.append(Vector3(a.x + 5.0, a.y, 62.0 + sin(_t * 8.0 + i * 3.0 + u.id) * 3.0))
+			ks += 1
+	var uv := PackedVector3Array()
+	for l in luzes:
+		var e := arte_para_ecra(Vector2(l.x, l.y))
+		uv.append(Vector3(e.x, e.y, l.z * zoom))
+	_olhar.luzes(b.noite, uv, _ecra, tam, b.ceu)
 
 
 # ---------- desenhar: por cima de tudo, em tamanho real ----------
@@ -1969,12 +2123,26 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 					cor = Color("ffe2a0") if r["bom"] else Color("d2b4ff")
 				ci.draw_string_outline(Tema.titulo_mapa, org, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 4, Color(0.04, 0.06, 0.09, 0.62))
 				ci.draw_string(Tema.titulo_mapa, org, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+		# os que têm nome
+		if zoom >= 2:
+			for vs: Array in _vets_sitio:
+				var pv: Vector2 = arte_para_ecra((vs[0] as Vector2) - Vector2(0, 33.0 if vs[2] else 27.0)).round()
+				var nv: String = vs[1]["nome"]
+				var tv := 13 if zoom == 2 else 15
+				var lv := Tema.texto_forte.get_string_size(nv, HORIZONTAL_ALIGNMENT_LEFT, -1, tv).x
+				ci.draw_string_outline(Tema.texto_forte, pv - Vector2(roundf(lv / 2.0), 0), nv, HORIZONTAL_ALIGNMENT_LEFT, -1, tv, 4, Color(0.05, 0.04, 0.03, 0.85))
+				ci.draw_string(Tema.texto_forte, pv - Vector2(roundf(lv / 2.0), 0), nv, HORIZONTAL_ALIGNMENT_LEFT, -1, tv, Color("ffe2a0"))
+		else:
+			for vs2: Array in _vets_sitio:
+				var pp2 := arte_para_ecra((vs2[0] as Vector2) - Vector2(0, 26)).round()
+				ci.draw_rect(Rect2(pp2 - Vector2(2, 2), Vector2(4, 4)), Color("2a1509"))
+				ci.draw_rect(Rect2(pp2 - Vector2(1, 1), Vector2(2, 2)), Color("ffe2a0"))
 		# estandartes de cada unidade
 		var esc := 0.86 if zoom == 1 else 1.0
 		var pw := roundf(30.0 * esc)
 		var ph := roundf(21.0 * esc)
 		for u in b.unidades:
-			if u.estado == Unidade.FORA:
+			if u.estado == Unidade.FORA or (u.oculta and u.lado == 1):
 				continue
 			var foge := u.estado == Unidade.FUGA
 			var topo := (u.meia_prof if not foge else u.raio) * KY + (36.0 if u.tipo.cavalaria else 30.0)
@@ -2002,6 +2170,15 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 			var frac := clampf(float(u.homens) / u.homens_max, 0.0, 1.0)
 			var cor_b := Tema.tom_vivo(u.moral, 55.0, 30.0) if not foge else Color(0.85, 0.85, 0.85)
 			ci.draw_rect(Rect2(barra.position.x + 1.0, barra.position.y + 1.0, maxf(1.0, (pw - 2.0) * frac), 2.0), cor_b)
+			if u.a_dormir != 0.0:
+				var zz := "z" + "z".repeat(int(_t * 2.0 + u.id) % 3)
+				ci.draw_string_outline(Tema.texto_extra, rect.position + Vector2(pw + 3.0, 6.0), zz, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 4, Color(0.04, 0.05, 0.08, 0.8))
+				ci.draw_string(Tema.texto_extra, rect.position + Vector2(pw + 3.0, 6.0), zz, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("cfe0ff"))
+			elif u.oculta and u.lado == 0:
+				Ui.desenhar_icone(ci, "moon", Rect2(rect.position + Vector2(pw + 2.0, 1.0), Vector2(16, 16)), Color("cfe0ff"))
+			if u.atolada > 0.0:
+				ci.draw_string_outline(Tema.texto_extra, rect.position + Vector2(-13.0, ph - 4.0), "~", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 4, Color(0.04, 0.05, 0.08, 0.8))
+				ci.draw_string(Tema.texto_extra, rect.position + Vector2(-13.0, ph - 4.0), "~", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("d9a066"))
 			if u.descontrolo > 0.0 and u.estado == Unidade.OK:
 				ci.draw_string(Tema.texto_extra, rect.position + Vector2(pw + 3.0, ph - 4.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Tema.MAU_VIVO)
 	# caldeirões: quantas cargas têm, e se vale a pena
@@ -2113,6 +2290,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ordem_recuar()
 			KEY_G:
 				verter_oleo()
+			KEY_J:
+				ordem_tochas()
 			KEY_H:
 				pediu.emit("ajuda")
 			KEY_L:
@@ -2204,7 +2383,7 @@ func _apanhar(pos: Vector2) -> Unidade:
 	var melhor: Unidade = null
 	var md := 7.0
 	for u in b.unidades:
-		if u.estado == Unidade.FORA:
+		if u.estado == Unidade.FORA or (u.oculta and u.lado == 1):
 			continue
 		var d := minf(_dist_unidade(u, w), _dist_unidade(u, w2))
 		if d < md:
@@ -2530,6 +2709,20 @@ func ordem_fogo() -> void:
 	for u in us:
 		u.suster_fogo = suster
 	_registar_ordem(us, Lingua.t("suster o fogo") if suster else Lingua.t("retomar o fogo"))
+
+
+## De noite: acender ou apagar as tochas.
+func ordem_tochas() -> void:
+	var us := minhas()
+	if us.is_empty() or b.noite <= 0.5:
+		return
+	var acender := false
+	for u in us:
+		if not u.tochas:
+			acender = true
+	for u in us:
+		b.por_tochas(u, acender)
+	_registar_ordem(us, Lingua.t("acender as tochas") if acender else Lingua.t("apagar as tochas"))
 
 
 func ordem_formacao(f: int) -> void:

@@ -162,6 +162,83 @@ const LISTA := [
 			],
 		],
 	},
+	{
+		"id": "archotes", "nome": "A Noite dos Archotes", "tipo": "Emboscada",
+		"resumo": "Estão a dormir. Tens as tochas apagadas e uma só oportunidade.",
+		"intro": "O acampamento de Korvath dorme à volta de quatro fogueiras. Tens menos gente, mas a tua está acordada. Chega-te devagar, em linha, e só depois manda atacar.",
+		"dica": "A passo e sem tochas, só dão por ti quando já estás em cima deles. Quem corre faz barulho. Se vires que vai correr mal, acende as tochas (J).",
+		"tamanho": Vector2(1800, 950), "lados": LADOS, "ia": {"postura": "defender"}, "ia_montra": "atacar",
+		"noite": 1.0, "emboscada": 0, "acampados": 1, "fogos": [Vector2(610, 270), Vector2(800, 200), Vector2(1000, 275), Vector2(1190, 205)],
+		"terreno": {
+			"colinas": [{"x": 330.0, "y": 300.0, "rx": 230.0, "ry": 130.0, "rot": 0.1, "h": 0.8}],
+			"florestas": [
+				{"x": 330.0, "y": 560.0, "rx": 220.0, "ry": 140.0, "rot": 0.1, "nome": "Mata do Lobo"},
+				{"x": 1480.0, "y": 520.0, "rx": 210.0, "ry": 140.0, "rot": -0.1},
+			],
+			"estrada": {"largura": 12.0, "pontos": [Vector2(960, -420), Vector2(920, 160), Vector2(890, 480), Vector2(940, 780), Vector2(900, 1420)]},
+			"ecos": [],
+		},
+		"exercitos": [
+			[
+				{"tipo": "lanceiros", "x": 740, "y": 740, "nome": "Lanceiros da Torre", "tochas": false},
+				{"tipo": "pesada", "x": 900, "y": 740, "nome": "Guarda de Ferro", "tochas": false},
+				{"tipo": "machados", "x": 1050, "y": 740, "nome": "Machados do Norte", "tochas": false},
+				{"tipo": "arqueiros", "x": 900, "y": 800, "nome": "Arqueiros do Bosque", "tochas": false},
+				{"tipo": "cavalaria", "x": 1330, "y": 780, "nome": "Cavaleiros do Grifo", "tochas": false},
+				{"tipo": "general", "x": 900, "y": 870, "nome": "O General", "tochas": false},
+			],
+			[
+				{"tipo": "levas", "x": 610, "y": 245, "nome": "Levas da Charneca", "tochas": false, "dorme": -1.0},
+				{"tipo": "lanceiros", "x": 800, "y": 245, "nome": "Lanças Negras", "tochas": false, "dorme": -1.0},
+				{"tipo": "pesada", "x": 1000, "y": 245, "nome": "Punho de Korvath", "tochas": false, "dorme": -1.0},
+				{"tipo": "arqueiros", "x": 1190, "y": 245, "nome": "Arcos de Cinza", "tochas": false, "dorme": -1.0},
+				{"tipo": "levas", "x": 700, "y": 140, "nome": "Levas do Norte", "tochas": false, "dorme": -1.0},
+				{"tipo": "cavalaria", "x": 1110, "y": 130, "nome": "Lobos de Korvath", "tochas": false, "dorme": -1.0},
+				{"tipo": "general", "x": 900, "y": 95, "nome": "Senhor de Korvath", "tochas": false, "dorme": -1.0},
+			],
+		],
+	},
+	{
+		"id": "lamacal", "nome": "O Lamaçal", "tipo": "Batalha campal",
+		"resumo": "Choveu três dias. Eles trazem muitos cavalos, e há lama no meio.",
+		"intro": "Korvath trouxe a flor da cavalaria e está com pressa. O campo é uma papa. O Baltasar mediu a lama com uma vara e perdeu a vara.",
+		"dica": "Põe a infantaria atrás da lama e deixa-os vir. Cavalo atolado não carrega nem foge: manda-lhe os machados. Não metas lá os teus.",
+		"tamanho": Vector2(1800, 950), "lados": LADOS, "ia": {"postura": "atacar"}, "ia_montra": "defender", "ceu": "trovoada",
+		"terreno": {
+			"colinas": [{"x": 900.0, "y": 760.0, "rx": 420.0, "ry": 130.0, "rot": 0.0, "h": 0.7}],
+			"florestas": [
+				{"x": 215.0, "y": 560.0, "rx": 190.0, "ry": 180.0, "rot": 0.0},
+				{"x": 1600.0, "y": 560.0, "rx": 180.0, "ry": 180.0, "rot": 0.0},
+			],
+			"lamas": [
+				{"x": 620.0, "y": 520.0, "rx": 230.0, "ry": 85.0, "rot": 0.08}, {"x": 1010.0, "y": 500.0, "rx": 250.0, "ry": 90.0, "rot": -0.05},
+				{"x": 1340.0, "y": 560.0, "rx": 170.0, "ry": 75.0, "rot": 0.12}, {"x": 830.0, "y": 390.0, "rx": 170.0, "ry": 55.0, "rot": 0.0},
+			],
+			"estrada": {"largura": 12.0, "pontos": [Vector2(760, -420), Vector2(800, 120), Vector2(860, 420), Vector2(900, 720), Vector2(860, 1420)]},
+			"ecos": [],
+		},
+		"exercitos": [
+			[
+				{"tipo": "lanceiros", "x": 700, "y": 680, "nome": "Lanceiros da Torre"},
+				{"tipo": "pesada", "x": 860, "y": 680, "nome": "Guarda de Ferro"},
+				{"tipo": "lanceiros", "x": 1020, "y": 680, "nome": "Lanceiros do Vale"},
+				{"tipo": "machados", "x": 1180, "y": 690, "nome": "Machados do Norte"},
+				{"tipo": "arqueiros", "x": 790, "y": 745, "nome": "Arqueiros do Bosque"},
+				{"tipo": "arqueiros", "x": 960, "y": 745, "nome": "Arqueiros da Ribeira"},
+				{"tipo": "general", "x": 890, "y": 830, "nome": "O General"},
+			],
+			[
+				{"tipo": "cavalaria", "x": 560, "y": 170, "nome": "Lobos de Korvath"},
+				{"tipo": "cavalaria", "x": 760, "y": 160, "nome": "Corcéis da Noite"},
+				{"tipo": "cavalaria", "x": 1040, "y": 160, "nome": "Lanças de Ferrugem"},
+				{"tipo": "cavalaria", "x": 1240, "y": 170, "nome": "Punho de Korvath"},
+				{"tipo": "levas", "x": 800, "y": 95, "nome": "Levas da Charneca"},
+				{"tipo": "levas", "x": 1000, "y": 95, "nome": "Levas do Norte"},
+				{"tipo": "arqueiros", "x": 900, "y": 40, "nome": "Arcos de Cinza"},
+				{"tipo": "general", "x": 900, "y": 220, "nome": "Senhor de Korvath"},
+			],
+		],
+	},
 ]
 
 
@@ -266,7 +343,7 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 	if not aperto.is_empty():
 		nome = Lingua.t(String(aperto["nome"]))
 	var cen := {
-		"id": "mapa_%d" % semente, "terra": terra, "ceu": m.tempo_em(cx, cy), "reinos": [0, eles.lado], "nome": nome, "lugar": String(m.pov[perto]["nome"]) if perto >= 0 else "",
+		"id": "mapa_%d" % semente, "terra": terra, "ceu": m.tempo_em(cx, cy), "noite": m.noite_agora(), "reinos": [0, eles.lado], "nome": nome, "lugar": String(m.pov[perto]["nome"]) if perto >= 0 else "",
 		"tipo": tipo, "resumo": "", "intro": "", "dica": "",
 		"tamanho": Vector2(1800, 950), "lados": [{"nome": "Tu", "hoste": "A tua companhia"}, {"nome": Mundo.REINOS[eles.lado]["curto"], "hoste": eles.nome}],
 		"ia": {"postura": "atacar" if atacante == 1 or eles.forca() > eu.forca() * 1.1 else "defender"}, "ia_montra": "atacar",
@@ -278,12 +355,82 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 		_muralhas(m, cen, int(m.encontro["assalto"]), r)
 	elif m.encontro.has("defesa"):
 		_defesa(m, cen, int(m.encontro["defesa"]), eles, r)
+	elif m.encontro.has("emboscada") and int(m.encontro["emboscada"]) >= 0:
+		_emboscada(m, cen, int(m.encontro["emboscada"]), r)
 	elif Dragao.e_covil(m, eles):
 		cen["fera"] = float(m.dragao["vida"])
 		cen["nome"] = Lingua.t("O covil do dragão")
 		cen["tipo"] = "Caça ao dragão"
 		cen["ia"] = {"postura": "atacar"}
+	_lamacal(m, cen, cx, cy, junto_rio, r)
+	if float(cen["noite"]) > 0.5 and cen.has("muralha"):
+		# tochas na muralha
+		var ym: float = cen["terreno"]["rio"]["pontos"][0].y
+		cen["fogos"] = [Vector2(330, ym), Vector2(720, ym), Vector2(1080, ym), Vector2(1470, ym)]
+	for spec: Dictionary in cen["exercitos"][0]:
+		spec["vets"] = Veteranos.para_a_luta(m, eu.unidades[int(spec["ref"])])
 	return cen
+
+
+## Onde a chuva se junta. Os sítios saem do mesmo acaso que o resto do campo.
+static func _lamacal(m: Mundo, cen: Dictionary, x: float, y: float, junto_rio: bool, r: RandomNumberGenerator) -> void:
+	var q := m.encharcado(x, y)
+	if q <= 0.0:
+		return
+	var ls: Array = []
+	var muro: bool = cen.has("muralha")
+	for k in 2 + roundi(q * 2.0):
+		var ly := r.randf_range(300.0, 660.0)
+		if muro:
+			ly = float(cen["terreno"]["rio"]["pontos"][0].y) + (135.0 if m.encontro.has("assalto") else -140.0) + r.randf_range(-20, 30)
+		elif junto_rio:
+			ly = 475.0 + (165.0 if k % 2 == 0 else -165.0) + r.randf_range(-25, 25)
+		var lx := 330.0 + 1140.0 * (k + r.randf_range(0.1, 0.9)) / (2 + roundi(q * 2.0))
+		ls.append({"x": lx, "y": ly, "rx": r.randf_range(130, 230) * (0.8 + 0.4 * q), "ry": r.randf_range(55, 95), "rot": 0.0 if muro else r.randf_range(-0.25, 0.25)})
+	cen["terreno"]["lamas"] = ls
+
+
+## De noite, uns a dormir e outros a chegar. "quem": 0 se foste tu a cair-lhes em cima.
+static func _emboscada(m: Mundo, cen: Dictionary, quem: int, r: RandomNumberGenerator) -> void:
+	cen["emboscada"] = quem
+	cen["noite"] = 1.0
+	cen["tipo"] = "Emboscada"
+	var dorme := 1 - quem
+	var yc := 235.0 if dorme == 1 else 715.0
+	cen["terreno"].erase("rio")
+	cen["terreno"]["colinas"] = cen["terreno"]["colinas"].filter(func(c: Dictionary) -> bool: return Vector2(c["x"], c["y"]).distance_to(Vector2(900, yc)) > 420.0)
+	cen["terreno"]["florestas"] = cen["terreno"]["florestas"].filter(func(c: Dictionary) -> bool: return Vector2(c["x"], c["y"]).distance_to(Vector2(900, yc)) > 480.0)
+	# matas de um lado e do outro, para se poder chegar sem ser visto
+	for ld: float in [-1.0, 1.0]:
+		cen["terreno"]["florestas"].append({"x": 900.0 + ld * r.randf_range(560, 660), "y": 475.0 + r.randf_range(-40, 40), "rx": 190.0, "ry": 130.0, "rot": 0.0})
+	var fogos := []
+	for k in 4:
+		fogos.append(Vector2(900.0 + (k - 1.5) * 190.0 + r.randf_range(-25, 25), yc + (38.0 if k % 2 == 0 else -38.0)))
+	cen["fogos"] = fogos
+	cen["acampados"] = dorme
+	var dormem: Array = cen["exercitos"][dorme]
+	var n := dormem.size()
+	for i in n:
+		var s: Dictionary = dormem[i]
+		@warning_ignore("integer_division")
+		var fila := i / 4
+		var na_fila := mini(4, n - fila * 4)
+		s["x"] = 900.0 + ((i % 4) - (na_fila - 1) * 0.5) * 185.0
+		s["y"] = yc + (fila - (n - 1) / 8) * (95.0 if dorme == 0 else -95.0)
+		s["tochas"] = false
+		s.erase("margem")
+		# os que apanhas a dormir só acordam com o alarme; os teus já ouviram gritar
+		s["dorme"] = -1.0 if dorme == 1 else r.randf_range(2.0, 9.0) * float(m.encontro.get("sono", 1.0))
+	var vem: Array = cen["exercitos"][quem]
+	for j in vem.size():
+		var a: Dictionary = vem[j]
+		a["tochas"] = false
+		if quem == 1:
+			var ld2 := [0.0, -1.0, 1.0][j % 3] as float
+			a["x"] = 900.0 + ld2 * 600.0 + (r.randf_range(-190, 190) if ld2 == 0.0 else 0.0)
+			@warning_ignore("integer_division")
+			a["y"] = (330.0 if ld2 == 0.0 else 560.0) - 85.0 * (j / 3)
+	cen["ia"] = {"postura": "defender" if quem == 0 else "atacar"}
 
 
 ## O que as bênçãos e o medo fazem a cada lado.

@@ -5,14 +5,14 @@ extends RefCounted
 
 ## Cada distrito: nome, o que faz, custo e dias de obra de cada nível (1 a 3).
 const D := {
-	"mercado": {"nome": "Mercado", "faz": "Compras mais barato e vendes mais caro. Rende mais.", "custo": [120, 260, 480], "dias": [3, 5, 8]},
-	"templo": {"nome": "Templo", "faz": "Os feridos curam-se mais depressa. Rezar antes de partir dá coragem à tropa.", "custo": [140, 280, 520], "dias": [4, 6, 9]},
-	"quartel": {"nome": "Quartel", "faz": "Mais gente pronta a alistar-se e guarnição maior. No nível 2 treina tropa de elite.", "custo": [150, 300, 560], "dias": [4, 6, 9]},
-	"forja": {"nome": "Forja", "faz": "Dá armas melhores às tuas unidades: cada nível, mais golpe e mais defesa.", "custo": [160, 320, 600], "dias": [4, 7, 10]},
-	"celeiro": {"nome": "Celeiro", "faz": "A cidade cresce mais depressa e aguenta mais tempo cercada.", "custo": [90, 200, 380], "dias": [3, 5, 7]},
-	"porto": {"nome": "Porto", "faz": "Rende mais, conserta mais barato e puxa o comércio do mar para aqui.", "custo": [140, 300, 540], "dias": [4, 6, 9]},
-	"estaleiro": {"nome": "Estaleiro", "faz": "Faz navios grandes. Cada nível torna-os mais baratos.", "custo": [180, 360, 640], "dias": [5, 7, 10]},
-	"nobre": {"nome": "Bairro nobre", "faz": "Rende muito, e as ofertas aos senhores valem mais.", "custo": [200, 400, 760], "dias": [5, 8, 12]},
+	"mercado": {"nome": "Mercado", "faz": "Compras mais barato e vendes mais caro. Rende mais.", "custo": [120, 260, 480], "dias": [1, 2, 3]},
+	"templo": {"nome": "Templo", "faz": "Os feridos curam-se mais depressa. Rezar antes de partir dá coragem à tropa.", "custo": [140, 280, 520], "dias": [2, 2, 4]},
+	"quartel": {"nome": "Quartel", "faz": "Mais gente pronta a alistar-se e guarnição maior. No nível 2 treina tropa de elite.", "custo": [150, 300, 560], "dias": [2, 2, 4]},
+	"forja": {"nome": "Forja", "faz": "Dá armas melhores às tuas unidades: cada nível, mais golpe e mais defesa.", "custo": [160, 320, 600], "dias": [2, 3, 4]},
+	"celeiro": {"nome": "Celeiro", "faz": "A cidade cresce mais depressa e aguenta mais tempo cercada.", "custo": [90, 200, 380], "dias": [1, 2, 3]},
+	"porto": {"nome": "Porto", "faz": "Rende mais, conserta mais barato e puxa o comércio do mar para aqui.", "custo": [140, 300, 540], "dias": [2, 2, 4]},
+	"estaleiro": {"nome": "Estaleiro", "faz": "Faz navios grandes. Cada nível torna-os mais baratos.", "custo": [180, 360, 640], "dias": [2, 3, 4]},
+	"nobre": {"nome": "Bairro nobre", "faz": "Rende muito, e as ofertas aos senhores valem mais.", "custo": [200, 400, 760], "dias": [2, 3, 5]},
 }
 ## O distrito em que cada povo é mestre.
 const MESTRE := {1: "forja", 2: "estaleiro", 3: "templo", 4: "celeiro", 5: "mercado", 6: "nobre", 7: "porto", 8: "porto"}
@@ -60,7 +60,7 @@ static func renda(m: Mundo, i: int) -> int:
 	var f := 1.0 + 0.18 * nivel(m, i, "mercado") + 0.22 * nivel(m, i, "nobre") + 0.15 * nivel(m, i, "porto")
 	if e_tua(m, i):
 		f *= 1.0 + Saber.ef(m, "renda") + Herois.ef_cidade(m, i, "renda")
-	return roundi(float(RENDA[p["tipo"]]) * f * float(p["tam"]) / 100.0)
+	return roundi(2.0 * float(RENDA[p["tipo"]]) * f * float(p["tam"]) / 100.0)
 
 
 static func guarda_max(p: Dictionary) -> float:
@@ -111,7 +111,7 @@ static func dia(m: Mundo) -> int:
 		if float(p["saque"]) > 0.0 or float(p["cerco"]) > 0.0:
 			continue
 		var mx := float(TAM_MAX[p["tipo"]])
-		p["tam"] = minf(mx, float(p["tam"]) + (0.22 + 0.16 * nivel(m, i, "celeiro") + (Saber.ef(m, "cresce") * 0.4 if e_tua(m, i) else 0.0)) * (1.0 - float(p["tam"]) / (mx + 8.0)) * 3.0)
+		p["tam"] = minf(mx, float(p["tam"]) + (0.22 + 0.16 * nivel(m, i, "celeiro") + (Saber.ef(m, "cresce") * 0.4 if e_tua(m, i) else 0.0)) * (1.0 - float(p["tam"]) / (mx + 8.0)) * 7.0)
 		var ob: Dictionary = p["obra"]
 		if not ob.is_empty():
 			ob["dias"] = float(ob["dias"]) - (maxf(0.5, 1.0 - Saber.ef(m, "obra_dias") - Herois.ef_cidade(m, i, "obra_dias")) if e_tua(m, i) else 1.0)
@@ -120,7 +120,7 @@ static func dia(m: Mundo) -> int:
 				p["obra"] = {}
 				if e_tua(m, i):
 					m._ev({"tipo": "obra", "texto": m.L("Obra acabada em %s: %s, nível %d.") % [m.L(p["nome"]), m.L(D[ob["q"]]["nome"]), nivel(m, i, ob["q"])]})
-		elif not e_tua(m, i) and m.rng.randf() < 0.035:
+		elif not e_tua(m, i) and m.rng.randf() < 0.085:
 			# os reinos também constroem: primeiro o que têm mais atrasado
 			var pior := ""
 			for k: String in p["distritos"]:
@@ -163,18 +163,18 @@ static func rezar(m: Mundo, i: int) -> bool:
 ## O que dá cada monumento a quem para à sua sombra. "h" são as horas que dura.
 const BENCAOS := {
 	"Árvore-Mãe": {"q": "cura", "h": 0.0, "txt": "A seiva da Árvore-Mãe fecha feridas: os teus feridos voltaram às fileiras."},
-	"Monte Brasa": {"q": "fogo", "h": 72.0, "txt": "Aqueceram o ferro no Monte Brasa: durante três dias, a tua tropa bate com mais força."},
-	"Irmã Velha": {"q": "fumo", "h": 72.0, "txt": "O fumo da Irmã Velha cola-se às capas: durante três dias, os inimigos veem-te mal."},
-	"Ossos de Vharn": {"q": "medo", "h": 72.0, "txt": "Levam dentes do dragão à cinta: durante três dias, os inimigos entram na batalha com medo."},
-	"Farol de Ribamar": {"q": "vista", "h": 96.0, "txt": "Do alto do farol vê-se meio mundo: durante quatro dias, enxergas muito mais longe."},
-	"Farol do Fim": {"q": "vista", "h": 96.0, "txt": "Do alto do farol vê-se meio mundo: durante quatro dias, enxergas muito mais longe."},
-	"Círculo dos Reis": {"q": "coragem", "h": 96.0, "txt": "Juraram todos no Círculo dos Reis: durante quatro dias, a tropa quebra mais devagar."},
-	"Colosso Esquecido": {"q": "pedra", "h": 72.0, "txt": "Dormiram aos pés do Colosso: durante três dias, a tua tropa aguenta melhor os golpes."},
-	"Pilares do Céu": {"q": "marcha", "h": 96.0, "txt": "O ar dos Pilares do Céu alivia as pernas: durante quatro dias, marchas mais depressa."},
-	"Mesas Vermelhas": {"q": "marcha", "h": 72.0, "txt": "Aprenderam os atalhos das Mesas Vermelhas: durante três dias, marchas mais depressa."},
-	"Pedras do Vento": {"q": "vento", "h": 120.0, "txt": "As Pedras do Vento cantaram: durante cinco dias, os teus navios têm sempre vento."},
-	"Farol dos Afogados": {"q": "bandeira", "h": 96.0, "txt": "O faroleiro deu-te uma bandeira negra: durante quatro dias, os corsários deixam-te passar."},
-	"O Rei Afogado": {"q": "fogo", "h": 72.0, "txt": "O Rei Afogado aceitou a tua moeda: durante três dias, a tua tropa bate com mais força."},
+	"Monte Brasa": {"q": "fogo", "h": 24.0, "txt": "Aqueceram o ferro no Monte Brasa: durante um dia, a tua tropa bate com mais força."},
+	"Irmã Velha": {"q": "fumo", "h": 24.0, "txt": "O fumo da Irmã Velha cola-se às capas: durante um dia, os inimigos veem-te mal."},
+	"Ossos de Vharn": {"q": "medo", "h": 24.0, "txt": "Levam dentes do dragão à cinta: durante um dia, os inimigos entram na batalha com medo."},
+	"Farol de Ribamar": {"q": "vista", "h": 48.0, "txt": "Do alto do farol vê-se meio mundo: durante dois dias, enxergas muito mais longe."},
+	"Farol do Fim": {"q": "vista", "h": 48.0, "txt": "Do alto do farol vê-se meio mundo: durante dois dias, enxergas muito mais longe."},
+	"Círculo dos Reis": {"q": "coragem", "h": 48.0, "txt": "Juraram todos no Círculo dos Reis: durante dois dias, a tropa quebra mais devagar."},
+	"Colosso Esquecido": {"q": "pedra", "h": 24.0, "txt": "Dormiram aos pés do Colosso: durante um dia, a tua tropa aguenta melhor os golpes."},
+	"Pilares do Céu": {"q": "marcha", "h": 48.0, "txt": "O ar dos Pilares do Céu alivia as pernas: durante dois dias, marchas mais depressa."},
+	"Mesas Vermelhas": {"q": "marcha", "h": 24.0, "txt": "Aprenderam os atalhos das Mesas Vermelhas: durante um dia, marchas mais depressa."},
+	"Pedras do Vento": {"q": "vento", "h": 48.0, "txt": "As Pedras do Vento cantaram: durante dois dias, os teus navios têm sempre vento."},
+	"Farol dos Afogados": {"q": "bandeira", "h": 48.0, "txt": "O faroleiro deu-te uma bandeira negra: durante dois dias, os corsários deixam-te passar."},
+	"O Rei Afogado": {"q": "fogo", "h": 24.0, "txt": "O Rei Afogado aceitou a tua moeda: durante um dia, a tua tropa bate com mais força."},
 }
 const NOMES_B := {"fogo": "Ferro quente", "fumo": "Capa de fumo", "medo": "Dentes do dragão", "vista": "Olhos do farol", "coragem": "Coragem", "pedra": "Pele de pedra", "marcha": "Pés leves", "vento": "Vento a favor", "bandeira": "Bandeira negra"}
 
@@ -233,7 +233,7 @@ static func _revistar(m: Mundo, eu: Hoste, r: Dictionary) -> void:
 		m._ev({"tipo": "ruina", "texto": m.L("%s: armas antigas, ainda com fio. Ficaram melhor armados: %s.") % [nome, m.L(u["nome"])]})
 	elif s < 0.86:
 		eu.ouro += 20
-		m.bencaos["coragem"] = m.hora + 72.0
+		m.bencaos["coragem"] = m.hora + 24.0
 		m._ev({"tipo": "ruina", "texto": m.L("%s: um velho contou a história dos que ali caíram. A tropa saiu de lá com outra coragem.") % nome})
 	else:
 		var h := m.nova_hoste(Mundo.BANDIDOS, m.L("Fantasmas de %s") % nome, eu.x + 70.0, eu.y - 20.0, [["corsarios", 0, 18], ["arqueiros", 0, 10], ["general", 0, 5]])
@@ -298,7 +298,7 @@ static func contas_do_comercio(m: Mundo) -> int:
 			if dono < 0 or float(w[r]) > float(w[dono]):
 				dono = r
 		var quota := float(w.get(0, 0.0)) / maxf(3.0, soma)
-		var ganhas := total[k] * 0.55 * quota * (1.25 if dono == 0 else 1.0)
+		var ganhas := total[k] * 1.10 * quota * (1.25 if dono == 0 else 1.0)
 		teu += ganhas
 		m.zonas.append({"dono": dono, "vale": total[k], "tua": quota, "ganhas": ganhas})
 	return roundi(teu)
@@ -384,7 +384,7 @@ static func comecar_cerco(m: Mundo, i: int) -> void:
 		m.mudar_relacao(r, -20.0)
 	m.cerco = {"pov": i, "horas": 0.0, "muralha": 100.0 if p["tipo"] == "cidade" else 70.0, "comida": 4.0 + 3.0 * nivel(m, i, "celeiro"), "trabuco": int(m.jogador().comboio.get("bombardas", 0)), "ariete": 0, "escadas": 0, "torre": 0, "obra": "", "falta": 0.0}
 	p["guarda"] = float(p["guarda"]) * (1.0 - Saber.ef(m, "traicao"))
-	m._ev({"tipo": "cerco", "texto": m.L("Montaste cerco a %s. Eles têm comida para %d dias.") % [m.L(p["nome"]), int(m.cerco["comida"])]})
+	m._ev({"tipo": "cerco", "texto": m.L("Montaste cerco a %s. Eles têm comida para %d dias.") % [m.L(p["nome"]), maxi(1, roundi(float(m.cerco["comida"]) / Mundo.VIDA))]})
 
 
 static func levantar_cerco(m: Mundo) -> void:

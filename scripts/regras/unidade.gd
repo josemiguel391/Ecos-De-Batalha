@@ -115,3 +115,18 @@ var t_altura := 0.0
 var t_floresta := false
 var t_agua := 0               ## 0 = seco, 1 = vau, 2 = água funda
 var t_eco := {}               ## vazio = nenhum
+
+# lama, noite e gente com nome
+var t_lama := 0.0             ## quanta lama tem debaixo dos pés
+var atolada := 0.0            ## segundos que ainda está presa na lama (cavalos)
+var tochas := true            ## de noite: com tochas vê-se e é-se visto
+var oculta := false           ## de noite: o inimigo ainda não deu por ela
+var acesa_ate := -99.0        ## até quando se vê, por ter disparado ou lutado
+var sujo := 0.0               ## lama e sangue em cima (só se vê)
+var a_dormir := 0.0           ## emboscada: segundos até acordar e pegar nas armas (-1 = só com o alarme)
+var a_luz := false            ## de noite: está ao pé de uma fogueira, ou de alguém com tochas
+var de_camisa := -1.0         ## até quando luta sem armadura, por ter sido acordada à pressa
+var ref := -1                 ## que unidade da hoste é, no mapa
+var vets: Array = []          ## os veteranos que vão com ela (ver Veteranos)
+var travou_cavalos := false
+var tomou_estandarte := false
