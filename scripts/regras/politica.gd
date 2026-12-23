@@ -101,9 +101,9 @@ static func decreto(m: Mundo, q: String, alvo: int = 0) -> void:
 		"guerra":
 			var k := mini(7, alvo) * 16 + maxi(7, alvo)
 			if m.guerras.has(k):
-				m.guerras.erase(k)
+				Relacoes.paz(m, 7, alvo)
 			else:
-				m.guerras.append(k)
+				Relacoes.guerra(m, 7, alvo, "rota")
 	m._ev({"tipo": "eleicao", "ic": "scroll-quill", "texto": m.L("Assinaste um decreto da República.")})
 
 

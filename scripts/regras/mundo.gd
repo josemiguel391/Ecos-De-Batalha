@@ -134,6 +134,7 @@ var promessas: Array[Dictionary] = []    ## a palavra que deste
 var cronica: Array[Dictionary] = []      ## o livro que se escreve sozinho (ver cronica.gd)
 var passagem := {}                       ## a viagem que pagaste num porto: {para, mar}
 var beira: Array[Dictionary] = []        ## gente à beira da estrada (ver estrada.gd)
+var entre := {}                          ## o que os reinos pensam uns dos outros (ver relacoes.gd)
 var vets: Array[Dictionary] = []         ## os soldados que ganharam nome (ver veteranos.gd)
 var campas: Array[Dictionary] = []       ## onde ficaram enterrados
 var cena := {}                           ## a conversa que está a decorrer, ou vazio: enquanto dura, o tempo para
@@ -288,6 +289,7 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 	m.familia = Dinastia.nova()
 	m.dragao = Dragao.novo(m)
 	m.rival = Rival.novo(m)
+	Relacoes.iniciar(m)
 	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Tudo começa em Vale Fundo.")})
 	Cronica.nota(m, "partida", "A partida", "Saímos ao nascer do dia: dez companheiros, uma bolsa pequena e uma ideia grande. O Gil já ia a escrever isto.")
 	return m
@@ -296,12 +298,12 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "beira", "cena", "vets", "campas", "rival", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "beira", "cena", "vets", "campas", "entre", "rival", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
 const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos", "vida", "marav", "obra_m"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 9, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 10, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -316,9 +318,9 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) not in [5, 6, 7, 8, 9] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) not in [5, 6, 7, 8, 9, 10] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
-	if int(d["versao"]) == 9 and not d.has_all(_GUARDAR):
+	if int(d["versao"]) == 10 and not d.has_all(_GUARDAR):
 		return null
 	var m := _base()
 	for k: String in _GUARDAR:
@@ -347,6 +349,8 @@ static func de_dic(d: Dictionary) -> Mundo:
 	if m.rival.is_empty():
 		m.rival = Rival.novo(m)
 		m.rival["prox"] = m.hora + 24.0 * 1.5
+	if m.entre.is_empty():
+		Relacoes.iniciar(m)
 	m._ver(0.0)
 	return m
 
@@ -1075,6 +1079,8 @@ func _passo(dt: float) -> void:
 		_saques(0.25)
 		_lutas_do_mundo()
 		_povoacoes(0.25)
+		if _tique % 24 == 0:
+			Relacoes.passo(self)
 		if dia() != _dia:
 			_dia = dia()
 			_dia_novo()
@@ -1234,26 +1240,10 @@ func _dia_novo() -> void:
 	for i in ROTAS.size():
 		if not por_rota.has(i) and rng.randf() < 0.75:
 			_novo_mercador(i)
-	if rng.randf() < 0.24:
-		_mudar_guerras()
 
 
 const FIXAS := ["guarnicao", "missao", "dragao", "defesa"]      ## hostes que não andam nem se metem com as outras
 const VIZINHOS := [[1, 6], [1, 2], [3, 6], [4, 5], [3, 7], [4, 7], [5, 7], [2, 6], [1, 7], [3, 4]]
-
-
-func _mudar_guerras() -> void:
-	var v: Array = VIZINHOS[rng.randi() % VIZINHOS.size()]
-	var k: int = int(v[0]) * 16 + int(v[1])
-	var a := Lingua.t(String(REINOS[v[0]]["nome"]))
-	var b := Lingua.t(String(REINOS[v[1]]["nome"]))
-	if guerras.has(k):
-		if guerras.size() > 1:
-			guerras.erase(k)
-			_ev({"tipo": "paz", "texto": Lingua.t("Dizem os mercadores: %s e %s fizeram as pazes.") % [a, b]})
-	elif guerras.size() < 4:
-		guerras.append(k)
-		_ev({"tipo": "guerra", "lado": 1, "texto": Lingua.t("Dizem os mercadores: %s e %s entraram em guerra!") % [a, b]})
 
 
 ## Quem fica parado junto de uma aldeia inimiga saqueia-a; junto de uma cidade secundária, cerca-a.
@@ -1300,6 +1290,7 @@ func _saques(dt: float) -> void:
 			quem.ia_alvo = -1
 			if quem.forca() * rng.randf_range(0.8, 1.2) > float(p["guarda"]) * 1.7:
 				_aplicar_perdas_simples(quem, 0.25)
+				Relacoes.pesou(self, quem.lado, int(p["lado"]), 4.0, true)
 				p["lado"] = quem.lado
 				p["guarda"] = 70.0
 				p["tam"] = maxf(60.0, float(p["tam"]) - 10.0)
@@ -1344,6 +1335,7 @@ func _lutas_do_mundo() -> void:
 			_aplicar_perdas_simples(v, 0.05 + 0.25 * rz)
 			_aplicar_perdas_simples(d, 0.45 + 0.25 * rz)
 			v.descanso = 3.0
+			Relacoes.pesou(self, v.lado, d.lado, 1.5)
 			v.ouro += d.ouro
 			d.ouro = 0
 			if v.a_vista or d.a_vista or (v.classe == "hoste" and d.classe == "hoste"):
@@ -1695,6 +1687,8 @@ func depois_da_batalha(vencedor: int) -> void:
 	var vida_dragao := float(encontro.get("dragao", dragao.get("vida", 100.0)))
 	if eu != null and eles != null and encontro.has("n"):
 		Cronica.batalha(self, vencedor == 0, eles, int(encontro["n"][0]), int(encontro["n"][1]), encontro.get("mar", false))
+	if vencedor == 0 and eles != null and eles.lado < PIRATAS and jurado > 0:
+		Relacoes.pesou(self, jurado, eles.lado, 2.0)
 	if encontro.has("defesa"):
 		encontro = {}
 		if eu != null and eles != null:

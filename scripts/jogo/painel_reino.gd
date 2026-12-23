@@ -674,6 +674,8 @@ func _leis_(c: VBoxContainer, m: Mundo) -> void:
 
 func _reinos_(c: VBoxContainer, m: Mundo) -> void:
 	c.add_child(Ui.par(Lingua.t("Para ofertas, paz, alianças ou guerra, fala com o senhor da terra numa cidade do reino. As eleições são em Serenna e as cartas de corso em Porto Fortuna."), 15))
+	_mesa(c, m)
+	c.add_child(ui._cabecalho(Lingua.t("O que pensam de ti")))
 	for r in range(1, 9):
 		var re: Dictionary = Mundo.REINOS[r]
 		var cx := Ui.caixa("", 14.0, 6.0)
@@ -719,6 +721,119 @@ func _reinos_(c: VBoxContainer, m: Mundo) -> void:
 		if r == 7 and Politica.e_doge(m):
 			es.append(Lingua.t("és o doge"))
 		l.add_child(Ui.texto(" · ".join(es), 14, Tema.OURO_TINTA, Tema.texto_forte))
+
+
+# ---------- a mesa dos reis ----------
+
+var _rei_a := 1
+var _rei_b := 6
+const TRATOS := {"guerra": ["crossed-swords", "Em guerra", "c22f28"], "alianca": ["crown", "Aliança", "d9a02c"], "comercio": ["trade", "Comércio", "3c9a5a"], "tregua": ["shaking-hands", "Trégua", "7f8fa0"], "": ["", "", ""]}
+
+
+## O que há agora entre dois reinos.
+static func _trato(m: Mundo, a: int, b: int) -> String:
+	return "guerra" if Relacoes.em_guerra(m, a, b) else String(Relacoes.par(m, a, b).get("trat", ""))
+
+
+## Os sete à volta da mesa, com o que há entre eles. Clica-se num, depois noutro.
+func _mesa(c: VBoxContainer, m: Mundo) -> void:
+	var l := Ui.linha(18)
+	c.add_child(l)
+	var q := Quadro.new()
+	q.custom_minimum_size = Vector2(520, 432)
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var sitio := func(r: int) -> Vector2: return Vector2(260, 214) + Vector2(196, 158) * Vector2.from_angle(-PI / 2.0 + (r - 1) * TAU / 7.0)
+	q.pintor = func(ci: Control) -> void:
+		# a mesa
+		for k in 4:
+			var e: float = [1.0, 0.965, 0.93, 0.5][k]
+			var pts := PackedVector2Array()
+			for i in 48:
+				pts.append(Vector2(260, 218) + Vector2(158, 122) * e * Vector2.from_angle(i * TAU / 48.0))
+			ci.draw_colored_polygon(pts, [Color("2a160a"), Color("7a4e28"), Color("915f32"), Color("845528")][k])
+		for i2 in 9:
+			var yv := 218.0 - 100.0 + i2 * 25.0
+			var mx := 146.0 * sqrt(maxf(0.0, 1.0 - pow((yv - 218.0) / 113.0, 2.0)))
+			ci.draw_line(Vector2(260 - mx, yv), Vector2(260 + mx, yv), Color("6e4422", 0.6), 1.0)
+		for a in range(1, 8):
+			for b in range(a + 1, 8):
+				var t := _trato(m, a, b)
+				var pa: Vector2 = sitio.call(a)
+				var pb: Vector2 = sitio.call(b)
+				var este: bool = (a == _rei_a and b == _rei_b) or (a == _rei_b and b == _rei_a)
+				var perto: bool = a == _rei_a or b == _rei_a
+				if t == "":
+					if este:
+						ci.draw_dashed_line(pa, pb, Color("ffe9b8", 0.8), 2.0, 6.0)
+					continue
+				var cor := Color(String(TRATOS[t][2]))
+				var alfa := 1.0 if este or perto else 0.5
+				ci.draw_line(pa, pb, Color(0.1, 0.05, 0.02, 0.6 * alfa), 7.0 if este else 5.0, true)
+				ci.draw_line(pa, pb, Color(cor, alfa), 4.0 if este else 2.6, true)
+				var meio := pa.lerp(pb, 0.5)
+				ci.draw_circle(meio, 12.0, Color(0.12, 0.06, 0.03, alfa))
+				ci.draw_circle(meio, 10.5, Color(cor, alfa))
+				Ui.desenhar_icone(ci, TRATOS[t][0], Rect2(meio - Vector2(7.5, 7.5), Vector2(15, 15)), Color(1, 0.96, 0.86, alfa))
+		for r in range(1, 8):
+			var p: Vector2 = sitio.call(r)
+			var sel := r == _rei_a or r == _rei_b
+			if sel:
+				ci.draw_circle(p, 37.0, Color("ffd766" if r == _rei_a else "fff0c0", 0.55))
+			ci.draw_texture_rect(Brasao.textura(Brasao.REINOS[r], 26, 32, "escudo"), Rect2((p - Vector2(26, 34)).round(), Vector2(52, 64)), false)
+			var nm := Lingua.t(String(Mundo.REINOS[r]["curto"]))
+			var w := Tema.texto_forte.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			ci.draw_string_outline(Tema.texto_forte, p + Vector2(-w / 2.0, 44), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color("f3e2b8"))
+			ci.draw_string(Tema.texto_forte, p + Vector2(-w / 2.0, 44), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("3a1c0c"))
+	q.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			for r in range(1, 8):
+				if (sitio.call(r) as Vector2).distance_to(ev.position) < 36.0 and r != _rei_b:
+					_rei_a = _rei_b
+					_rei_b = r
+					jogo.som.tocar("clique", 0.6)
+					refazer.call_deferred())
+	q.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	l.add_child(q)
+	var v := Ui.coluna(5)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.add_child(v)
+	var a2 := _rei_a
+	var b2 := _rei_b
+	var t2 := _trato(m, a2, b2)
+	var op := Relacoes.opiniao(m, a2, b2)
+	v.add_child(Ui.texto(Lingua.t("%s e %s") % [Lingua.t(String(Mundo.REINOS[a2]["curto"])), Lingua.t(String(Mundo.REINOS[b2]["curto"]))], 24, Tema.OSSO, Tema.pixel))
+	var est := Ui.linha(10)
+	v.add_child(est)
+	if t2 != "":
+		est.add_child(Ui.icone(TRATOS[t2][0], 20.0, Color(String(TRATOS[t2][2]))))
+		est.add_child(Ui.texto(Lingua.t(String(TRATOS[t2][1])), 16, Color(String(TRATOS[t2][2])).darkened(0.25), Tema.texto_forte))
+	est.add_child(Ui.barra((op + 100.0) / 200.0, Tema.VERDE if op >= 15.0 else (Tema.CARMIM if op < -25.0 else Tema.OURO), 170.0, 9.0, 0.5))
+	est.add_child(Ui.texto("%+d" % roundi(op), 17, Tema.OSSO, Tema.texto_forte))
+	if t2 == "guerra":
+		var g: Dictionary = Relacoes.par(m, a2, b2)["guerra"]
+		var pt := float(g.get("pt", 0.0)) * (1.0 if a2 < b2 else -1.0)
+		v.add_child(Ui.par(Lingua.t("Está empatada.") if absf(pt) < 2.0 else Lingua.t("Quem está a ganhar: %s.") % Lingua.t(String(Mundo.REINOS[a2 if pt > 0.0 else b2]["curto"])), 15, Tema.CARMIM_TINTA, 440))
+	var raz: Array = (Relacoes.par(m, a2, b2)["raz"] as Array).duplicate()
+	raz.sort_custom(func(x: Array, y: Array) -> bool: return absf(x[1]) > absf(y[1]))
+	if raz.is_empty():
+		v.add_child(Ui.par(Lingua.t("Mal se conhecem."), 15, Tema.CINZA))
+	for z: Array in raz.slice(0, 6):
+		var lz := Ui.linha(8)
+		v.add_child(lz)
+		var nv := Ui.texto("%+d" % roundi(z[1]), 16, Tema.BOM if float(z[1]) > 0.0 else Tema.CARMIM_TINTA, Tema.texto_forte)
+		nv.custom_minimum_size = Vector2(38, 0)
+		lz.add_child(nv)
+		lz.add_child(Ui.par(Lingua.t(String(Relacoes.PESA[z[0]][0])), 15, Tema.CLARO, 400))
+	v.add_child(ui._espaco(true, 4))
+	var fp := Relacoes.falta_paz(m, a2, b2)
+	if t2 == "guerra":
+		v.add_child(_bt(Lingua.t("Sentá-los à mesa e fazer a paz (%d)") % Relacoes.custo_paz(m, a2, b2), func() -> void: Relacoes.mediar(m, a2, b2), fp == "", fp if fp != "" else Lingua.t("Pagas o jantar e os orgulhos. Os dois ficam a gostar mais de ti."), "shaking-hands"))
+	else:
+		var ff := Relacoes.falta_festa(m, a2, b2)
+		v.add_child(_bt(Lingua.t("Dar uma festa aos dois (%d)") % 180, func() -> void: Relacoes.festa(m, a2, b2), ff == "", ff if ff != "" else Lingua.t("Aproxima-os: +18 entre eles."), "lyre"))
+		var fb := Relacoes.falta_boato(m, a2, b2)
+		v.add_child(_bt(Lingua.t("Mandar a Xica pôr um boato (%d)") % 120, func() -> void: Relacoes.boato(m, a2, b2), fb == "", fb if fb != "" else Lingua.t("Afasta-os: -24 entre eles. Se correr mal, afastam-se de ti."), "drama-masks"))
 
 
 # ---------- a família ----------

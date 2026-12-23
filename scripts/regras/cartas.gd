@@ -205,7 +205,7 @@ static func falsificar(m: Mundo, c: Dictionary) -> bool:
 		return false
 	Herois.aprender_um(m, "xica", 25.0)
 	if m.rng.randf() < hipotese(m):
-		m.guerras.append(mini(r, e) * 16 + maxi(r, e))
+		Relacoes.guerra(m, r, e, "boato", true)
 		Herois.viu(m, "corso", 6.0)
 		m._ev({"tipo": "guerra", "ic": "drama-masks", "falsa": true, "texto": m.L("A Xica respondeu com a letra de outro rei. %s e %s estão em guerra, e ninguém percebe porquê.") % [m.L(Mundo.REINOS[r]["curto"]), m.L(Mundo.REINOS[e]["curto"])]})
 		return true

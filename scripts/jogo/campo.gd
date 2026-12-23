@@ -56,6 +56,7 @@ var _forno: SubViewport
 var _mundo: Node2D
 var _chao: Sprite2D
 var _nit: ShaderMaterial
+var luta := 0.0                                      ## 0 a 1: quanta gente se está a bater (para a música)
 var _marcas: Tela
 var _sob: Tela
 var _vivos: Tela
@@ -299,6 +300,7 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	_lascas.clear()
 	_sangue.clear()
 	_quedas.clear()
+	luta = 0.0
 	_caidos_vet.clear()
 	_gotas.clear()
 	_salpicos.clear()
@@ -1216,10 +1218,10 @@ func _ler_eventos() -> void:
 				_tremor = maxf(_tremor, 0.3)
 				_dizer(ex, ey, Lingua.t("O teu general caiu!") if meu else Lingua.t("O general inimigo caiu!"), "grande")
 				som.emit("tambor", centro.x, centro.y / KY, 1.0)
-				aviso.emit(Lingua.t("O teu general caiu. A hoste vacila.") if meu else Lingua.t("O Senhor de Korvath caiu. A hoste dele vacila."), lado)
+				aviso.emit(Lingua.t("O teu general caiu. A hoste vacila.") if meu else Lingua.t("O general deles caiu. A hoste vacila."), lado)
 			"general_fugiu":
 				_dizer(ex, ey, Lingua.t("O teu general foge!") if meu else Lingua.t("O general inimigo foge!"), "grande")
-				aviso.emit(Lingua.t("A guarda do teu general fugiu.") if meu else Lingua.t("O Senhor de Korvath fugiu."), lado)
+				aviso.emit(Lingua.t("A guarda do teu general fugiu.") if meu else Lingua.t("O general deles fugiu."), lado)
 			"impetuoso":
 				_dizer(ex, ey, Lingua.t("Perseguem sem ordem!"), "mau" if meu else "bom")
 				if meu:
@@ -1496,6 +1498,14 @@ func _efeitos(delta: float, dt_jogo: float) -> void:
 		if float(p["t"]) >= float(p["dur"]):
 			_po.remove_at(i)
 		i -= 1
+	var batem := 0
+	var todos := 1
+	for uv in b.unidades:
+		if uv.estado == Unidade.OK:
+			todos += uv.homens
+			if uv.em_combate:
+				batem += uv.homens
+	luta = move_toward(luta, clampf(batem * 1.9 / todos, 0.0, 1.0) if b.comecou and not b.acabou else 0.0, delta * 0.22)
 	i = _pings.size() - 1
 	while i >= 0:
 		var g := _pings[i]

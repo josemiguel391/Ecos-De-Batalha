@@ -5,6 +5,7 @@ extends RefCounted
 const FICHEIRO := "user://opcoes.cfg"
 
 static var vol_geral := 0.8        ## 0 a 1
+static var vol_musica := 0.7
 static var vol_ambiente := 0.6
 static var vol_efeitos := 0.85
 static var rato_bordas := true     ## o rato encostado à borda do ecrã move a câmara
@@ -22,6 +23,7 @@ static func ler() -> void:
 	if cfg.load(FICHEIRO) != OK:
 		return
 	vol_geral = float(cfg.get_value("som", "geral", vol_geral))
+	vol_musica = float(cfg.get_value("som", "musica", vol_musica))
 	vol_ambiente = float(cfg.get_value("som", "ambiente", vol_ambiente))
 	vol_efeitos = float(cfg.get_value("som", "efeitos", vol_efeitos))
 	efeitos = bool(cfg.get_value("imagem", "efeitos", efeitos))
@@ -34,6 +36,7 @@ static func gravar() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(FICHEIRO)
 	cfg.set_value("som", "geral", vol_geral)
+	cfg.set_value("som", "musica", vol_musica)
 	cfg.set_value("som", "ambiente", vol_ambiente)
 	cfg.set_value("som", "efeitos", vol_efeitos)
 	cfg.set_value("camara", "rato_bordas", rato_bordas)

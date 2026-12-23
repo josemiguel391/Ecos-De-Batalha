@@ -38,6 +38,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _montra()
 		"cartaz":
 			await _cartaz()
+		"onze":
+			await _onze()
 		"dez":
 			await _dez()
 		"vivo":
@@ -1502,6 +1504,55 @@ func _dez() -> void:
 	jogo.interface._treino.visible = true
 	await _espera(0.8)
 	await _foto("d_treino")
+
+
+## A mesa dos reis, e que música toca em cada sítio (0.11).
+func _onze() -> void:
+	jogo.estado = "menu"
+	await _espera(1.0)
+	print("menu: ", jogo.musica.agora)
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var pm := jogo.interface.painel_mapa
+	var eu := m.jogador()
+	jogo.mapa.pausa = true
+	eu.ouro = 3000
+	Relacoes.juntar(m, 3, 7, "rota", 30.0)
+	Relacoes.par(m, 3, 7)["trat"] = "comercio"
+	Relacoes.par(m, 5, 7)["trat"] = "alianca"
+	Relacoes.par(m, 1, 2)["trat"] = "tregua"
+	Relacoes.pesou(m, 1, 6, 5.0, true)
+	for r in range(1, 8):
+		m.relacao[r] = [0, 15, 20, 45, 12, 38, 60, 25][r]
+	pm.reino.abrir("reinos")
+	await _espera(0.8)
+	await _foto("mesa")
+	pm.reino._rei_a = 3
+	pm.reino._rei_b = 7
+	pm.reino.refazer()
+	await _espera(0.4)
+	await _foto("mesa2")
+	pm.reino.fechar()
+	for i in m.pov.size():
+		if m.pov[i]["tipo"] == "cidade":
+			eu.em_pov = i
+			await _espera(3.5)
+			print(m.pov[i]["nome"], ": ", jogo.musica.agora)
+	eu.em_pov = -1
+	await _espera(7.5)
+	print("fora: ", jogo.musica.agora)
+	var ini := _inimigos(m, eu)
+	m.encontro = {"a": eu.id, "b": ini.id, "quem": 0, "mar": false}
+	await _lutar(Cenarios.de_encontro(m, eu, ini, 0, 77), 1.5)
+	print("batalha: ", jogo.musica.agora, " ", jogo.musica._vol)
+	for u in jogo.campo.b.unidades:
+		if u.lado == 0:
+			jogo.campo.b.mandar_mover(u, u.x, 330.0, false, 0.0, true)
+	for k in 5:
+		for _p in 240:
+			jogo.campo.b.passo(1.0 / 30.0)
+		await _espera(3.5)
+		print("  luta %.2f  volumes %s" % [jogo.campo.luta, str(jogo.musica._vol)])
 
 
 func _inimigos(m: Mundo, eu: Hoste) -> Hoste:

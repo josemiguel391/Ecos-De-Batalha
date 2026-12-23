@@ -1531,6 +1531,7 @@ func _fazer_opcoes() -> void:
 	esq.add_child(_cabecalho(Lingua.t("Som")))
 	Opcoes.ler()
 	esq.add_child(_deslizador(Lingua.t("Volume geral"), Opcoes.vol_geral, func(v: float) -> void: Opcoes.vol_geral = v))
+	esq.add_child(_deslizador(Lingua.t("Música"), Opcoes.vol_musica, func(v: float) -> void: Opcoes.vol_musica = v))
 	esq.add_child(_deslizador(Lingua.t("Ambiente (vento, pássaros)"), Opcoes.vol_ambiente, func(v: float) -> void: Opcoes.vol_ambiente = v))
 	esq.add_child(_deslizador(Lingua.t("Batalha (golpes, trompas, cascos)"), Opcoes.vol_efeitos, func(v: float) -> void: Opcoes.vol_efeitos = v))
 	esq.add_child(_paragrafo(Lingua.t("A tecla M tira e põe o som a qualquer momento."), 13, Tema.CINZA))

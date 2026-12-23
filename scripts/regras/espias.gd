@@ -79,7 +79,8 @@ static func hora(m: Mundo) -> void:
 				m._ev({"tipo": "espia", "ic": "drama-masks", "texto": m.L("Os boatos da Xica esvaziaram as casernas de %s: um em cada cinco foi-se embora.") % m.L(p["nome"])})
 			else:
 				var k := ops[m.rng.randi() % ops.size()]
-				m.guerras.append(k)
+				@warning_ignore("integer_division")
+				Relacoes.guerra(m, k / 16, k % 16, "boato", true)
 				@warning_ignore("integer_division")
 				m._ev({"tipo": "espia", "ic": "drama-masks", "texto": m.L("Um boato bem posto, e pronto: %s e %s entraram em guerra.") % [m.L(Mundo.REINOS[k / 16]["nome"]), m.L(Mundo.REINOS[k % 16]["nome"])]})
 		"cofre":

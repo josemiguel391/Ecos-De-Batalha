@@ -11,6 +11,7 @@ const CAMPANHA := "user://campanha.save"
 @onready var campo: Campo = $Campo
 @onready var interface: Interface = $Interface
 
+var musica: Musica                ## a banda sonora (scripts/jogo/musica.gd)
 var som: Som                      ## os sons (scripts/jogo/som.gd)
 var mapa: Mapa                    ## o mapa do mundo (scripts/jogo/mapa.gd)
 var mundo: Mundo                  ## a campanha em curso, ou null
@@ -45,6 +46,9 @@ func _ready() -> void:
 			for d: Dictionary in Cenarios.DIFICULDADES:
 				if String(d["nome"]) == String((ultima as Dictionary).get("dif", "")):
 					dif_i = int(d["id"])
+	musica = Musica.new()
+	musica.jogo = self
+	add_child(musica)
 	som = Som.new()
 	som.campo = campo
 	add_child(som)
@@ -84,6 +88,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		w.mode = Window.MODE_MAXIMIZED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	elif tecla == KEY_M:
 		som.alternar_mudo()
+		musica.mudo = som.mudo
 
 
 func cenario() -> Dictionary:
@@ -418,7 +423,12 @@ func _guardar_resultado(vencedor: int) -> Dictionary:
 	for e in b.terreno.ecos:
 		if not e["cronica"] and Vector2(x, y).distance_to(Vector2(e["x"], e["y"])) < float(e["r"]) + 70.0:
 			x += 190.0 if x < b.larg / 2.0 else -190.0
-	if b.terreno.agua(x, y) == 0:
+	# só as vitórias de que se há de falar deixam eco: contra muito mais gente, e sem ficar lá metade dos nossos
+	var forcas := [0.0, 0.0]
+	for ub in b.unidades:
+		forcas[ub.lado] += ub.homens_max * float(Hoste.PESO.get(ub.tipo.chave, 1.0))
+	var lenda: bool = ganhou and forcas[1] >= forcas[0] * 1.2 and not pirrica
+	if lenda and b.terreno.agua(x, y) == 0:
 		var nome := Lingua.t("Onde Cedemos")
 		var desc := Lingua.t("Quem se lembra é o inimigo: são as tropas deles que aguentam mais nesse sítio.")
 		if ganhou:

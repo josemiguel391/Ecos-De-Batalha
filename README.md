@@ -43,6 +43,8 @@ You need a 64-bit computer with OpenGL 3.3, which covers most machines from the 
 - **Answer sealed letters** from kings: accept, refuse, burn them, or have your spy forge the reply.
 - **Sail to another continent**, on your own ships or as a paying passenger.
 - **Keep the book of your campaign.** Every battle, wedding and betrayal becomes an illustrated page you can save.
+- **Watch the realms fall out.** Kings have opinions of each other, with reasons you can read. They go to war, call their allies, trade and make peace. You can sit them at the same table, or make things worse.
+- **Listen.** The main theme, one theme for each of the eight peoples, a campfire, and battle music that rises with the fighting.
 - **Marry, raise heirs, send spies, buy an election.**
 - **Wake a dragon**, if you are important enough for it to care.
 
@@ -81,7 +83,7 @@ The game saves by itself. The language can be changed to Portuguese in Options.
 
 ## Good to know
 
-This is an early version (0.10). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
+This is an early version (0.11). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
 
 Each release has a `SHA256SUMS.txt` file, so you can check that your download is the original. Only download the game from this page.
 
