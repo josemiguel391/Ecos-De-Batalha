@@ -185,6 +185,8 @@ float socalco(float h, float torto) {
 	return step(0.3, q) + step(0.68, q);
 }
 
+#include "res://scripts/jogo/lavoura.gdshaderinc"
+
 void fragment() {
 	vec2 a = floor(UV * tamanho) + vec2(0.5) + origem;
 	// desfazer a inclinação: a que ponto do campo corresponde este pixel?
@@ -271,23 +273,7 @@ void fragment() {
 	bool lavrado = false;
 	if (!mata) {
 		for (int i = 0; i < n_lavouras; i++) {
-			vec2 q = (w - lavoura[i].xy) / lavoura[i].zw;
-			float bordo = dot(q, q) + (n2 - 0.5) * 0.25;
-			if (bordo < 1.0 && aqui == 0.0) {
-				vec2 parcela = floor((w - lavoura[i].xy) / vec2(46.0, 30.0));
-				float qual = h21(parcela + vec2(float(i) * 7.0, 3.0));
-				float ang = qual > 0.5 ? w.x * 0.9 + w.y * 0.25 : w.y * 1.6 - w.x * 0.2;
-				bool risca = fract(ang / 5.0) < 0.5;
-				vec3 c1 = qual < 0.33 ? vec3(0.780, 0.651, 0.333) : (qual < 0.66 ? vec3(0.494, 0.380, 0.243) : vec3(0.420, 0.580, 0.271));
-				vec3 c2 = qual < 0.33 ? vec3(0.682, 0.553, 0.271) : (qual < 0.66 ? vec3(0.420, 0.318, 0.204) : vec3(0.349, 0.502, 0.247));
-				cor = risca ? c1 : c2;
-				// sebes entre parcelas
-				vec2 dentro = fract((w - lavoura[i].xy) / vec2(46.0, 30.0));
-				if (dentro.x < 0.035 || dentro.y < 0.05) {
-					cor = tom_chao(terra, 1);
-				}
-				lavrado = true;
-			}
+			lavrado = (aqui == 0.0 && leira(w, lavoura[i], pa, d, terra, nivel, cor)) || lavrado;
 		}
 	}
 

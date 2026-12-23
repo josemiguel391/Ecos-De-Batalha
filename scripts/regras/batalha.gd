@@ -49,6 +49,8 @@ var unidades: Array[Unidade] = []
 var vivas: Array[Unidade] = []       ## as que ainda estão no campo (refeita a cada passo)
 var tempo := 0.0
 var comecou := false
+var discurso := ""             ## o que se disse à hoste (ver Discurso)
+var estandartes := [0, 0]      ## quantos estandartes tomou cada lado
 var acabou := false
 var vencedor := -1
 var t_fim := 0.0                     ## tempo de jogo em que a batalha se decidiu
@@ -1533,6 +1535,7 @@ func _destruir(u: Unidade) -> void:
 	if u.estado == Unidade.FORA:
 		return
 	var era := u.estado
+	Discurso.cai_estandarte(self, u)
 	u.estado = Unidade.FORA
 	u.destruida = true
 	perdas[u.lado] += maxi(0, u.homens)
@@ -1560,6 +1563,7 @@ func _quebrar(u: Unidade) -> void:
 				e.descontrolo = 5.0 + rng.randf() * 5.0
 				e.persegue = u.id
 				_ev({"tipo": "impetuoso", "u": e.id, "lado": e.lado, "x": e.x, "y": e.y})
+	Discurso.cai_estandarte(self, u)
 	u.estado = Unidade.FUGA
 	u.moral = 0.0
 	u.ordem = null

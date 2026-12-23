@@ -220,15 +220,6 @@ const MORTO := ["..hh..ttttt.....", ".hshh.tttttllllf", "..hh..tttttllllf", "...
 const CAVALO_MORTO := ["......bbbbbbbb.....", "..nbbbbbbbbbbbbb...", ".nbbbbbbbbbbbbbbbb.", "nbbbbbbbbbbbbbbbbbb",
 	"...b.b.....bb.bbbbb", "...d.d.........bbb."]
 
-const BANDEIRA := [
-	["tttttt.", "teeettt", "ttttttt", "tttttt.", "..tt..."],
-	[".tttttt", "tteeett", "ttttttt", ".tttttt", "...tt.."],
-]
-const BANDEIRA_GENERAL := [
-	["gggggggg.", "gtttettgg", "gteeeettg", "gtttettgg", "gtttetgg.", "gggggg...", "..gg....."],
-	[".gggggggg", "ggttettgg", "gteeeettg", "ggttettgg", ".ggtetttg", "...gggggg", ".....gg.."],
-]
-
 static var atlas: ImageTexture
 static var pecas := {}           ## nome -> {"r": zona no atlas, "pe": onde assenta no chão}
 static var _img: Image
@@ -306,6 +297,36 @@ static func vestir(meu: int, deles: int) -> void:
 		im.convert(Image.FORMAT_RGBA8)
 		_img.blit_rect(im, Rect2i(0, 0, LARG, FOLHA_LINHAS * CA), Vector2i(0, l * FOLHA_LINHAS * CA))
 	atlas.update(_img)
+
+
+## As bandeiras do campo de batalha, com as armas de cada lado.
+static var _armas := ""
+static func bandeiras(meu: Dictionary, deles: Dictionary) -> void:
+	if _armas == str([meu, deles]):
+		return
+	_armas = str([meu, deles])
+	for lado in 2:
+		for v in 2:
+			for g in 2:
+				var im := Brasao.bandeira([meu, deles][lado], 20 if g == 1 else 15, 15 if g == 1 else 11, v, g == 1)
+				var onde: Rect2 = pecas["bandeira_%s%d_%d" % ["g_" if g == 1 else "", lado, v]]["r"]
+				_img.blit_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), Vector2i(onde.position))
+	atlas.update(_img)
+
+
+## Veste a companhia com a cor do estandarte, no mapa e nas janelas.
+static var _cor_vestida := 0
+static func vestir_companhia(b: Dictionary) -> void:
+	if int(b["c1"]) == _cor_vestida:
+		return
+	_cor_vestida = int(b["c1"])
+	var im := (load("res://imagens/gente_0.png") as Texture2D).get_image()
+	if im.is_compressed():
+		im.decompress()
+	im.convert(Image.FORMAT_RGBA8)
+	Brasao.vestir(im, b)
+	_folhas[0] = ImageTexture.create_from_image(im)
+	_vestidos = [-1, -1]
 
 
 ## A imagem inteira, para testes.
@@ -774,7 +795,7 @@ static func _cores_base(lado: int, v: int) -> Dictionary:
 	return {
 		"#": Color(0.075, 0.086, 0.13, 0.93), "k": Color("1b1d2b"),
 		"s": pele, "S": pele.darkened(0.28),
-		"l": Color("4d423c"), "f": Color("2a2428"),
+		"l": Color("4d423c"), "L": Color("352c29"), "f": Color("2a2428"),
 		"w": Color("8f6d45"), "i": Color("eef2f8"), "I": Color("8b95a5"), "g": Color("e2b04a"), "q": Color("6b4a2e"),
 		"e": orla, "o": clara, "O": escura, "t": cor, "T": escura, "u": clara, "c": clara,
 		"h": Color("bcc5cf"), "H": Color("818d9b"),
@@ -1096,15 +1117,14 @@ static func _aderecos() -> void:
 
 	# corpos e estandartes, nas cores de cada hoste
 	for lado in 2:
-		var base := _cores_base(lado, 0)
 		for v in 2:
 			var cores := _cores_base(lado, v + 1)
 			cores["t"] = (cores["t"] as Color).darkened(0.18)
 			cores["h"] = Color("8a8f98") if v == 0 else Color("5a3a22")
 			_guardar("morto_%d_%d" % [lado, v], _de_mapa(MORTO, cores, Color(0.07, 0.09, 0.12, 0.75)), Vector2(6, 3))
 		for v in 2:
-			_guardar("bandeira_%d_%d" % [lado, v], _de_mapa(BANDEIRA[v], base), Vector2(0, 0))
-			_guardar("bandeira_g_%d_%d" % [lado, v], _de_mapa(BANDEIRA_GENERAL[v], base), Vector2(0, 0))
+			_guardar("bandeira_%d_%d" % [lado, v], Brasao.bandeira(Brasao.REINOS[lado], 15, 11, v), Vector2(0, 0))
+			_guardar("bandeira_g_%d_%d" % [lado, v], Brasao.bandeira(Brasao.REINOS[lado], 20, 15, v, true), Vector2(0, 0))
 	for v in 2:
 		var cc := {"b": [Color("7a5234"), Color("46404a")][v], "n": Color("2a1c16"), "d": Color("1e1a1c")}
 		_guardar("cavalo_morto_%d" % v, _de_mapa(CAVALO_MORTO, cc, Color(0.07, 0.09, 0.12, 0.75)), Vector2(8, 5))

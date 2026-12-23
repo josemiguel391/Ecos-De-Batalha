@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Gera todos os sons do jogo por síntese e guarda-os em sons/*.wav. Não usa gravações de ninguém.
+Os sons do corpo a corpo (lamina, escudo, carne, grito, refrega) são trocados a seguir por montar_sons.py, feitos de gravações CC0.
 
 Três ideias evitam que soe a brinquedo:
   - o ferro não tem uma nota: cada golpe são dezenas de parciais desafinadas, um estalo e o raspar da lâmina;

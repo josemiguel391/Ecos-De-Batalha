@@ -18,6 +18,7 @@ signal selecao_mudou
 signal batalha_acabou(vencedor: int)
 signal recusado(texto: String)               ## uma ordem que não pôde ser dada, e porquê
 signal som(nome: String, wx: float, wy: float, vol: float)   ## algo que se ouve, num sítio do campo
+signal golpe_dado(nome: String, wx: float, wy: float, vol: float)   ## uma arma que chegou ao outro
 signal pediu(o_que: String)
 signal ordem_dada(texto: String)             ## uma ordem do jogador, já em palavras, para o registo de ordens                  ## o jogador carregou numa tecla que é com a interface ("ajuda", "menu")
 
@@ -54,6 +55,7 @@ var _vista: SubViewport
 var _forno: SubViewport
 var _mundo: Node2D
 var _chao: Sprite2D
+var _nit: ShaderMaterial
 var _marcas: Tela
 var _sob: Tela
 var _vivos: Tela
@@ -112,8 +114,6 @@ var _ciscos: Array[Dictionary] = []
 var _rotulos: Array[Dictionary] = []
 
 # efeitos
-var _c_dst: Array[Rect2] = []           ## corpos: onde e que desenho
-var _c_src: Array[Rect2] = []
 var _sangue := PackedVector2Array()
 var _espetadas := PackedVector2Array()  ## flechas no chão, aos pares de pontos
 var _marcas_sujas := false
@@ -134,10 +134,14 @@ var _dh := PackedFloat32Array()
 var _da := PackedFloat32Array()
 var _dsomb := PackedByteArray()
 var _chaves := PackedInt64Array()
-var _faiscas := PackedVector2Array()
 var _quedas: Array[Dictionary] = []     ## quem está a cair agora (só depois fica um corpo no chão)
 var _salpicos := PackedVector2Array()   ## gotas no ar: posição e velocidade, aos pares
-const T_QUEDA := 0.42
+const T_QUEDA := 0.62
+var _corpos: Array[Array] = []          ## [célula, onde, ao espelho]
+var _lento := 0.0                       ## segundos em que o tempo quase para: o choque de uma carga, a queda de um general
+var _panos: Array[Dictionary] = []      ## estandartes a cair
+var _lascas := PackedFloat32Array()     ## faíscas e lascas: x, y, vx, vy, vida, tipo
+const LASCA := 6
 var _cx_placa: Array = []
 
 # quanto custa cada imagem, em milésimos de segundo (para o mostrador do F3)
@@ -168,6 +172,13 @@ func _ready() -> void:
 	_sob = _camada(_mundo, _pintar_sob)
 	_vivos = _camada(_mundo, _pintar_vivos)
 	_ar = _camada(_mundo, _pintar_ar)
+	# os bonecos têm mais detalhe do que o chão: desenham-se com arestas limpas a qualquer aproximação
+	var nit := ShaderMaterial.new()
+	_nit = nit
+	nit.shader = load("res://scripts/jogo/nitido.gdshader")
+	for cam: Tela in [_marcas, _vivos]:
+		cam.material = nit
+		cam.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 	_ecra = Sprite2D.new()
 	_ecra.centered = false
@@ -263,13 +274,11 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	cen = cenario
 	montra = e_montra
 	Tema.lados = cen.get("reinos", [0, 1])
-	Figuras.vestir(Tema.lados[0], Tema.lados[1])
 	_fazer_placas()
 	b = Batalha.criar(cenario, opcoes)
 	var semente := int(opcoes.get("semente", 1))
 	tropas.clear()
-	for u in b.unidades:
-		tropas.append(Tropa.new(u, semente))
+	_por_tropas(semente)
 	sel.clear()
 	inspecionada = -1
 	hover = -1
@@ -278,8 +287,10 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	_acum = 0.0
 	_fim_avisado = false
 	_tem_colinas = not b.terreno.colinas.is_empty()
-	_c_dst.clear()
-	_c_src.clear()
+	_corpos.clear()
+	_panos.clear()
+	_lento = 0.0
+	_lascas.clear()
 	_sangue.clear()
 	_quedas.clear()
 	_salpicos.clear()
@@ -305,6 +316,30 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	_ajustar_ecra()
 	enquadrar()
 	selecao_mudou.emit()
+
+
+## Os bonecos de todas as unidades, e o atlas com as tropas que estão no campo.
+func _por_tropas(semente: int) -> void:
+	var quais := []
+	for u in b.unidades:
+		var q := [u.lado, int(Tema.lados[u.lado]), Figuras.TIPOS[Figuras.indice_tipo(u.tipo.chave)]]
+		if not q in quais:
+			quais.append(q)
+	quais.sort()
+	Lutador.preparar(quais)
+	var meu: Dictionary = cen.get("brasao", Brasao.inicial())
+	Figuras.bandeiras(meu, Brasao.REINOS[clampi(int(Tema.lados[1]), 0, 9)])
+	_nit.set_shader_parameter("meu_ate", float(Lutador.meu_ate) if int(meu["c1"]) != 0 and int(Tema.lados[0]) == 0 else 0.0)
+	_nit.set_shader_parameter("minha_cor", Brasao.cor(int(meu["c1"])))
+	var gente := 0
+	for u in b.unidades:
+		gente += u.homens
+	if tropas.is_empty():
+		Tropa.razao = 1.0 if gente <= 240 else (1.8 if gente <= 600 else 3.2)
+	for i in range(tropas.size(), b.unidades.size()):
+		tropas.append(Tropa.new(b.unidades[i], semente))
+	for t in tropas:
+		t.todas = tropas
 
 
 func comecar() -> void:
@@ -629,6 +664,15 @@ func _pintar_bloco(ci: CanvasItem, d: Dictionary) -> void:
 	var alto := Rect2(a.x - float(r[4]) + de, a.y - float(r[5]), ate - de, r[3])
 	if alto.intersects(_vis):
 		ci.draw_texture_rect_region(Mapa.tex("cerco"), alto, Rect2(float(r[0]) + de, r[1], ate - de, r[3]), Color(1, 1, 1, d["alfa"]))
+		# o pano de quem manda na muralha, pendurado nas torres e por cima da porta
+		var peca := posmod(int(d["k"]), 6)
+		if int(d["k"]) < PecasCidade.MAQUINAS and b.terreno.muralha and peca in [0, 1, 5]:
+			var dono: Dictionary = cen.get("brasao", Brasao.inicial()) if b.terreno.muro_dono == 0 else Brasao.REINOS[clampi(int(Tema.lados[1]), 0, 9)]
+			var mexe := 1.0 if int(_t * 1.6 + a.x) % 4 == 0 else 0.0
+			var pb := Vector2(a.x - 9.0, a.y - _sobe * (0.98 if peca == 5 else 1.16))
+			ci.draw_rect(Rect2(pb + Vector2(-2, -2), Vector2(22, 3)), Color("2a1a14"))
+			ci.draw_rect(Rect2(pb + Vector2(-1, 0), Vector2(20, 29 + mexe)), Color(0.075, 0.086, 0.13, 0.95))
+			ci.draw_texture_rect(Brasao.textura(dono, 18, 28), Rect2(pb, Vector2(18, 28 + mexe)), false)
 
 
 ## As máquinas deste instante, prontas a entrar na fila de quem se desenha.
@@ -992,7 +1036,8 @@ func _process(delta: float) -> void:
 	var dt_jogo := 0.0
 	var t0 := Time.get_ticks_usec()
 	if not pausa and b.comecou:
-		_acum += delta * velocidade * RITMO
+		_lento = maxf(0.0, _lento - delta)
+		_acum += delta * velocidade * RITMO * (0.28 if _lento > 0.0 else 1.0)
 		var passos := 0
 		while _acum >= PASSO and passos < 12:
 			b.passo(PASSO)
@@ -1004,7 +1049,11 @@ func _process(delta: float) -> void:
 			_acum = 0.0
 	var t1 := Time.get_ticks_usec()
 	for t in tropas:
+		if dt_jogo <= 0.0 and not b.comecou:
+			t.bradar_parado(delta)
 		t.atualizar(dt_jogo)
+		if not t.impactos.is_empty():
+			_impactos(t)
 		if not t.caidos.is_empty():
 			_comecar_quedas(t)
 	_avancar_quedas(dt_jogo)
@@ -1085,7 +1134,10 @@ func _ler_eventos() -> void:
 					_dizer(ex, ey, Lingua.t("Carga!"), "bom" if meu else "mau")
 				if e["cav"] and _vis.grow(40.0).has_point(_p(ex, ey)):
 					_tremor = 0.22
-				som.emit("carga" if e["cav"] else "escudo", ex, ey, 0.9)
+					_abrandar(0.32)
+				som.emit("estrondo_ferro", ex, ey, 1.0 if e["cav"] else 0.7)
+				if e["cav"]:
+					som.emit("carga", ex, ey, 0.7)
 			"flanco":
 				_dizer(ex, ey, Lingua.t("Pela retaguarda!") if int(e["zona"]) == Contacto.RETAGUARDA else Lingua.t("Pelo flanco!"), "bom" if meu else "mau")
 				som.emit("escudo", ex, ey, 0.8)
@@ -1101,7 +1153,17 @@ func _ler_eventos() -> void:
 				aviso.emit(Lingua.t("%s foram destruídos.") % u.nome, lado)
 			"saiu":
 				aviso.emit(Lingua.t("%s abandonaram o campo.") % u.nome, lado)
+			"estandarte":
+				_panos.append({"x": ex, "y": ey, "lado": 1 - lado, "t": 0.0})
+				if meu:
+					_dizer(ex, ey, Lingua.t("Estandarte tomado!"), "bom")
+					aviso.emit(Lingua.t("O estandarte de %s é nosso.") % u.nome, 0)
+					som.emit("brado", ex, ey, 0.8)
+				else:
+					_dizer(ex, ey, Lingua.t("Perdemos um estandarte"), "mau")
 			"general_morto":
+				_abrandar(1.1)
+				_tremor = maxf(_tremor, 0.3)
 				_dizer(ex, ey, Lingua.t("O teu general caiu!") if meu else Lingua.t("O general inimigo caiu!"), "grande")
 				som.emit("tambor", centro.x, centro.y / KY, 1.0)
 				aviso.emit(Lingua.t("O teu general caiu. A hoste vacila.") if meu else Lingua.t("O Senhor de Korvath caiu. A hoste dele vacila."), lado)
@@ -1194,6 +1256,20 @@ func _ler_eventos() -> void:
 	b.eventos.clear()
 
 
+func _abrandar(seg: float) -> void:
+	if not montra and velocidade <= 2.0 and Opcoes.abrandar:
+		_lento = maxf(_lento, seg)
+
+
+## Toda a gente levanta a arma e grita.
+func bradar(lado: int) -> void:
+	for t in tropas:
+		if t.u.lado == lado and t.u.estado == Unidade.OK:
+			for i in t.n:
+				t.brande[i] = 0.7 + t.atraso[i] * 1.1
+	som.emit("brado", centro.x, centro.y / KY, 1.0)
+
+
 func _dizer(wx: float, wy: float, texto: String, tom: String) -> void:
 	if _flutuantes.size() > 26:
 		_flutuantes.pop_front()
@@ -1227,6 +1303,28 @@ func _espetar(e: Dictionary) -> void:
 	_marcas_sujas = true
 
 
+## Golpes que chegaram: faíscas no ferro, lascas no escudo, sangue na carne, e o som de cada um.
+func _impactos(t: Tropa) -> void:
+	var j := 0
+	var imp := t.impactos
+	while j + Tropa.IMP_PASSO <= imp.size():
+		var wx := imp[j]
+		var wy := imp[j + 1]
+		var d := Vector2(imp[j + 2], imp[j + 3])
+		var o_que := int(imp[j + 4])
+		j += Tropa.IMP_PASSO
+		var a := _p(wx, wy) - Vector2(0, 15.0 if t.cavalo else 13.0)
+		if not _vis.grow(20.0).has_point(a):
+			continue
+		if _lascas.size() < LASCA * 500:
+			for _k in (5 if o_que == Tropa.APAROU else 4):
+				var v := Vector2(d.x, d.y * KY) * _rng.randf_range(10.0, 46.0) + Vector2(_rng.randf_range(-30, 30), _rng.randf_range(-44, 6))
+				_lascas.append_array([a.x, a.y, v.x, v.y, _rng.randf_range(0.16, 0.4), float(o_que)])
+			if o_que != Tropa.ACERTOU:
+				_lascas.append_array([a.x, a.y, 0.0, 0.0, 0.07, 9.0])
+		golpe_dado.emit(["carne", "lamina", "escudo"][o_que], wx, wy, 0.75 if t.dura > 0.8 or t.cavalo else 0.5)
+
+
 ## Quem cai não desaparece logo: é atirado para trás, tomba e só então fica um corpo no chão.
 func _comecar_quedas(t: Tropa) -> void:
 	var lado := t.u.lado
@@ -1240,7 +1338,7 @@ func _comecar_quedas(t: Tropa) -> void:
 		var v := int(t.caidos[j + 4])
 		j += passo
 		if _quedas.size() > 260:
-			_deixar_corpo(lado, t.cavalo, wx, wy)
+			_deixar_corpo(Lutador.celula(Lutador.bloco(lado, Figuras.TIPOS[t.tipo_i]), v, 0, 0), _rng.randf() < 0.5, wx, wy)
 			continue
 		# vira-se para quem lhe bateu (o contrário de para onde é atirado)
 		var vista := 0
@@ -1248,9 +1346,8 @@ func _comecar_quedas(t: Tropa) -> void:
 			vista = 3 if kx > 0.0 else 2
 		elif ky < 0.0:
 			vista = 1
-		var lado_q := signf(kx) if absf(kx) > 0.2 else (1.0 if _rng.randf() < 0.5 else -1.0)
-		_quedas.append({"x": wx, "y": wy, "kx": kx, "ky": ky, "t": 0.0, "lado": lado, "cav": t.cavalo,
-			"idx": ((lado * Figuras.LADO_BASE + t.tipo_i * Figuras.N_VAR + v) * 4 + vista) * 4, "rot": lado_q})
+		var base := Lutador.bloco(lado, Figuras.TIPOS[t.tipo_i])
+		_quedas.append({"x": wx, "y": wy, "kx": kx, "ky": ky, "t": 0.0, "lado": lado, "cav": t.cavalo, "cel": Lutador.celula(base, v, vista, 0), "esp": vista == 3})
 		# um salpico de sangue
 		if _rng.randf() < 0.8 and _salpicos.size() < 600:
 			var a := _p(wx, wy) + Vector2(0, -7.0 if not t.cavalo else -10.0)
@@ -1269,7 +1366,7 @@ func _avancar_quedas(dt: float) -> void:
 		if float(q["t"]) >= T_QUEDA:
 			var wx: float = float(q["x"]) + float(q["kx"]) * 5.0
 			var wy: float = float(q["y"]) + float(q["ky"]) * 5.0
-			_deixar_corpo(int(q["lado"]), bool(q["cav"]), wx, wy)
+			_deixar_corpo(int(q["cel"]), bool(q["esp"]), wx, wy)
 			_quedas.remove_at(i)
 		i -= 1
 	var k := _salpicos.size() - 2
@@ -1286,18 +1383,15 @@ func _avancar_quedas(dt: float) -> void:
 		k -= 2
 
 
-func _deixar_corpo(lado: int, cavalo: bool, wx: float, wy: float) -> void:
+func _deixar_corpo(cel: int, espelho: bool, wx: float, wy: float) -> void:
 	if not b.terreno.muralha and not b.terreno.ponte and b.terreno.agua(wx, wy) == 2:
 		return
 	var a := _p(wx, wy).round()
-	var nome := "morto_%d_%d" % [lado, _rng.randi() % 2]
-	if cavalo and _rng.randf() < 0.55:
-		nome = "cavalo_morto_%d" % (_rng.randi() % 2)
-	var peca: Dictionary = Figuras.pecas[nome]
-	var r: Rect2 = peca["r"]
-	var pe: Vector2 = peca["pe"]
-	_c_dst.append(Rect2(a.x - pe.x + _rng.randi_range(-1, 1), a.y - pe.y, r.size.x, r.size.y))
-	_c_src.append(r)
+	if _rng.randf() < 0.5:
+		golpe_dado.emit("tomba", wx, wy, 0.4)
+	_corpos.append([cel + Lutador.CORPO, a + Vector2(_rng.randi_range(-1, 1), 3), espelho])
+	if _corpos.size() > 700:
+		_corpos = _corpos.slice(120)
 	if _rng.randf() < 0.7:
 		_sangue.append(a + Vector2(_rng.randi_range(-4, 4), _rng.randi_range(-1, 2)))
 	if _sangue.size() > 900:
@@ -1306,6 +1400,21 @@ func _deixar_corpo(lado: int, cavalo: bool, wx: float, wy: float) -> void:
 
 
 func _efeitos(delta: float, dt_jogo: float) -> void:
+	for pn in _panos:
+		pn["t"] = float(pn["t"]) + dt_jogo
+	var kl := _lascas.size() - LASCA
+	while kl >= 0:
+		_lascas[kl + 4] -= dt_jogo
+		if _lascas[kl + 4] <= 0.0:
+			var ult := _lascas.size() - LASCA
+			for q in LASCA:
+				_lascas[kl + q] = _lascas[ult + q]
+			_lascas.resize(ult)
+		else:
+			_lascas[kl + 3] += 150.0 * dt_jogo
+			_lascas[kl] += _lascas[kl + 2] * dt_jogo
+			_lascas[kl + 1] += _lascas[kl + 3] * dt_jogo
+		kl -= LASCA
 	_tremor = maxf(0.0, _tremor - delta)
 	var i := _flutuantes.size() - 1
 	while i >= 0:
@@ -1373,8 +1482,8 @@ func _pintar_marcas(ci: CanvasItem) -> void:
 	for p in _sangue:
 		ci.draw_texture_rect_region(atlas, Rect2(p.x, p.y, 2, 1), branco, cor_sangue)
 	var cor_corpo := Color(0.86, 0.84, 0.86, 1.0)
-	for i in _c_dst.size():
-		ci.draw_texture_rect_region(atlas, _c_dst[i], _c_src[i], cor_corpo)
+	for c: Array in _corpos:
+		Lutador.desenhar(ci, c[0], c[1], c[2], cor_corpo)
 	if _espetadas.size() >= 2:
 		ci.draw_multiline(_espetadas, Color(0.2, 0.16, 0.14, 0.95), -1.0)
 		var cor_pena := Color(0.93, 0.9, 0.82, 0.95)
@@ -1518,7 +1627,6 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	var tempo := b.tempo
 	var pau: Dictionary = Figuras.pecas["pau"]
 	var pau_r: Rect2 = pau["r"]
-	_faiscas.clear()
 	for t in tropas:
 		var n := t.n
 		if n == 0:
@@ -1530,20 +1638,13 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		if ca.x < x0 - alcance or ca.x > x1 + alcance or ca.y < y0 - alcance or ca.y > y1 + alcance:
 			continue
 		var cav := t.cavalo
-		var base_i := u.lado * Figuras.LADO_BASE + t.tipo_i * Figuras.N_VAR
-		var desde_tiro := tempo - u.t_tiro
-		var atira_agora := u.atira and desde_tiro < 0.8
-		var carga := cav and u.estado == Unidade.OK and (u.a_carregar or u.impeto > 0.0)
-		var cols := maxi(1, u.colunas)
-		var parede := u.parede
+		var base_i := Lutador.bloco(u.lado, Figuras.TIPOS[t.tipo_i])
 		var sombra := (2 if cav else 1) + u.lado * 10
 		var tx := t.x
 		var ty := t.y
 		var tox := t.ox
 		var toy := t.oy
 		var tg := t.golpe
-		var tanda := t.anda
-		var tfase := t.fase
 		var tvari := t.vari
 		var porta := t.porta if not foge else -1
 		for i in n:
@@ -1562,44 +1663,18 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 				no_ar = nm.y > 2.0
 			if axp < x0 or axp > x1 or ayp < y0 or ayp > y1:
 				continue
-			var pose := 0
-			var salto := 0.0
+			var pose := t.pose_de(i, _t, tempo)
 			var g := tg[i]
 			if g > 0.0:
-				# encolhe-se para trás a ganhar balanço e depois estoca com o corpo todo
-				var pg := 1.0 - g / Tropa.T_GOLPE
-				var kk := 0.0
-				if pg < 0.35:
-					kk = -1.6 * pg / 0.35
-					pose = 0
-					salto = 1.0
-				else:
-					kk = sin(PI * (pg - 0.35) / 0.65) * (5.5 if cav else 4.0)
-					pose = 3
+				# encolhe-se a ganhar balanço e depois entra com o corpo todo
+				var pg := 1.0 - g
+				var kk := -1.2 * pg / 0.34 if pg < 0.34 else sin(PI * clampf((pg - 0.34) / 0.66, 0.0, 1.0)) * (4.0 if cav else 2.6)
 				axp += t.gx[i] * kk
 				ayp += t.gy[i] * kk * KY
-				if pg > 0.5 and pg < 0.68 and (i & 1) == 0:
-					var fp := Vector2(axp + t.gx[i] * 6.0, ayp + t.gy[i] * 4.0 - (9.0 if cav else 6.0))
-					_faiscas.append(fp)
-					_faiscas.append(fp + Vector2(1.0 if t.gx[i] > 0.0 else -1.0, -1.0))
 			elif t.abalo[i] > 0.0:
-				pose = 0
-				salto = 1.0 if int(t.abalo[i] * 20.0) & 1 else 0.0
-			elif t.brande[i] > 0.0:
-				# lá atrás: levanta a arma, grita, salta
-				pose = 3 if int(t.brande[i] * 10.0) & 1 else 0
-				salto = 1.0 if t.brande[i] > 0.25 else 0.0
-			elif tanda[i] == 1:
-				var f := int(tfase[i]) & 3
-				if cav:
-					pose = 3 if carga else (1 if (f & 1) == 0 else 2)
-					salto = 1.0 if (f & 1) == 1 else 0.0
-				else:
-					pose = 1 if f == 0 else (2 if f == 2 else 0)
-			elif atira_agora and desde_tiro > t.atraso[i] * 0.35 and desde_tiro < t.atraso[i] * 0.35 + 0.42:
-				pose = 3
-			elif parede and i < cols:
-				pose = 3
+				var qa := minf(1.0, t.abalo[i] * 3.0)
+				axp -= t.gx[i] * 1.8 * qa
+				ayp -= t.gy[i] * 1.8 * qa * KY
 			var oxv := tox[i]
 			var oyv := toy[i]
 			var vista := 0
@@ -1607,15 +1682,15 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 				vista = 2 if oxv > 0.0 else 3
 			elif oyv > 0.0:
 				vista = 1
-			var idx := ((base_i + tvari[i]) * 4 + vista) * 4 + pose
+			var idx := Lutador.celula(base_i, tvari[i], vista, pose)
 			var px := roundf(axp * zoom) / zoom - Figuras.PE.x
-			var py := roundf(ayp * zoom) / zoom - Figuras.PE.y - salto
+			var py := roundf(ayp * zoom) / zoom - Figuras.PE.y
 			_dx[k] = px
 			_dy[k] = py
-			_dsx[k] = (idx % Figuras.COLUNAS) * Figuras.CL
-			_dsy[k] = (idx / Figuras.COLUNAS) * Figuras.CA
-			_dw[k] = Figuras.CL
-			_dh[k] = Figuras.CA
+			_dsx[k] = float(idx)
+			_dsy[k] = 1.0 if vista == 3 else 0.0
+			_dw[k] = -1.0                            # um boneco: a célula vem do atlas dos lutadores
+			_dh[k] = 1.0 if t.abalo[i] > (0.42 if t.abalo[i] > 0.36 else 0.29) else 0.0
 			_da[k] = 1.0
 			_dsomb[k] = 0 if no_ar else sombra
 			_chaves[k] = ((int(chave_y * 8.0) + 16384) << 20) | k
@@ -1636,8 +1711,8 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 				_dsomb[k] = 0
 				_chaves[k] = ((int(chave_y * 8.0) + 16385) << 20) | k
 				k += 1
-				_dx[k] = bx + 2.0
-				_dy[k] = by + 1.0
+				_dx[k] = bx + 1.0
+				_dy[k] = by - 1.0
 				_dsx[k] = pano.position.x
 				_dsy[k] = pano.position.y
 				_dw[k] = pano.size.x
@@ -1688,6 +1763,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	var ordem := _chaves.slice(0, k)
 	ordem.sort()
 	var branco := Color.WHITE
+	var brilho := Color(1.7, 1.6, 1.5)
 	var grandes: Array[Dictionary] = []
 	if muro or not b.fera.is_empty():
 		if muro:
@@ -1702,6 +1778,9 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			_pintar_bloco(ci, grandes[ig])
 			ig += 1
 		var i := chave & 0xFFFFF
+		if _dw[i] < 0.0:
+			Lutador.desenhar(ci, int(_dsx[i]), Vector2(_dx[i] + Figuras.PE.x, _dy[i] + Figuras.PE.y), _dsy[i] > 0.0, brilho if _dh[i] > 0.0 else branco)
+			continue
 		var alfa := _da[i]
 		ci.draw_texture_rect_region(atlas, Rect2(_dx[i], _dy[i], _dw[i], _dh[i]), Rect2(_dsx[i], _dsy[i], _dw[i], _dh[i]),
 			branco if alfa >= 1.0 else Color(1, 1, 1, alfa))
@@ -1719,12 +1798,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		var pp := Vector2(roundf(wx), roundf(wy * KY - hq * ALT_PX - sin(PI * pq) * 3.0))
 		if not _vis.grow(30.0).has_point(pp):
 			continue
-		var idq := int(q["idx"])
-		var ang: float = float(q["rot"]) * PI * 0.5 * minf(1.0, pq * pq * 1.6)
-		ci.draw_set_transform(pp, ang, Vector2.ONE)
-		ci.draw_texture_rect_region(atlas, Rect2(-Figuras.PE.x, -Figuras.PE.y, Figuras.CL, Figuras.CA),
-			Rect2((idq % Figuras.COLUNAS) * Figuras.CL, (idq / Figuras.COLUNAS) * Figuras.CA, Figuras.CL, Figuras.CA), branco)
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Lutador.desenhar(ci, int(q["cel"]) + Lutador.CAIR + mini(2, int(pq * 3.0)), pp, q["esp"])
 	# faíscas dos golpes e gotas no ar
 	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
 	var sg := 0
@@ -1732,8 +1806,29 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		var sp := _salpicos[sg]
 		ci.draw_texture_rect_region(atlas, Rect2(roundf(sp.x), roundf(sp.y), 1, 1), pixel, Color(0.62, 0.08, 0.07))
 		sg += 2
-	for p in _faiscas:
-		ci.draw_texture_rect_region(atlas, Rect2(roundf(p.x), roundf(p.y), 1, 1), pixel, Color(1, 0.97, 0.85))
+	var fl := 0
+	while fl < _lascas.size():
+		var pl := Vector2(roundf(_lascas[fl]), roundf(_lascas[fl + 1]))
+		match int(_lascas[fl + 5]):
+			9:
+				# o clarão de duas lâminas
+				ci.draw_texture_rect_region(atlas, Rect2(pl.x - 2, pl.y, 5, 1), pixel, Color(1, 0.97, 0.8, 0.9))
+				ci.draw_texture_rect_region(atlas, Rect2(pl.x, pl.y - 2, 1, 5), pixel, Color(1, 0.97, 0.8, 0.9))
+			Tropa.APAROU:
+				ci.draw_texture_rect_region(atlas, Rect2(pl.x, pl.y, 1, 1), pixel, Color(1, 0.92, 0.55) if _lascas[fl + 4] > 0.12 else Color(1, 0.55, 0.2))
+			Tropa.NO_ESCUDO:
+				ci.draw_texture_rect_region(atlas, Rect2(pl.x, pl.y, 1, 1), pixel, Color(0.72, 0.52, 0.32))
+			_:
+				ci.draw_texture_rect_region(atlas, Rect2(pl.x, pl.y, 1, 1), pixel, Color(0.7, 0.09, 0.08))
+		fl += LASCA
+	for pn in _panos:
+		var tq := minf(1.0, float(pn["t"]) / 0.8)
+		var base := _p(pn["x"], pn["y"]).round()
+		var pano: Rect2 = Figuras.pecas["bandeira_%d_0" % int(pn["lado"])]["r"]
+		ci.draw_set_transform(base, PI * 0.47 * tq * tq, Vector2.ONE * 1.4)
+		ci.draw_texture_rect_region(atlas, Rect2(-1, -19, pau_r.size.x, pau_r.size.y), pau_r)
+		ci.draw_texture_rect_region(atlas, Rect2(1, -18, pano.size.x, pano.size.y), pano)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	n_desenhados = k
 	custo_desenho = lerpf(custo_desenho, (Time.get_ticks_usec() - t_ini) / 1000.0, 0.1)
 

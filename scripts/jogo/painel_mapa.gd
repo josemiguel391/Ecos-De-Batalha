@@ -10,7 +10,7 @@ const TECLAS := [
 	["Botão direito", "ir para um sítio, para uma povoação, ou atrás de uma hoste."],
 	["F", "ir atrás do inimigo à vista mais perto."],
 	["G", "ir para o objetivo com a seta de ouro."],
-	["E", "entrar na povoação onde estás."],
+	["E  ·  N", "entrar na povoação onde estás · de noite, acampar."],
 	["Espaço  ·  1  2  3", "esperar ou parar o tempo · devagar, depressa, muito depressa."],
 	["B", "mandar batedores espreitar um sítio (depois clica no mapa)."],
 	["M  ·  C", "ver o mundo inteiro · pôr a câmara em cima da companhia."],
@@ -22,17 +22,19 @@ const TECLAS := [
 
 ## Como funciona o mundo, assunto a assunto.
 const LIVRO := [
-	["O tempo", "sun", "O mundo só anda quando a companhia anda, ou quando mandas esperar com o Espaço. Um dia dura perto de um minuto e meio. Todos os dias pagas soldos e recebes rendas. O ano tem quatro estações, e no inverno a neve atrasa a marcha e as cidades precisam de lenha."],
+	["O tempo", "sun", "O mundo só anda quando a companhia anda, ou quando mandas esperar com o Espaço. Um dia dura uns quatro minutos (muda-se nas opções). Todos os dias pagas soldos e recebes rendas. O ano tem quatro estações, e no inverno a neve atrasa a marcha e as cidades precisam de lenha."],
 	["Ouro e soldos", "two-coins", "Cada homem recebe soldo todos os dias. Se o ouro acabar, começam a ir-se embora. No princípio, o ouro vem dos trabalhos e dos despojos. Mais tarde vem das terras, das feitorias e do comércio: compra onde é barato, vende onde é caro."],
 	["Batalhas", "crossed-swords", "Uma unidade foge quando a moral acaba, não quando morrem todos. Bater de lado ou por trás assusta muito mais do que bater de frente. Lanças paradas travam cavalos. Quem está num alto aguenta mais. Quem corre cansa-se. Podes sempre deixar os capitães decidir."],
 	["Lealdade e poderes", "hearts", "Cada companheiro tem cinco corações. Com três, usa o seu poder uma vez por batalha (F1 a F10, ou clica no retrato). Com quatro, o poder é mais forte. Com cinco, usa-o duas vezes. Ganhas corações a beber com eles, a oferecer prendas, a fazer festas e a fazer aquilo de que cada um gosta. Se um coração chegar ao fim, vão-se embora."],
 	["Os reinos e as fronteiras", "crown", "As linhas tracejadas mostram onde acaba cada reino. Só se veem nas terras que já exploraste, e mudam quando uma cidade muda de mãos. Cada reino tem uma opinião sobre ti: abaixo de menos trinta, está em guerra contigo. Atacar quem não te fez mal estraga tudo."],
+	["A estrada", "walking-boot", "Há gente à beira do caminho com um balão por cima da cabeça: chega-te a ela para falar. Quem anda na estrada também te procura, sobretudo se levares muito ouro e poucos homens. Cavalos de reserva aligeiram a marcha. Mulas carregadas e bombardas atrasam-na."],
+	["A noite", "campfire", "Quando escurece, podes acampar (N). Os homens descansam e acordam com mais ânimo, e os companheiros conversam, discutem e pedem-te que escolhas. O que respondes mexe nos corações deles."],
 	["Cartas", "scroll-quill", "Os reis escrevem-te. Parte o lacre e decide: aceitar, recusar, queimar, ou deixar a Xica falsificar a resposta. Uma carta sem resposta durante doze dias ofende. Uma promessa por cumprir ofende mais."],
 	["Terras tuas", "castle", "Podes ganhar uma aldeia ao serviço de um reino, ou cercar uma cidade secundária. Numa cidade tua há uma Grande Fogueira, comida, lenha, esperança e zanga. Se a esperança acabar ou a zanga encher, há revolta. Os distritos dão renda, gente e armas."],
 	["Comércio", "trade", "O mundo tem vinte zonas de comércio. A riqueza corre de umas para as outras pelas setas. A tua parte cresce com feitorias, terras e navios em cada zona. Vê tudo no separador Comércio (F3)."],
 	["O mar", "sailboat", "Com navios que cheguem para todos, a companhia embarca em qualquer praia. Sem navios, pede transporte num porto: levam-te a outro continente pelo preço da viagem."],
 	["Saber e leis", "open-book", "Há três árvores: técnica, cultura e governo. Os pontos chegam sozinhos todos os dias. As leis mudam a vida nas tuas cidades, e uma lei assinada não se rasga."],
-	["O dragão", "dragon-head", "Dorme durante muito tempo. Quando acordar, vais saber. Só se mata no covil, e sobretudo quando pousa: lanças no chão, arqueiros sempre."],
+	["O dragão", "dragon-head", "Não acorda sozinho. Primeiro tens de vencer quinze batalhas, ter duas terras tuas, visitar os Ossos de Vharn e chegar ao dia 60. Depois há lá um corno. Só se mata no covil, e sobretudo quando pousa: lanças no chão, arqueiros sempre."],
 	["Como se ganha", "laurels", "Há quatro maneiras: conquista, comércio, cultura ou três mandatos como doge. Vê como vais na primeira página da crónica (F9)."],
 ]
 
@@ -54,6 +56,10 @@ var _guia_col: VBoxContainer
 var _guia_k := -1
 var objetivos: Array = []            ## o que tens em mãos (ver objetivos.gd), refeito cinco vezes por segundo
 var cartas: PainelCartas
+var cena: PainelCena
+var brasao: PainelBrasao
+var _escudo: Quadro
+var _bt_acampar: Button
 var _envelope: Button
 var _reino_aqui := -2
 var _faixa: VBoxContainer
@@ -224,8 +230,23 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	baixo.add_child(p)
 	var pc := Ui.coluna(3)
 	p.add_child(pc)
+	var lt := Ui.linha(8)
+	pc.add_child(lt)
+	var es := Quadro.new()
+	es.custom_minimum_size = Vector2(34, 40)
+	es.tooltip_text = Lingua.t("O teu estandarte: carrega para o mudar.")
+	es.mouse_filter = Control.MOUSE_FILTER_STOP
+	es.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	es.pintor = func(ci: Control) -> void:
+		if jogo.mundo != null:
+			ci.draw_texture_rect(Brasao.textura(Brasao.de(jogo.mundo), 34, 40, "escudo"), Rect2(0, 0, 34, 40), false)
+	es.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not _enc.visible and not _janela_aberta():
+			brasao.abrir())
+	lt.add_child(es)
+	_escudo = es
 	_h_nome = ui._rotulo("", 24, Tema.OSSO, Tema.pixel)
-	pc.add_child(_h_nome)
+	lt.add_child(_h_nome)
 	_h_homens = ui._rotulo("", 15, Tema.CARMIM_TINTA, Tema.texto_forte)
 	pc.add_child(_h_homens)
 	_lista = VBoxContainer.new()
@@ -239,6 +260,8 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	pc.add_child(_h_trab)
 	_bt_entrar = Ui.botao(Lingua.t("Entrar (E)"), entrar, true, "", "exit-door")
 	pc.add_child(_bt_entrar)
+	_bt_acampar = Ui.botao(Lingua.t("Acampar até de manhã (N)"), acampar, true, Lingua.t("Uma noite à fogueira: descansa os homens, e os companheiros têm coisas para te dizer."), "campfire")
+	pc.add_child(_bt_acampar)
 	baixo.add_child(ui._espaco())
 
 	# em baixo, à direita: o mapa em pequeno
@@ -288,6 +311,10 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	add_child(cartas)
 	cartas.ui = ui
 	cartas.jogo = jogo
+	cena = PainelCena.new()
+	cena.fazer(ui, jogo)
+	brasao = PainelBrasao.new()
+	brasao.fazer(ui, jogo)
 	_faixa = Ui.coluna(0)
 	_faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.raiz.add_child(_faixa)
@@ -376,7 +403,7 @@ func _ver_guia(m: Mundo) -> void:
 		_papel_guia.reset_size()
 	var assin := ""
 	for o: Dictionary in objetivos:
-		assin += "%s|%s|%s;" % [o["id"], o["txt"], Objetivos.longe(m, o["onde"])]
+		assin += "%s|%s|%s|%s;" % [o["id"], o["txt"], o.get("como", ""), Objetivos.longe(m, o["onde"])]
 	if assin == _assin_guia:
 		return
 	_assin_guia = assin
@@ -403,6 +430,8 @@ func _ver_guia(m: Mundo) -> void:
 			l.add_child(Ui.lacre("cancel", Lingua.t("Já sei jogar: esconder o guia"), func() -> void: m.gloria["sem_guia"] = true, "vermelho", 2))
 		if k == 0 or objetivos.size() < 3:
 			_guia_col.add_child(Ui.par(String(o["txt"]), 16, Tema.OSSO, 290.0))
+			if String(o.get("como", "")) != "":
+				_guia_col.add_child(Ui.par(String(o["como"]), 15, Tema.CLARO, 290.0))
 		var onde: Vector2 = o["onde"]
 		if onde != Vector2.INF:
 			var l2 := Ui.linha(8)
@@ -410,6 +439,9 @@ func _ver_guia(m: Mundo) -> void:
 			var d := Ui.par(Objetivos.longe(m, onde), 15, Tema.OURO_TINTA)
 			d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			l2.add_child(d)
+			l2.add_child(Ui.so_icone("compass", Lingua.t("Ver no mapa do mundo onde fica"), func() -> void:
+				jogo.mapa.alvo_mundo = onde
+				jogo.mapa.ver_mundo(true), 34.0))
 			l2.add_child(Ui.botao(Lingua.t("Ir") + (" (G)" if k == 0 else ""), func() -> void: ir_ao_objetivo(onde), true, Lingua.t("Marchar para lá.")))
 	_papel_guia.reset_size()
 
@@ -624,7 +656,7 @@ func abrir_reino(aba: String) -> void:
 
 
 func _janela_aberta() -> bool:
-	return cidade.janela.visible or reino.janela.visible or cartas.aberta()
+	return cidade.janela.visible or reino.janela.visible or cartas.aberta() or cena.aberta() or brasao.aberta()
 
 
 ## O mapa em pequeno: chão, nevoeiro, povoações, hostes à vista e o retângulo do que está no ecrã.
@@ -676,6 +708,9 @@ func esconder() -> void:
 	tudo.visible = false
 	_dica.visible = false
 	_enc.visible = false
+	if cena != null:
+		cena.caixa.visible = false
+		brasao.fechar()
 	cidade.fechar()
 	reino.fechar()
 	_menu.visible = false
@@ -791,6 +826,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ui._opcoes.visible = false
 			elif _ajuda.visible:
 				_ajuda.visible = false
+			elif brasao.aberta():
+				brasao.fechar()
 			elif cartas.aberta():
 				cartas.fechar()
 			elif reino.janela.visible:
@@ -814,8 +851,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if o["onde"] != Vector2.INF and not _enc.visible and not _janela_aberta():
 					ir_ao_objetivo(o["onde"])
 					break
+		KEY_N:
+			acampar()
 		KEY_H:
 			_ajuda.visible = not _ajuda.visible
+
+
+## Montar o acampamento, se for de noite.
+func acampar() -> void:
+	if _enc.visible or _janela_aberta():
+		return
+	if Acampamento.pode(jogo.mundo):
+		Acampamento.montar(jogo.mundo)
+		jogo.som.tocar("feito", 0.4)
+	else:
+		ui._avisar(Lingua.t("Só se acampa de noite, em terra e fora das muralhas."))
 
 
 ## Abre a janela da povoação onde a companhia está.
@@ -843,6 +893,8 @@ func _mostrar_encontro() -> void:
 	_enc_corpo.add_child(ui._rotulo(Lingua.t("Encontro"), 17, Tema.OURO_TINTA, Tema.texto_forte))
 	_enc_corpo.add_child(ui._rotulo(Lingua.t("%s à vista!") % Lingua.t(eles.nome), 29, Tema.MAU, Tema.pixel))
 	_enc_corpo.add_child(ui._ornamento())
+	if Rival.e_dele(m, eles):
+		Ui.conversa(_enc_corpo, Rival.cara(m), Lingua.t(Rival.NOME), Rival.grito(m), 520.0, Vector2(120, 140))
 	var amigos := not m.em_guerra(0, eles.lado)
 	var mar: bool = m.encontro.get("mar", false)
 	var txt := Lingua.t("Alcançaste-os. Podes dar batalha ou deixá-los ir.") if int(m.encontro["quem"]) == 0 else Lingua.t("Apanharam-te no caminho. Se recuares, perdes alguns homens na retirada.")
@@ -967,6 +1019,8 @@ func _process(delta: float) -> void:
 		elif e["tipo"] in ["trabalho", "missao", "feudo", "embarque"]:
 			jogo.som.tocar("feito", 0.6)
 	m.eventos.clear()
+	cena.ver(delta)
+	brasao.ver()
 	if not m.encontro.is_empty() and not _enc.visible:
 		jogo.som.tocar("trompa_inicio", 0.6)
 		_mostrar_encontro()
@@ -1062,6 +1116,7 @@ func _process(delta: float) -> void:
 	_h_trab.text = Lingua.t("Trabalho: ") + Trabalhos.descrever(m, m.trabalho) if not m.trabalho.is_empty() else ""
 	_h_trab.visible = false
 	_bt_entrar.visible = eu.em_pov >= 0 and not _janela_aberta()
+	_bt_acampar.visible = Acampamento.pode(m) and not _janela_aberta()
 	if eu.descanso > 0.0:
 		estado = Lingua.t("A refazer-se da batalha: não pode dar batalha por umas horas.")
 	elif eu.alvo_hoste >= 0:

@@ -10,6 +10,8 @@ const P := [
 	{"id": "vencer", "tit": "A primeira batalha", "txt": "Segue a seta até ao bando, ou carrega em F para ir direito a ele. Na batalha, alguém te explica as ordens."},
 	{"id": "receber", "tit": "Receber a paga", "txt": "Volta a Vale Fundo e entra. O ouro dos trabalhos é o que paga os soldos no princípio."},
 	{"id": "beber", "tit": "Gente de confiança", "txt": "Abre a companhia (F1) e bebe um copo com alguém. Com três corações, um companheiro usa o seu poder nas batalhas."},
+	{"id": "pano", "tit": "Um estandarte teu", "txt": "Carrega no escudo ao lado do nome da companhia e desenha o teu. Vai na bandeira, nas muralhas e nas túnicas."},
+	{"id": "noite", "tit": "Uma noite à fogueira", "txt": "Quando escurecer, carrega em N para acampar. Os companheiros têm muito que dizer uns dos outros."},
 	{"id": "estudar", "tit": "Aprender alguma coisa", "txt": "No saber (F4), escolhe o que estudar. Os pontos chegam sozinhos, todos os dias."},
 	{"id": "mundo", "tit": "Ver o mundo", "txt": "Carrega em M. As fronteiras dos reinos, as cidades e as rotas aparecem à medida que exploras."},
 	{"id": "terra", "tit": "Uma terra tua", "txt": "Jura serviço a um reino e vence por ele, ou cerca uma cidade secundária. Uma terra dá renda, gente e um sítio onde construir."},
@@ -35,6 +37,10 @@ static func feito(m: Mundo, id: String) -> bool:
 			return m.gloria.get("pagas", 0) > 0 or m.trabalho.is_empty()
 		"beber":
 			return m.gloria.get("mimou", false)
+		"pano":
+			return m.gloria.has("brasao")
+		"noite":
+			return not (m.gloria.get("noites", []) as Array).is_empty()
 		"estudar":
 			return not m.sabidos.is_empty() or m.estudo.values().any(func(v: Variant) -> bool: return String(v) != "")
 		"mundo":

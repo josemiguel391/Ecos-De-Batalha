@@ -18,7 +18,7 @@ const MARGEM := Vector2(0.0, 0.0)
 var m: Mundo
 var pausa := false
 ## Horas de jogo por segundo, na velocidade 1. Um dia inteiro dura perto de um minuto e meio.
-const RITMO := 0.28
+static var ritmo := 0.1                 ## horas por segundo à velocidade 1
 var velocidade := 1.0                    ## 1, 2.5 ou 6 vezes o ritmo
 var _sozinho := false                    ## o tempo só está a andar porque a companhia anda: para quando ela parar
 var _guia := false                       ## a companhia está a ser levada com W A S D
@@ -79,6 +79,7 @@ var _prox_brilho := 0.0
 var _brilhos: Array[Dictionary] = []
 
 var _moinhos: Array[Vector2] = []
+var gente := Gente.new()                  ## quem anda e trabalha no mapa
 var _estradas: Array[PackedVector2Array] = []
 var _assin: Array[String] = []            ## a cara de cada cidade quando foi pintada
 var _calcada: ImageTexture
@@ -310,14 +311,6 @@ func _p(wx: float, wy: float) -> Vector2:
 
 func _montar() -> void:
 	_moinhos.clear()
-	# um moinho à beira dos campos de quem semeia
-	for pm in m.pov:
-		if pm["tipo"] != "cidade" and int(pm["terra"]) in [3, 5, 6, 7]:
-			for lv: Vector4 in Geografia.LAVOURAS:
-				var q := Vector2(lv.x + lv.z * 0.8, lv.y - lv.w * 0.3)
-				if q.distance_to(Vector2(pm["x"], pm["y"])) < 620.0 and TerrenoMundo.costa(q.x, q.y) > 30.0 and TerrenoMundo.rio_em(q.x, q.y) < -14:
-					_moinhos.append(q)
-					break
 	_rotulos.clear()
 	for f: Dictionary in Geografia.MATAS:
 		_rotulos.append({"x": f["x"], "y": f["y"], "txt": f["nome"]})
@@ -344,6 +337,10 @@ func _montar() -> void:
 	if _estradas.is_empty():
 		for e: Array in Geografia.ESTRADAS:
 			_estradas.append(_alisar(PackedVector2Array(e)))
+	gente.montar(m, _estradas)
+	for qn in gente.quintas:
+		if qn["moinho"] != Vector2.INF:
+			_moinhos.append(qn["moinho"])
 
 
 func _alisar(e: PackedVector2Array) -> PackedVector2Array:
@@ -500,13 +497,13 @@ func _preparar_pedaco(mt: ShaderMaterial, o: Vector2) -> void:
 	es.resize(200)
 	mt.set_shader_parameter("estrada", es)
 	var lv: Array[Vector4] = []
-	for l: Vector4 in Geografia.LAVOURAS:
+	for l: Vector4 in Quintas.todas():
 		if zona.grow_individual(l.z, l.w, l.z, l.w).has_point(Vector2(l.x, l.y)):
 			lv.append(l)
-	mt.set_shader_parameter("n_lavouras", mini(12, lv.size()))
-	while lv.size() < 12:
+	mt.set_shader_parameter("n_lavouras", mini(16, lv.size()))
+	while lv.size() < 16:
 		lv.append(Vector4(0, 0, 1, 1))
-	mt.set_shader_parameter("lavoura", lv.slice(0, 12))
+	mt.set_shader_parameter("lavoura", lv.slice(0, 16))
 
 
 var _quadro := 0
@@ -532,9 +529,12 @@ const MIUDOS := [[0, 0, 1, 2, 3, 4, 4, 17, 18, 19, 20, 21, 22], [5, 6, 6, 6, 2, 
 	[13, 13, 0, 4, 22, 17, 21, 20], [16, 16, 0, 1, 4, 2], [13, 13, 4, 12, 22, 23, 19, 9]]
 
 
-static func _num_campo(x: float, y: float) -> bool:
-	for l: Vector4 in Geografia.LAVOURAS:
-		if absf(x - l.x) < l.z and absf(y - l.y) < l.w and pow((x - l.x) / l.z, 2.0) + pow((y - l.y) / l.w, 2.0) < 1.0:
+var _campos_aqui: Array[Vector4] = []      ## os campos perto do pedaço que se está a pintar
+
+
+func _num_campo(x: float, y: float) -> bool:
+	for l: Vector4 in _campos_aqui:
+		if absf(x - l.x) < l.z * 1.3 and absf(y - l.y) < l.w * 1.3 and pow((x - l.x) / l.z, 2.0) + pow((y - l.y) / l.w, 2.0) < 1.45:
 			return true
 	return false
 
@@ -547,6 +547,11 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 	var o := Vector2(k) * PEDACO
 	var ecra := Rect2(o, PEDACO)
 	var coisas: Array[Dictionary] = []
+	_campos_aqui.clear()
+	var za := Rect2(o.x, o.y / KY, PEDACO.x, PEDACO.y / KY).grow(130.0)
+	for l0 in Quintas.todas():
+		if za.grow_individual(l0.z * 1.3, l0.w * 1.3, l0.z * 1.3, l0.w * 1.3).has_point(Vector2(l0.x, l0.y)):
+			_campos_aqui.append(l0)
 	# as árvores nascem numa quadrícula torta: sempre as mesmas, seja qual for o pedaço
 	var x0 := int(o.x / 21.0) - 1
 	var x1 := int((o.x + PEDACO.x) / 21.0) + 2
@@ -560,6 +565,8 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 			if x < 8.0 or y < 8.0 or x > Mundo.LARG - 8.0 or y > Mundo.ALT - 8.0:
 				continue
 			var mata := m.terreno.na_floresta(x, y)
+			if mata and _num_campo(x, y):
+				continue                 # uma clareira aberta à enxada
 			if s > (0.90 if mata else 0.014):
 				if s > 0.955 and s < 0.985 and not mata:
 					var mi: Array = MIUDOS[TerrenoMundo.regiao(x, y)]
@@ -593,6 +600,10 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 				elif q < 0.52:
 					peca = "moita_%d" % n
 				coisas.append({"y": y, "x": x, "peca": peca})
+	for qn in gente.quintas:
+		for cs: Array in qn["casas"]:
+			if ecra.grow(120.0).has_point(_p(cs[1].x, cs[1].y)):
+				coisas.append({"y": cs[1].y, "x": cs[1].x, "yy": cs[1].y, "pc": cs[0]})
 	for i in m.pov.size():
 		var p := m.pov[i]
 		var pl := Planta.de(i)
@@ -782,7 +793,12 @@ func _quadro_mundo() -> Rect2:
 	return Rect2(Vector2((jan.x - t.x) / 2.0, 54.0 + (jan.y - 60.0 - t.y) / 2.0).round(), t)
 
 
+var alvo_mundo := Vector2.INF           ## o objetivo que se pediu para ver no mapa do mundo
+
+
 func ver_mundo(sim: bool) -> void:
+	if not sim:
+		alvo_mundo = Vector2.INF
 	mundo_todo = sim
 	if m != null and sim:
 		m.gloria["viu_mundo"] = true
@@ -846,7 +862,7 @@ func _process(delta: float) -> void:
 	var eu := m.jogador()
 	_guiar_companhia(eu)
 	if not pausa and m.encontro.is_empty():
-		m.passo(minf(delta, 0.1) * velocidade * RITMO)
+		m.passo(minf(delta, 0.1) * velocidade * ritmo)
 	# como no Bannerlord: se a companhia chegou e ninguém mandou esperar, o tempo fica parado
 	if _sozinho and not _guia and eu != null and not eu.a_andar and eu.caminho.is_empty() and m.encontro.is_empty():
 		_sozinho = false
@@ -1058,6 +1074,11 @@ func _atualizar_fumos(delta: float) -> void:
 			var ca: Array = pq[_rng.randi() % pq.size()]
 			if int(ca[1]) % Pecas.POR_POVO < Pecas.MUROS and int(ca[1]) < Pecas.MARCOS:
 				_fumos.append({"p": ap + Vector2(float(ca[2]), float(ca[0]) * KY - 20.0), "t": 0.0, "v": Vector2(_rng.randf_range(2, 5), -_rng.randf_range(6, 10)), "fogo": false, "claro": true})
+	for qn in gente.quintas:
+		if not (qn["casas"] as Array).is_empty() and _rng.randf() < delta * 1.6:
+			var cs: Vector2 = qn["casas"][0][1]
+			if vis.has_point(_p(cs.x, cs.y)):
+				_fumos.append({"p": _p(cs.x, cs.y) + Vector2(4, -26), "t": 0.0, "v": Vector2(_rng.randf_range(2, 5), -_rng.randf_range(6, 10)), "fogo": false, "claro": true})
 	for i in m.pov.size():
 		var p := m.pov[i]
 		if float(p["saque"]) > 0.0 and _rng.randf() < delta * 6.0:
@@ -1298,9 +1319,6 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 				ci.draw_rect(Rect2(_p(w2.x, w2.y).round(), Vector2.ONE), Color(0.62, 0.86, 1.0, 0.8))
 				k2 += 18.0
 			an = q2
-	for mo: Vector2 in _moinhos:
-		if m.conhecido(mo.x, mo.y):
-			_pintar_moinho(ci, mo)
 	# onde foram vistas pela última vez as hostes que já não se veem
 	for hv in m.hostes:
 		if not hv.a_vista and hv.visto_h > -900.0 and m.hora - hv.visto_h < 72.0:
@@ -1314,6 +1332,12 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 	for bt2 in m.batedores:
 		ordem.append({"y": bt2["y"], "x": bt2["x"], "b": bt2})
 	var cp := m.pov[0]
+	var vis := Rect2(_canto.x, _canto.y / KY, _vis_tam.x, _vis_tam.y / KY).grow(70.0)
+	gente.inverno = _inv
+	gente.juntar(ordem, vis, _t)
+	for mo: Vector2 in _moinhos:
+		if vis.has_point(mo) and m.conhecido(mo.x, mo.y):
+			ordem.append({"y": mo.y, "x": mo.x, "moi": mo})
 	for tp in _tapa:
 		for q3 in ordem:
 			if q3.has("tex") or float(q3["y"]) >= float(tp["y"]):
@@ -1349,6 +1373,10 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			_pintar_hoste(ci, atlas, q4["h"])
 		elif q4.has("b"):
 			_pintar_batedor(ci, atlas, q4["b"])
+		elif q4.has("moi"):
+			_pintar_moinho(ci, q4["moi"])
+		elif q4.has("g") or q4.has("beira"):
+			gente.desenhar(ci, q4, _t)
 		elif q4.has("pc"):
 			_peca_cidade(ci, q4["pc"], q4["a"])
 		else:
@@ -1491,6 +1519,8 @@ func _pintar_hoste(ci: CanvasItem, atlas: Texture2D, h: Hoste) -> void:
 	if h.no_mar:
 		_pintar_navios(ci, h, base)
 		return
+	if h.lado == 0:
+		gente.comboio(ci, h, base, _t)
 	# bonecos: os tipos que mais pesam na hoste, em dois renques
 	var tipos := h.tipos_por_homens()
 	var vista := Figuras.FRENTE
@@ -1513,13 +1543,7 @@ func _pintar_hoste(ci: CanvasItem, atlas: Texture2D, h: Hoste) -> void:
 	# o estandarte atrás de todos
 	var mastro := base + Vector2(1, -6)
 	ci.draw_rect(Rect2(mastro + Vector2(0, -22), Vector2(1, 22)), Color("3a2a1e"))
-	var ondula := 1 if (int(_t * 3.0 + h.id) % 2 == 0 and h.a_andar) else 0
-	for yy in 6:
-		for xx in 9:
-			var c: Color = eq["escura"] if (yy % 4 != 2) else eq["clara"]
-			if xx > 6 and yy > 3:
-				continue
-			ci.draw_rect(Rect2(mastro + Vector2(1 + xx, -22 + yy + (ondula if xx > 4 else 0)), Vector2.ONE), c)
+	ci.draw_texture(Brasao.tex_bandeira(Brasao.do_reino(m, h.lado), 13, 9, int(_t * 3.0 + h.id) & 1 if h.a_andar else 0), mastro + Vector2(0, -25))
 	ci.draw_rect(Rect2(mastro + Vector2(0, -23), Vector2.ONE), Color("e8c66a"))
 	for i2 in bonecos.size():
 		var bo: Dictionary = bonecos[i2]
@@ -1591,7 +1615,10 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		var tam2 := 15 if p["tipo"] == "aldeia" else (27 if p["tipo"] == "cidade" else 19)
 		var w2 := f.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2).x
 		var caixa := Rect2(e2 + Vector2(-w2 / 2.0 - 15, 2), Vector2(w2 + 30, tam2 + 9))
-		_letreiro(ci, caixa, Mundo.REINOS[int(p["lado"])]["cor"])
+		_letreiro(ci, caixa, Mundo.REINOS[int(p["lado"])]["cor"] if int(p["lado"]) > 0 else Brasao.cor(int(Brasao.de(m)["c1"])))
+		if p["tipo"] != "aldeia" or int(p["lado"]) == 0:
+			var ae := roundf(tam2 * 1.75)
+			ci.draw_texture_rect(Brasao.textura(Brasao.do_reino(m, int(p["lado"])), 20, 24, "escudo"), Rect2(caixa.position + Vector2(-ae * 0.62, (caixa.size.y - ae) / 2.0), Vector2(ae * 0.84, ae)).abs(), false)
 		ci.draw_string(f, caixa.position + Vector2(15, tam2 + 2), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam2, Tema.OSSO)
 		if float(p["saque"]) > 0.0:
 			var s := Lingua.t("saqueada")
@@ -1607,7 +1634,7 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 	for h in m.hostes:
 		if not h.a_vista:
 			continue
-		var e3 := arte_para_ecra(_p(h.x, h.y) + Vector2(0, -30))
+		var e3 := arte_para_ecra(_p(h.x, h.y) + Vector2(0, -36))
 		if not Rect2(Vector2(-200, -50), jan + Vector2(400, 100)).has_point(e3):
 			continue
 		var amigo := h.lado != 0 and not m.em_guerra(0, h.lado)
@@ -1628,6 +1655,10 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		var rt := get_viewport().get_mouse_position()
 		ci.draw_arc(rt, float(Mundo.VISAO["batedor"]) * zoom, 0.0, TAU, 72, Color(0.62, 0.86, 1.0, 0.35), 2.0)
 		ci.draw_arc(rt, 12.0, 0.0, TAU, 24, Color(0.62, 0.86, 1.0, 0.95), 2.0)
+
+
+func refazer_letreiros() -> void:
+	_sobre.queue_redraw()
 
 
 ## Uma tira de pergaminho com as pontas na cor de quem manda ali.
@@ -1707,6 +1738,15 @@ func _pintar_mundo_todo(ci: CanvasItem, jan: Vector2) -> void:
 			var z := arte_para_ecra(_p(q.x, q.y))
 			ci.draw_line(ant, z, Color(1.0, 0.95, 0.7, 0.9), 2.0)
 			ant = z
+	if alvo_mundo != Vector2.INF:
+		# um X vermelho, como nos mapas a sério
+		var ax := arte_para_ecra(_p(alvo_mundo.x, alvo_mundo.y))
+		var rr := 13.0 + 3.0 * sin(_t * 4.0)
+		for sg: float in [-1.0, 1.0]:
+			ci.draw_line(ax + Vector2(-rr, -rr * sg), ax + Vector2(rr, rr * sg), Color("efd9a8"), 9.0)
+		for sg2: float in [-1.0, 1.0]:
+			ci.draw_line(ax + Vector2(-rr, -rr * sg2), ax + Vector2(rr, rr * sg2), Color("b01818"), 5.0)
+		ci.draw_arc(ax, rr + 12.0, 0, TAU, 40, Color("b01818"), 3.0)
 	var aj := Lingua.t("Círculos: zonas de comércio, na cor de quem manda · clique direito para marchar · M para voltar")
 	var wa := ft.get_string_size(aj, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	ci.draw_rect(Rect2((jan.x - wa) / 2.0 - 10, jan.y - 30, wa + 20, 24), Color(0.05, 0.05, 0.07, 0.7))

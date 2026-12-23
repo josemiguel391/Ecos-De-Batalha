@@ -143,6 +143,11 @@ func _init() -> void:
 	# o dragão
 	m.dragao = Dragao.novo(m)
 	m.dragao["prox"] = 0.0
+	for _q in 400:
+		m.hora += 0.25
+		Dragao.hora(m, 0.25)
+	_certo(m.dragao["fase"] == "dorme", "o dragão não acorda sozinho")
+	Dragao.chamar(m)
 	var fogos := 0
 	var fases := {}
 	for _h in 24 * 40 * 4:

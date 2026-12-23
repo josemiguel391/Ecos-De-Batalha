@@ -15,7 +15,7 @@ uniform int n_estrada = 0;
 uniform vec2 estrada[200];                 // várias estradas: um ponto com x < -9000 separa uma da outra
 uniform float estrada_larg = 14.0;
 uniform int n_lavouras = 0;
-uniform vec4 lavoura[12];
+uniform vec4 lavoura[16];
 uniform float inverno = 0.0;                // neve no chão das terras temperadas, de 0 a 1
 uniform int n_vaus = 0;
 uniform vec2 vau_pos[4];
@@ -110,6 +110,8 @@ vec3 tom_rocha(int t, int n) {
 	return tom5(n, vec3(0.195, 0.185, 0.215), vec3(0.300, 0.285, 0.300), vec3(0.420, 0.395, 0.385), vec3(0.560, 0.525, 0.480), vec3(0.735, 0.695, 0.615));
 }
 
+#include "res://scripts/jogo/lavoura.gdshaderinc"
+
 void fragment() {
 	vec2 a = floor(UV * tamanho) + vec2(0.5) + origem;
 	vec2 w = vec2(a.x, a.y / ky);
@@ -162,26 +164,9 @@ void fragment() {
 	}
 
 	bool lavrado = false;
-	if (!mata && !rocha) {
+	if (!rocha) {
 		for (int i = 0; i < n_lavouras; i++) {
-			vec2 q = (w - lavoura[i].xy) / lavoura[i].zw;
-			if (dot(q, q) + (n2 - 0.5) * 0.25 < 1.0) {
-				float gira = fract(lavoura[i].x * 0.0137) * 1.1 - 0.55;
-				vec2 wl = (w - lavoura[i].xy + (n2 - 0.5) * 5.0) * mat2(vec2(cos(gira), sin(gira)), vec2(-sin(gira), cos(gira)));
-				float fila = floor(wl.y / 34.0);
-				vec2 parcela = vec2(floor(wl.x / (40.0 + 26.0 * h21(vec2(fila, lavoura[i].y))) + fila * 0.37), fila);
-				float qual = h21(parcela + lavoura[i].xy * 0.01);
-				float ang = qual > 0.5 ? wl.x * 0.95 : wl.y * 1.5;
-				bool risca = fract(ang / 5.0) < 0.5;
-				vec3 c1 = qual < 0.33 ? vec3(0.780, 0.651, 0.333) : (qual < 0.66 ? vec3(0.494, 0.380, 0.243) : vec3(0.420, 0.580, 0.271));
-				vec3 c2 = qual < 0.33 ? vec3(0.682, 0.553, 0.271) : (qual < 0.66 ? vec3(0.420, 0.318, 0.204) : vec3(0.349, 0.502, 0.247));
-				cor = (risca ? c1 : c2) * (1.0 + luz * 0.35);
-				vec2 dentro = vec2(fract(wl.x / (40.0 + 26.0 * h21(vec2(fila, lavoura[i].y))) + fila * 0.37), fract(wl.y / 34.0));
-				if (dentro.x < 0.04 || dentro.y < 0.06) {
-					cor = tom_chao(terra, 1);
-				}
-				lavrado = true;
-			}
+			lavrado = leira(w, lavoura[i], pa, d, terra, nivel, cor) || lavrado;
 		}
 	}
 

@@ -382,7 +382,7 @@ static func comecar_cerco(m: Mundo, i: int) -> void:
 		declarar_guerra(m, r)
 	elif r > 0 and r < Mundo.PIRATAS:
 		m.mudar_relacao(r, -20.0)
-	m.cerco = {"pov": i, "horas": 0.0, "muralha": 100.0 if p["tipo"] == "cidade" else 70.0, "comida": 4.0 + 3.0 * nivel(m, i, "celeiro"), "trabuco": 0, "ariete": 0, "escadas": 0, "torre": 0, "obra": "", "falta": 0.0}
+	m.cerco = {"pov": i, "horas": 0.0, "muralha": 100.0 if p["tipo"] == "cidade" else 70.0, "comida": 4.0 + 3.0 * nivel(m, i, "celeiro"), "trabuco": int(m.jogador().comboio.get("bombardas", 0)), "ariete": 0, "escadas": 0, "torre": 0, "obra": "", "falta": 0.0}
 	p["guarda"] = float(p["guarda"]) * (1.0 - Saber.ef(m, "traicao"))
 	m._ev({"tipo": "cerco", "texto": m.L("Montaste cerco a %s. Eles têm comida para %d dias.") % [m.L(p["nome"]), int(m.cerco["comida"])]})
 

@@ -266,3 +266,39 @@ static func andar_passagem(m: Mundo, eu: Hoste) -> void:
 	eu.no_mar = false
 	m.passagem = {}
 	m._ev({"tipo": "chegou" if eu.em_pov == para else "embarque", "pov": eu.em_pov, "ic": "sailboat", "texto": m.L("Desembarcaram. Os navios alugados já vão a caminho de casa.")})
+
+
+# ---------- o que a companhia leva atrás ----------
+
+const COMBOIO := {
+	"cavalos": {"nome": "Cavalos", "ic": "horse-head", "ouro": 34, "max": 400, "faz": "Levam quem vai a pé. Com um para cada homem, a companhia anda quase metade mais depressa."},
+	"mulas": {"nome": "Mulas", "ic": "backpack", "ouro": 22, "max": 60, "faz": "Cada uma carrega mais 30 de mercadoria. Andam quando lhes apetece, e a companhia espera."},
+	"bombardas": {"nome": "Bombardas", "ic": "trebuchet", "ouro": 420, "max": 3, "faz": "Num cerco, já chegam montadas e batem na muralha desde o primeiro dia. Na estrada, são um castigo."},
+}
+
+
+static func preco_comboio(m: Mundo, i: int, k: String) -> int:
+	var f := 1.0
+	if k == "cavalos" and int(m.pov[i]["terra"]) in [4, 6]:
+		f = 0.75
+	if k == "bombardas" and int(m.pov[i]["terra"]) == 1:
+		f = 0.8
+	return roundi(int(COMBOIO[k]["ouro"]) * f)
+
+
+static func comprar_comboio(m: Mundo, i: int, k: String, n: int) -> bool:
+	var eu := m.jogador()
+	var c := preco_comboio(m, i, k) * n
+	var tem := int(eu.comboio.get(k, 0))
+	if eu.ouro < c or tem + n > int(COMBOIO[k]["max"]):
+		return false
+	eu.ouro -= c
+	eu.comboio[k] = tem + n
+	return true
+
+
+static func vender_comboio(m: Mundo, i: int, k: String) -> void:
+	var eu := m.jogador()
+	if int(eu.comboio.get(k, 0)) > 0:
+		eu.comboio[k] = int(eu.comboio[k]) - 1
+		eu.ouro += roundi(preco_comboio(m, i, k) * 0.6)

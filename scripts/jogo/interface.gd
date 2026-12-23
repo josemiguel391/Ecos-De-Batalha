@@ -574,12 +574,42 @@ func mostrar_mapa() -> void:
 	painel_mapa.mostrar()
 
 
+## O discurso: três cartas com uma frase; escolhe-se uma, e a hoste responde.
+var _discurso: PanelContainer
+func _fazer_discurso() -> void:
+	if _discurso != null:
+		_discurso.queue_free()
+	_discurso = PanelContainer.new()
+	_discurso.theme = Tema.tema_de("salao")
+	_discurso.add_theme_stylebox_override("panel", Tema.cartao("", 14.0, 10.0))
+	_discurso.visible = false
+	raiz.add_child(_discurso)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	_discurso.add_child(v)
+	# à direita, por baixo das ordens: assim não tapa o campo onde se dão as primeiras ordens
+	v.add_child(_rotulo(Lingua.t("O que dizes à tua gente?"), 19, Tema.OSSO, Tema.pixel))
+	for id in Discurso.escolhas(campo.b):
+		var f: Dictionary = Discurso.FALAS[id]
+		var bt := _botao(Lingua.t(String(f["nome"])), Lingua.t(String(f["efeito"])))
+		bt.custom_minimum_size = Vector2(290, 34)
+		bt.pressed.connect(func() -> void:
+			Discurso.dizer(campo.b, id)
+			campo.bradar(0)
+			_discurso.visible = false)
+		v.add_child(bt)
+		var fr := _paragrafo(Lingua.t(String(f["frase"])) + " " + Lingua.t(String(f["efeito"])), 14, Tema.CLARO)
+		fr.custom_minimum_size = Vector2(290, 0)
+		v.add_child(fr)
+
+
 func mostrar_batalha(nova: bool) -> void:
 	Tema.usar("salao")
 	_esconder_tudo()
 	_hud.visible = true
 	if nova:
 		_preparar_hud()
+		_fazer_discurso()
 	_atualizar_painel()
 
 
@@ -958,6 +988,10 @@ func _process(delta: float) -> void:
 		(bp.get_meta("q") as Quadro).queue_redraw()
 	_aulas.position = Vector2(14.0, 84.0)
 	_aulas.modulate.a = 0.0 if _fim.visible or _ajuda.visible or _pausa_menu.visible else 1.0
+	_discurso.visible = not b.comecou and b.discurso == "" and not campo.montra and not _instr.visible and not _ajuda.visible and not _pausa_menu.visible and not _aulas.visible and b.generais[0] != null
+	if _discurso.visible:
+		_discurso.reset_size()
+		_discurso.position = Vector2(jan.x - _discurso.size.x - 14.0, 172.0)
 	var vels := [0.5, 1.0, 2.0, 4.0]
 	for i in _botoes_vel.size():
 		_botoes_vel[i].set_pressed_no_signal(is_equal_approx(campo.velocidade, vels[i]))
@@ -1489,6 +1523,27 @@ func _fazer_opcoes() -> void:
 		Opcoes.efeitos = v
 		Opcoes.gravar())
 	esq.add_child(ef)
+	var ab: CheckBox = bordas.duplicate(0)
+	ab.text = Lingua.t("Abrandar o tempo nos grandes momentos da batalha")
+	ab.button_pressed = Opcoes.abrandar
+	ab.toggled.connect(func(v: bool) -> void:
+		Opcoes.abrandar = v
+		Opcoes.gravar())
+	esq.add_child(ab)
+	esq.add_child(_cabecalho(Lingua.t("Quanto dura um dia no mapa")))
+	var ld := HBoxContainer.new()
+	ld.add_theme_constant_override("separation", 6)
+	esq.add_child(ld)
+	var gd := ButtonGroup.new()
+	for op: Array in [[2, Lingua.t("%d minutos") % 2], [4, Lingua.t("%d minutos") % 4], [7, Lingua.t("%d minutos") % 7], [10, Lingua.t("%d minutos") % 10]]:
+		var bd2 := _botao(Lingua.t(String(op[1])), "", true)
+		bd2.button_group = gd
+		bd2.button_pressed = Opcoes.dia == int(op[0])
+		bd2.pressed.connect(func() -> void:
+			Opcoes.dia = int(op[0])
+			Opcoes.acertar_dia()
+			Opcoes.gravar())
+		ld.add_child(bd2)
 
 	# controlos
 	dir.add_child(_cabecalho(Lingua.t("Controlos")))

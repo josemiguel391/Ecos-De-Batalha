@@ -8,11 +8,9 @@ extends Node
 
 const CICLOS := ["ambiente", "refrega", "gritaria", "marcha", "cascos"]
 const SOLTOS := ["tambor", "flechas_caem", "trabuco", "estrondo", "trompa_inicio", "trompa_carga", "trompa_longe", "carga", "fuga", "brado",
-	"vitoria", "derrota", "clique", "ordem", "pagina", "lacre", "feito", "rugido", "fogo", "asas"]
+	"vitoria", "derrota", "clique", "ordem", "pagina", "lacre", "feito", "rugido", "fogo", "asas", "estrondo_ferro"]
 ## Sons com várias versões, para nunca se ouvir duas vezes seguidas o mesmo.
-const VARIOS := {"lamina": 8, "escudo": 4, "carne": 3, "grito": 6, "salva": 2}
-## O que se ouve num corpo a corpo, de mais a menos frequente.
-const GOLPES := ["lamina", "lamina", "lamina", "escudo", "escudo", "carne", "grito"]
+const VARIOS := {"lamina": 12, "escudo": 7, "carne": 6, "grito": 10, "silvo": 6, "tomba": 5, "salva": 2}
 
 var campo: Campo
 ## Os volumes vêm das Opções (geral, ambiente, efeitos).
@@ -97,6 +95,21 @@ func tocar_em(nome: String, wx: float, wy: float, vol: float = 1.0) -> void:
 	tocar(nome, v, _rng.randf_range(0.92, 1.08))
 
 
+## Um golpe que se vê: o som sai no instante em que a arma chega. Nunca mais de uns quinze por segundo.
+var _prox_golpe := 0.0
+func golpe(nome: String, wx: float, wy: float, vol: float) -> void:
+	var agora := Time.get_ticks_msec() / 1000.0
+	if agora < _prox_golpe or campo == null:
+		return
+	_prox_golpe = agora + _rng.randf_range(0.045, 0.1)
+	var v := vol * campo.ouvir(wx, wy) * (0.4 if campo.montra else 1.0) * _rng.randf_range(0.6, 1.0)
+	tocar(nome, v, _rng.randf_range(0.88, 1.12))
+	if nome != "tomba" and _rng.randf() < 0.45:
+		tocar("silvo", v * 0.55, _rng.randf_range(0.8, 1.2))
+	if nome == "carne" and _rng.randf() < 0.3:
+		tocar("grito", v * 0.8, _rng.randf_range(0.85, 1.15))
+
+
 func alternar_mudo() -> void:
 	mudo = not mudo
 	if mudo:
@@ -139,8 +152,6 @@ func _escutar() -> void:
 		var peso := perto * clampf(u.homens / 90.0, 0.2, 1.2)
 		if u.em_combate:
 			luta += peso
-			if not parado and _rng.randf() < 0.42 * perto * minf(campo.velocidade, 2.0):
-				tocar(GOLPES[_rng.randi() % GOLPES.size()], _rng.randf_range(0.16, 0.5) * perto * fundo, _rng.randf_range(0.9, 1.1))
 		if u.vel > 4.0:
 			if u.tipo.cavalaria:
 				cascos += peso * clampf(u.vel / 50.0, 0.3, 1.0) * 2.2

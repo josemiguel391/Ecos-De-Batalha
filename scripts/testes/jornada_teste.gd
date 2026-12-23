@@ -217,6 +217,16 @@ func _init() -> void:
 		d6.erase(k6)
 	var m6 := Mundo.de_dic(d6)
 	_certo(m6 != null and m6.cartas.is_empty(), "as campanhas da 0.7 ainda abrem")
+	var d7 := d.duplicate(true)
+	d7["versao"] = 7
+	for k7: String in ["beira", "cena", "rival"]:
+		d7.erase(k7)
+	var m7 := Mundo.de_dic(d7)
+	_certo(m7 != null and not m7.rival.is_empty(), "as campanhas da 0.8 ainda abrem, e o rival aparece-lhes")
+	_encontros()
+	_rival()
+	_noites()
+	_dragao()
 	quit()
 
 
@@ -225,3 +235,159 @@ func _estado(b: Batalha) -> String:
 	for u in b.vivas:
 		s += "%d %.2f %.2f %.2f %.2f %.2f %d;" % [u.homens, u.moral, u.mult_golpe, u.mult_guarda, u.mult_tiro, u.firme_ate, u.flechas]
 	return s
+
+
+func _limpo(sem: int) -> Mundo:
+	var m := Mundo.criar(sem, 1)
+	var eu := m.jogador()
+	eu.unidades = []
+	for t: Array in [["general", 11], ["lanceiros", 60], ["arqueiros", 40]]:
+		eu.unidades.append({"tipo": t[0], "nome": t[0], "homens": t[1], "max": t[1]})
+	eu.ouro = 5000
+	return m
+
+
+## Todas as cenas da estrada, com todas as respostas: nenhuma prende o jogador nem parte nada.
+func _encontros() -> void:
+	var lutas := 0
+	var n := 0
+	for id: String in Estrada.C:
+		for sem in 3:
+			var k := 0
+			while true:
+				var m := _limpo(100 + sem)
+				m.cena = {"id": id, "p": "ini", "x": 0.0, "y": 0.0}
+				var q := Estrada.cena(m)
+				if k >= (q["op"] as Array).size():
+					break
+				if bool(q["op"][k]["pode"]):
+					(q["op"][k]["faz"] as Callable).call()
+					n += 1
+					var volta := 0
+					while not m.cena.is_empty() and volta < 40:
+						volta += 1
+						var q2 := Estrada.cena(m)
+						(q2["op"][m.rng.randi() % q2["op"].size()]["faz"] as Callable).call()
+					if not m.cena.is_empty():
+						_certo(false, "a cena %s não acaba na resposta %d" % [id, k])
+					if not m.encontro.is_empty():
+						lutas += 1
+						var eles := m.hoste(int(m.encontro["b"]))
+						if eles == null or eles.homens() < 5:
+							_certo(false, "a luta de %s não tem ninguém" % id)
+						m.resolver_sem_batalha()
+				k += 1
+	_certo(n > 100, "%d respostas a gente da estrada, %d deram luta" % [n, lutas])
+	# aparecem quando se anda
+	var ma := _limpo(7)
+	ma.vencidas = 1
+	ma.gloria["sem_guia"] = true
+	ma.gloria["prox_beira"] = 0.0
+	var eu := ma.jogador()
+	eu.em_pov = -1
+	var alvo := ma.porta(ma.pov_de("Vau de Pedra")) if ma.pov_de("Vau de Pedra") >= 0 else ma.porta(5)
+	ma.mandar(eu, alvo)
+	var vistas := 0
+	for _k in 6000:
+		if not ma.encontro.is_empty():
+			ma.deixar_ir()
+		if not ma.cena.is_empty():
+			vistas += 1
+			ma.cena = {}
+		if not eu.a_andar:
+			ma.mandar(eu, ma.porta(ma.rng.randi() % ma.pov.size()))
+		ma.passo(0.05)
+	_certo(vistas >= 3, "em %d dias a andar, %d encontros" % [6000 * 0.05 / 24.0, vistas])
+
+
+func _rival() -> void:
+	for fim in 2:
+		var m := _limpo(55)
+		m.vencidas = 3
+		m.gloria["sem_guia"] = true
+		m.hora = 24.0 * 12.0
+		m.jogador().em_pov = -1
+		var eu := m.jogador()
+		var ps := m.porta(m.pov_de("Vale Fundo"))
+		eu.x = ps.x
+		eu.y = ps.y + 200.0
+		Rival.dia(m)
+		var ola: bool = m.cena.get("id", "") == "rival_ola"
+		m.cena = {}
+		for v in 3:
+			m.rival["prox"] = 0.0
+			Rival.dia(m)
+			var h := m.hoste(int(m.rival["hoste"]))
+			if h == null:
+				_certo(false, "o rival não apareceu à %dª" % (v + 1))
+				return
+			m.encontro = {"a": eu.id, "b": h.id, "quem": 1, "mar": false}
+			for u in h.unidades:
+				u["homens"] = 0
+			m.depois_da_batalha(0)
+			if v < 2:
+				if m.cena.get("id", "") != "rival_perdeu":
+					_certo(false, "o rival não fala depois de perder")
+				(Estrada.cena(m)["op"][0]["faz"] as Callable).call()
+		_certo(ola and int(m.rival["cic"]) == 2 and m.cena["id"] == "rival_perdeu", "o rival apresenta-se, perde três vezes e tem duas cicatrizes")
+		(Estrada.cena(m)["op"][0]["faz"] as Callable).call()
+		var voltas := 0
+		while m.cena.get("p", "") == "duelo":
+			voltas += 1
+			var certo := int(m.cena["vai"])
+			Estrada.responder(m, certo if fim == 0 else (certo + 1) % 3)
+		if fim == 0:
+			_certo(m.cena["id"] == "rival_fim", "ganha-se o duelo em %d golpes" % voltas)
+			(Estrada.cena(m)["op"][0]["faz"] as Callable).call()
+			_certo(m.rival["fase"] == "amigo", "e ele junta-se à companhia")
+		else:
+			_certo(m.rival["fase"] != "morto" and m.cena["p"] == "fim", "perde-se o duelo e ele volta mais tarde")
+
+
+func _noites() -> void:
+	var m := _limpo(9)
+	m.jogador().em_pov = -1
+	m.hora = 24.0 * 2.0 + 12.0
+	_certo(not Acampamento.pode(m), "de dia não se acampa")
+	var vistas := {}
+	for n in 14:
+		m.encontro = {}
+		m.cena = {}
+		m.hora = 24.0 * (3.0 + n) + 21.0
+		m.jogador().em_pov = -1
+		if not Acampamento.pode(m):
+			continue
+		Acampamento.montar(m)
+		vistas[int(m.cena["k"])] = true
+		var voltas := 0
+		while not m.cena.is_empty() and m.cena.get("id", "") == "acampar" and voltas < 5:
+			voltas += 1
+			var q := Estrada.cena(m)
+			(q["op"][n % q["op"].size()]["faz"] as Callable).call()
+		if m.encontro.is_empty() and m.cena.is_empty() and absf(m.hora_do_dia() - 6.5) > 0.3:
+			_certo(false, "a noite não acaba de manhã: %.1f" % m.hora_do_dia())
+	_certo(vistas.size() >= 9, "%d noites diferentes à fogueira" % vistas.size())
+
+
+func _dragao() -> void:
+	var m := _limpo(3)
+	_certo(not Dragao.pronto(m), "o dragão não quer saber de quem começa")
+	m.vencidas = 15
+	m.hora = 24.0 * 61.0
+	m.visitas["Ossos de Vharn"] = 1.0
+	Cidades.tomar(m, 3)
+	Cidades.tomar(m, 4)
+	_certo(Dragao.pronto(m), "mas repara em quem já é alguém")
+	var eu := m.jogador()
+	eu.x = Dragao.COVIL.x
+	eu.y = Dragao.COVIL.y + 100.0
+	eu.em_pov = -1
+	Estrada.hora(m, eu)
+	(Estrada.cena(m)["op"][0]["faz"] as Callable).call()
+	_certo(m.dragao["fase"] == "sinais", "e acorda quando lhe sopram no corno")
+	# o estandarte
+	var im := Image.create(2, 1, false, Image.FORMAT_RGBA8)
+	im.set_pixel(0, 0, Color("2f6db3"))
+	im.set_pixel(1, 0, Color("bcc5cf"))
+	Brasao.vestir(im, {"div": "pleno", "c1": 2, "c2": 3, "c3": 4, "fig": ""})
+	_certo(im.get_pixel(0, 0).r > 0.6 and im.get_pixel(1, 0).is_equal_approx(Color("bcc5cf")), "a túnica muda de cor e o aço não")

@@ -6,8 +6,15 @@ extends RefCounted
 ## cada boneco procura o seu lugar na formação ao seu ritmo, quem está encostado ao inimigo bate-se,
 ## quem cai fica no chão, e quando a unidade quebra foge cada um por si.
 
-const T_GOLPE := 0.34      ## quanto dura um golpe, em segundos
+const BATE := 0.46         ## em que altura do golpe (0 a 1) é que a arma chega
+## Quanto dura o golpe de cada tropa, em segundos: um machado a duas mãos é lento, uma espada nem tanto.
+const DURA := {"lanceiros": 0.62, "pesada": 0.66, "levas": 0.7, "arqueiros": 0.55, "cavalaria": 0.6, "general": 0.55, "machados": 0.92, "falange": 0.7, "carros": 0.6,
+	"retentores": 0.7, "arqcav": 0.6, "besteiros": 0.55, "corsarios": 0.52}
 
+## Quantos homens vale cada boneco. Num bando pequeno vê-se cada um; numa hoste grande são menos, com espaço para se bater.
+static var razao := 2.0
+var esx := 9.0                          ## espaço entre bonecos (de lado e em profundidade)
+var esy := 9.0
 var u: Unidade
 var tipo_i := 0
 var cavalo := false
@@ -17,7 +24,20 @@ var y := PackedFloat32Array()
 var ox := PackedFloat32Array()          ## para onde olha (vetor)
 var oy := PackedFloat32Array()
 var fase := PackedFloat32Array()        ## passada: avança com a distância andada
-var golpe := PackedFloat32Array()       ## > 0 enquanto dá um golpe
+var golpe := PackedFloat32Array()       ## de 1 a 0 enquanto dá um golpe
+var estilo := PackedByteArray()         ## qual dos dois golpes da sua arma está a dar
+var apara := PackedFloat32Array()       ## > 0 enquanto apara
+var par := PackedInt32Array()           ## o adversário de cada um: número na tropa inimiga (-1 = ninguém)
+var par_t := PackedByteArray()          ## em qual dos contactos ele está
+var todas: Array[Tropa] = []            ## as tropas da batalha, por número de unidade
+var impactos := PackedFloat32Array()    ## golpes que chegaram agora: x, y, para onde (x, y), o que foi
+const IMP_PASSO := 5
+const ACERTOU := 0
+const APAROU := 1
+const NO_ESCUDO := 2
+var dura := 0.6
+var tem_escudo := false
+var _et: Array[Tropa] = [null, null, null, null]
 var prox := PackedFloat32Array()        ## segundos até ao próximo golpe
 var gx := PackedFloat32Array()          ## para onde bate
 var gy := PackedFloat32Array()
@@ -55,14 +75,24 @@ func _init(unidade: Unidade, semente: int) -> void:
 	u = unidade
 	tipo_i = Figuras.indice_tipo(u.tipo.chave)
 	cavalo = u.tipo.cavalaria
+	dura = float(DURA.get(u.tipo.chave, 0.6))
+	tem_escudo = u.tipo.chave in ["lanceiros", "pesada", "falange"]
 	_rng.seed = semente * 7919 + u.id * 131 + 17
-	n = u.figuras
+	var esc := sqrt(razao / u.tipo.por_figura)
+	esx = maxf(u.tipo.esp_x * esc, 16.0 if cavalo else 10.4)
+	esy = maxf(u.tipo.esp_y * esc, 18.0 if cavalo else 10.0)
+	n = _quantos()
 	x.resize(n)
 	y.resize(n)
 	ox.resize(n)
 	oy.resize(n)
 	fase.resize(n)
 	golpe.resize(n)
+	estilo.resize(n)
+	apara.resize(n)
+	par.resize(n)
+	par.fill(-1)
+	par_t.resize(n)
 	prox.resize(n)
 	gx.resize(n)
 	gy.resize(n)
@@ -106,6 +136,7 @@ func _init(unidade: Unidade, semente: int) -> void:
 ## Chamar uma vez por imagem. "dt" são os segundos de jogo que passaram.
 func atualizar(dt: float) -> void:
 	caidos.clear()
+	impactos.clear()
 	_acertar_numero()
 	if n == 0 or dt <= 0.0:
 		return
@@ -133,7 +164,7 @@ func atualizar(dt: float) -> void:
 	var m := 0
 	if u.em_combate:
 		m = _ler_inimigos()
-	var alcance := 21.0 if cavalo else 14.5
+	var alcance := 26.0 if cavalo else (22.0 if u.tipo.chave in ["lanceiros", "falange"] else 17.5)
 	var v_base := maxf(u.vel, 0.0) + (30.0 if cavalo else 16.0)
 	for i in n:
 		var ax := _sx[i] + (rx * jx[i] + fx * jy[i]) * folga - u.vx * atraso[i] * arrasto
@@ -144,6 +175,7 @@ func atualizar(dt: float) -> void:
 		var perto := 1e9
 		var cerca := false
 		var choque := false
+		var qual := 0
 		if m > 0:
 			# a que distância está do inimigo mais próximo, e para que lado ele fica
 			var melhor := 1e9
@@ -163,6 +195,7 @@ func atualizar(dt: float) -> void:
 					melhor = dd
 					cerca = _epq[k] == 1
 					choque = _ecg[k] == 1
+					qual = k
 					if dd > 0.01:
 						bx = (-_efy[k] * vl + _efx[k] * vf) / dd
 						by = (_efx[k] * vl + _efy[k] * vf) / dd
@@ -193,6 +226,17 @@ func atualizar(dt: float) -> void:
 				# os de trás empurram para a frente, à espera de vez
 				ax += bx * minf(melhor * 0.25, 5.0)
 				ay += by * minf(melhor * 0.25, 5.0)
+			if a_lutar and par[i] >= 0 and par_t[i] == qual and _et[qual] != null and par[i] < _et[qual].n:
+				# tem adversário: vira-se para ele e guarda a distância da sua arma
+				var ax2 := _et[qual].x[par[i]] - px
+				var ay2 := _et[qual].y[par[i]] - py
+				var da := sqrt(ax2 * ax2 + ay2 * ay2) + 0.001
+				if da < alcance + 14.0:
+					bx = ax2 / da
+					by = ay2 / da
+					var falta := clampf(da - (18.0 if cavalo else (17.0 if alcance > 20.0 else 13.0)), -3.0, 4.0)
+					ax += bx * falta
+					ay += by * falta
 			if melhor < 90.0:
 				gx[i] = bx
 				gy[i] = by
@@ -213,43 +257,103 @@ func atualizar(dt: float) -> void:
 			andou = minf(d, vmax * dt)
 			x[i] = px + dx / d * andou
 			y[i] = py + dy / d * andou
-			fase[i] += andou * (0.22 if cavalo else 0.42)
+			fase[i] += andou * ((0.2 if u.vel > 45.0 else 0.4) if cavalo else (0.4 if u.vel > 34.0 or foge else 0.62))
 		var rapido := andou / dt > 5.0
 		anda[i] = 1 if rapido else 0
 		if a_lutar:
 			ox[i] = gx[i]
 			oy[i] = gy[i]
 			prox[i] -= dt
-			if prox[i] <= 0.0 and abalo[i] <= 0.0:
-				golpe[i] = T_GOLPE
-				prox[i] = 0.4 + _rng.randf() * (0.9 if u.impeto > 0.0 else 1.1)
-			# quem perde homens depressa leva encontrões e recua
-			if golpe[i] <= 0.0 and abalo[i] <= 0.0 and _rng.randf() < dt * (0.25 + u.sofrido * 0.04):
-				abalo[i] = 0.3
+			if prox[i] <= 0.0 and abalo[i] <= 0.0 and apara[i] <= 0.0:
+				_escolher_par(i, qual, alcance + 9.0)
+				golpe[i] = 1.0
+				estilo[i] = 1 if _rng.randf() < 0.4 else 0
+				prox[i] = dura + 0.15 + _rng.randf() * (0.5 if u.impeto > 0.0 else 0.95)
+			if golpe[i] > 0.0:
+				var antes := golpe[i]
+				# um instante parado quando a arma chega: é o que dá peso ao golpe
+				var vel_g := 1.0 if absf(1.0 - antes - BATE - 0.05) > 0.06 else 0.45
+				golpe[i] = maxf(0.0, antes - dt / dura * vel_g)
+				if 1.0 - antes < BATE and 1.0 - golpe[i] >= BATE:
+					_bater(i, qual)
 		elif perto < 90.0 and not foge:
 			# atrás da primeira fila: virado para o inimigo, a brandir a arma de vez em quando
 			ox[i] = gx[i]
 			oy[i] = gy[i]
 			if brande[i] <= 0.0 and _rng.randf() < dt * 0.45:
-				brande[i] = 0.5
+				brande[i] = 0.7
 		elif rapido and d > 3.0:
 			ox[i] = dx / d
 			oy[i] = dy / d
 		elif not rapido:
 			ox[i] = _lx[i]
 			oy[i] = _ly[i]
-		if golpe[i] > 0.0:
-			golpe[i] = maxf(0.0, golpe[i] - dt)
+		if golpe[i] > 0.0 and not a_lutar:
+			golpe[i] = maxf(0.0, golpe[i] - dt / dura)
+		if apara[i] > 0.0:
+			apara[i] = maxf(0.0, apara[i] - dt)
 		if abalo[i] > 0.0:
 			abalo[i] = maxf(0.0, abalo[i] - dt)
 		if brande[i] > 0.0:
 			brande[i] = maxf(0.0, brande[i] - dt)
-	porta = mini(n - 1, maxi(0, u.colunas >> 1))
+	porta = mini(n - 1, maxi(0, roundi(u.colunas * tp.esp_x / esx) >> 1))
+
+
+## Procura, na unidade inimiga encostada, quem está mais perto e com menos gente em cima.
+func _escolher_par(i: int, k: int, ate: float) -> void:
+	var t := _et[k]
+	par[i] = -1
+	if t == null:
+		return
+	par_t[i] = k
+	var melhor := ate * ate
+	var px := x[i]
+	var py := y[i]
+	for j in t.n:
+		var dx := t.x[j] - px
+		var dy := t.y[j] - py
+		var d := dx * dx + dy * dy
+		if d < melhor * (0.7 if t.abalo[j] > 0.0 else 1.0):
+			melhor = d
+			par[i] = j
+
+
+## A arma chegou: o outro apara, segura com o escudo, ou leva com ela.
+func _bater(i: int, k: int) -> void:
+	var t := _et[k]
+	var j := par[i]
+	if t == null or j < 0 or j >= t.n:
+		return
+	var o_que := ACERTOU
+	var de_frente := t.ox[j] * gx[i] + t.oy[j] * gy[i] < -0.25
+	if de_frente and t.abalo[j] <= 0.0 and t.u.estado == Unidade.OK:
+		var hip := 0.62 if t.tem_escudo else 0.42
+		if t.u.folego < 30.0:
+			hip -= 0.15
+		if u.impeto > 0.0:
+			hip -= 0.3
+		if _rng.randf() < hip:
+			o_que = NO_ESCUDO if t.tem_escudo and _rng.randf() < 0.65 else APAROU
+	if o_que == ACERTOU:
+		t.abalo[j] = 0.5 if (cavalo or dura > 0.8) else 0.36
+		t.golpe[j] = 0.0
+		t.gx[j] = -gx[i]
+		t.gy[j] = -gy[i]
+	else:
+		t.apara[j] = 0.32
+		if t.golpe[j] > 1.0 - BATE:
+			t.golpe[j] = 0.0
+	if impactos.size() < 120:
+		impactos.append(lerpf(x[i], t.x[j], 0.62))
+		impactos.append(lerpf(y[i], t.y[j], 0.62))
+		impactos.append(gx[i])
+		impactos.append(gy[i])
+		impactos.append(float(o_que))
 
 
 ## Quem estiver a mais (a unidade perdeu homens) cai; se a unidade saiu do campo, desaparecem todos.
 func _acertar_numero() -> void:
-	var quer := u.figuras
+	var quer := _quantos()
 	if u.estado == Unidade.FORA:
 		quer = 0
 		if not u.destruida:
@@ -259,14 +363,25 @@ func _acertar_numero() -> void:
 		_cair(_vitima())
 
 
+func _quantos() -> int:
+	return ceili(u.homens / razao) if u.homens > 0 else 0
+
+
 func _vitima() -> int:
 	if n <= 1:
 		return 0
 	if causa != "flechas" and u.em_combate:
-		for _k in 6:
-			var i := _rng.randi() % n
-			if luta[i] == 1:
+		# cai quem acabou de levar um golpe; à falta disso, alguém da frente
+		var frente := -1
+		var ini := _rng.randi() % n
+		for q in n:
+			var i := (ini + q) % n
+			if abalo[i] > 0.12 and luta[i] == 1:
 				return i
+			if frente < 0 and luta[i] == 1:
+				frente = i
+		if frente >= 0:
+			return frente
 	return _rng.randi() % n
 
 
@@ -291,6 +406,9 @@ func _cair(k: int) -> void:
 		oy[k] = oy[ult]
 		fase[k] = fase[ult]
 		golpe[k] = golpe[ult]
+		estilo[k] = estilo[ult]
+		apara[k] = apara[ult]
+		par[k] = -1
 		abalo[k] = abalo[ult]
 		brande[k] = brande[ult]
 		prox[k] = prox[ult]
@@ -315,6 +433,7 @@ func _ler_inimigos() -> int:
 		var e := c.o
 		if e.estado == Unidade.FORA:
 			continue
+		_et[k] = todas[e.id] if e.id < todas.size() else null
 		_ex[k] = e.x
 		_ey[k] = e.y
 		_efx[k] = cos(e.dir)
@@ -342,7 +461,7 @@ func _lugares() -> void:
 	var ry := fx
 	if u.estado == Unidade.FUGA:
 		# cada um por si: uma mancha solta, com os mais lentos a ficar para trás
-		var raio := 5.0 + sqrt(float(n)) * tp.esp_x * 0.8
+		var raio := 5.0 + sqrt(float(n)) * esx * 0.8
 		for i in n:
 			var lat := jx[i] * raio
 			var prof := jy[i] * raio * 1.2 - atraso[i] * raio * 1.3
@@ -352,10 +471,10 @@ func _lugares() -> void:
 			_ly[i] = fy
 		return
 	if u.quadrado:
-		var k := maxi(1, u.colunas)
+		var k := maxi(1, roundi(u.colunas * tp.esp_x / esx))
 		var filas := ceili(float(n) / k)
-		var ex := tp.esp_x * 0.9
-		var ey := tp.esp_y * 0.9
+		var ex := esx * 0.9
+		var ey := esy * 0.9
 		var mw := maxf(1.0, (k - 1) * 0.5 * ex)
 		var md := maxf(1.0, (filas - 1) * 0.5 * ey)
 		for i in n:
@@ -377,23 +496,23 @@ func _lugares() -> void:
 				_ly[i] = fy * s2
 		return
 	if u.cunha:
-		var filas_c := maxi(1, u.fileiras)
-		var passo_x := tp.esp_x * 0.66
+		var filas_c := maxi(1, floori((-1.0 + sqrt(1.0 + 4.0 * maxi(0, n - 1))) / 2.0) + 1)
+		var passo_x := esx * 0.66
 		for i in n:
 			var fila := floori((-1.0 + sqrt(1.0 + 4.0 * i)) / 2.0)
 			var ini := fila * (fila + 1)
 			var nesta := mini(2 * (fila + 1), n - ini)
 			var lat := (i - ini - (nesta - 1) * 0.5) * passo_x
-			var prof := ((filas_c - 1) * 0.5 - fila) * tp.esp_y
+			var prof := ((filas_c - 1) * 0.5 - fila) * esy
 			_sx[i] = u.x + rx * lat + fx * prof
 			_sy[i] = u.y + ry * lat + fy * prof
 			_lx[i] = fx
 			_ly[i] = fy
 		return
-	var cols := maxi(1, u.colunas)
+	var cols := maxi(1, roundi(u.colunas * tp.esp_x / esx))
 	var filas_l := ceili(float(n) / cols)
-	var ex2 := tp.esp_x * (0.84 if u.parede else 1.0)
-	var ey2 := tp.esp_y * (0.9 if u.parede else 1.0)
+	var ex2 := esx * (0.84 if u.parede else 1.0)
+	var ey2 := esy * (0.9 if u.parede else 1.0)
 	for i in n:
 		var fila := i / cols
 		var col := i % cols
@@ -404,3 +523,48 @@ func _lugares() -> void:
 		_sy[i] = u.y + ry * lat + fy * prof
 		_lx[i] = fx
 		_ly[i] = fy
+
+
+## Que desenho tem agora o boneco "i" (ver as poses em Lutador). "tempo" é o do ecrã, para respirar.
+func pose_de(i: int, tempo: float, tempo_b: float) -> int:
+	var foge := u.estado == Unidade.FUGA
+	if foge:
+		return Lutador.FUGA + (int(fase[i]) & 3) if anda[i] == 1 else Lutador.SOFRE
+	if abalo[i] > 0.0:
+		return Lutador.SOFRE
+	if apara[i] > 0.0:
+		return Lutador.APARAR
+	var g := golpe[i]
+	if g > 0.0:
+		var pg := 1.0 - g
+		if estilo[i] == 0:
+			return Lutador.GOLPE_A + (0 if pg < 0.34 else (1 if pg < BATE else (2 if pg < 0.76 else 3)))
+		return Lutador.GOLPE_B + (0 if pg < BATE else (1 if pg < 0.76 else 2))
+	if brande[i] > 0.0:
+		return Lutador.BRADO + (int(brande[i] * 7.0) & 1)
+	if anda[i] == 1 and luta[i] == 0:
+		if u.vel > (45.0 if cavalo else 34.0):
+			return Lutador.CORRER + int(fase[i]) % 6
+		return Lutador.ANDAR + int(fase[i]) % 6
+	if u.atira and u.flechas > 0 and not u.suster_fogo and u.contactos.is_empty():
+		var seu := atraso[i] * 0.35
+		var passou := tempo_b - u.t_tiro - seu
+		if passou >= 0.0 and passou < 0.22:
+			return Lutador.GOLPE_A + 2
+		if passou >= 0.22 and passou < 0.95:
+			return Lutador.GOLPE_A + 3
+		if passou < 6.0 or u.alvo_tiro >= 0:
+			var falta := u.recarga / maxf(0.1, u.mult_tiro) + seu
+			return Lutador.GOLPE_A + (1 if falta < 0.9 else 0)
+	if luta[i] == 1 or u.parede or u.em_combate:
+		return Lutador.GUARDA + (int(tempo * 1.7 + atraso[i] * 9.0) & 1)
+	if u.folego < 28.0:
+		return Lutador.CANSADO
+	return Lutador.PARADO + (int(tempo * 0.9 + atraso[i] * 11.0) & 1)
+
+
+## Antes de a batalha começar o tempo está parado, mas a hoste pode gritar.
+func bradar_parado(dt: float) -> void:
+	for i in n:
+		if brande[i] > 0.0:
+			brande[i] = maxf(0.0, brande[i] - dt)

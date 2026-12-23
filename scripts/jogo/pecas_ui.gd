@@ -128,6 +128,148 @@ static func retrato(id: String, escala: float = 2.0, apagado: bool = false) -> Q
 	return q
 
 
+## A gente da rua: capitães, estalajadeiros, o rival (ver Pessoas). "k" é o lugar em imagens/rua.png.
+static var _rua: Texture2D
+static func pintar_rua(ci: CanvasItem, k: int, r: Rect2, fundo: Color = Color("5a4630")) -> void:
+	if _rua == null:
+		_rua = load("res://imagens/rua.png")
+	ci.draw_rect(r.grow(4), Color("2a1608"))
+	ci.draw_rect(r.grow(3), Color("c99532"))
+	ci.draw_rect(Rect2(r.position - Vector2(3, 3), Vector2(r.size.x + 6, 1)), Color("f8df86"))
+	ci.draw_rect(r.grow(1), Color("2a1608"))
+	ci.draw_rect(r, fundo.darkened(0.3))
+	ci.draw_circle(r.position + r.size * Vector2(0.42, 0.38), r.size.x * 0.42, fundo)
+	@warning_ignore("integer_division")
+	ci.draw_texture_rect_region(_rua, r, Rect2((k % 8) * 96, (k / 8) * 112, 96, 112))
+
+
+static func rua(k: int, tam: Vector2 = Vector2(96, 112), fundo: Color = Color("5a4630")) -> Quadro:
+	var q := Quadro.new()
+	q.custom_minimum_size = tam + Vector2(8, 8)
+	q.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if fmod(tam.x, 96.0) == 0.0 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	q.pintor = func(ci: Control) -> void: pintar_rua(ci, k, Rect2(Vector2(4, 4), tam), fundo)
+	return q
+
+
+## Alguém a falar contigo: a cara, o nome e o que diz, letra a letra. Devolve a coluna onde se põem as respostas.
+static func conversa(onde: Container, k: int, nome: String, fala: String, larg: float = 780.0, tam: Vector2 = Vector2(144, 168)) -> VBoxContainer:
+	var l := linha(16)
+	onde.add_child(l)
+	l.add_child(rua(k, tam))
+	var v := coluna(6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(v)
+	v.add_child(texto(nome, 21, Tema.CARMIM_TINTA, Tema.pixel))
+	var f := par(fala, 18, Tema.OSSO, larg)
+	f.visible_ratio = 0.0
+	f.ready.connect(func() -> void:
+		var tw := f.create_tween()
+		tw.tween_property(f, "visible_ratio", 1.0, clampf(fala.length() * 0.012, 0.3, 1.6)))
+	v.add_child(f)
+	return v
+
+
+## Uma resposta tua: um botão largo, com o que dizes e, à direita, o que custa.
+static func resposta(txt: String, faz: Callable, pode: bool = true, dica: String = "", nota: String = "", larg: float = 520.0) -> Button:
+	var b := botao(txt, faz, pode, dica)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(larg, 36)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if nota != "":
+		var n := texto(nota, 15, Tema.CARMIM_TINTA, Tema.texto_forte)
+		n.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		n.offset_right = -16
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(n)
+	return b
+
+
+## Um pedaço do mapa do mundo com o caminho a tracejado: tu a ouro, o destino com um X vermelho.
+static func mapinha(m: Mundo, de: Vector2, para: Vector2, tam: Vector2, cam: PackedVector2Array = PackedVector2Array(), portos: Array = [], escolher: Callable = Callable(), realce: Array = [-1]) -> Quadro:
+	var q := Quadro.new()
+	q.custom_minimum_size = tam
+	q.clip_contents = true
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var r := Rect2(de, Vector2.ZERO)
+	if para != Vector2.INF:
+		r = r.expand(para)
+	for p in cam:
+		r = r.expand(p)
+	for j: int in portos:
+		r = r.expand(m.porta(j))
+	r = r.grow(maxf(420.0, r.size.length() * 0.10))
+	# a mesma forma que o papel
+	var forma := tam.x / tam.y
+	var alvo := Vector2(maxf(r.size.x, r.size.y * forma), 0)
+	alvo.x = maxf(alvo.x, 3000.0)
+	alvo.y = alvo.x / forma
+	r = Rect2(r.get_center() - alvo / 2.0, alvo)
+	r.position.x = clampf(r.position.x, 0.0, maxf(0.0, Mundo.LARG - r.size.x))
+	r.position.y = clampf(r.position.y, 0.0, maxf(0.0, Mundo.ALT - r.size.y))
+	var pt := func(p: Vector2) -> Vector2: return (p - r.position) / r.size * tam
+	q.pintor = func(ci: Control) -> void:
+		var tex := Mapa.tex("vista")
+		var e := Vector2(tex.get_width() / Mundo.LARG, tex.get_height() / Mundo.ALT)
+		ci.draw_rect(Rect2(Vector2.ZERO, tam), Color("34567a"))
+		ci.draw_texture_rect_region(tex, Rect2(Vector2.ZERO, tam), Rect2(r.position * e, r.size * e))
+		var f := Tema.texto_forte
+		var ant: Vector2 = pt.call(de)
+		var pts := PackedVector2Array([ant])
+		for p in cam:
+			pts.append(pt.call(p))
+		if cam.is_empty() and para != Vector2.INF:
+			pts.append(pt.call(para))
+		for k in pts.size() - 1:
+			ci.draw_dashed_line(pts[k], pts[k + 1], Color("3a0a06", 0.85), 4.0, 7.0)
+			ci.draw_dashed_line(pts[k], pts[k + 1], Color("ffe2a0"), 2.0, 7.0)
+		var ocup: Array[Rect2] = []
+		for i in m.pov.size():
+			var c: Vector2 = pt.call(m.porta(i))
+			var e_porto := i in portos
+			if not Rect2(Vector2.ZERO, tam).grow(-6.0).has_point(c) or (not portos.is_empty() and not e_porto) or (portos.is_empty() and m.pov[i]["tipo"] == "aldeia" and m.porta(i).distance_to(para) > 60.0 and m.porta(i).distance_to(de) > 200.0 and r.size.x > 5000.0):
+				continue
+			var forte: bool = int(realce[0]) == i
+			ci.draw_circle(c, 6.5 if forte else 4.5, Color("1a0f0a"))
+			ci.draw_circle(c, 5.0 if forte else 3.2, Color("ffd766") if forte else Mundo.REINOS[int(m.pov[i]["lado"])]["cor"])
+			var nm := Lingua.t(String(m.pov[i]["nome"]))
+			var w := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			var cx := Rect2(Vector2(clampf(c.x - w / 2.0, 2.0, tam.x - w - 2.0), c.y + 6.0), Vector2(w, 14))
+			var bate := false
+			for o in ocup:
+				bate = bate or o.intersects(cx)
+			if bate and not forte:
+				continue
+			ocup.append(cx)
+			ci.draw_string_outline(f, cx.position + Vector2(0, 11), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 5, Color("efd9a8"))
+			ci.draw_string(f, cx.position + Vector2(0, 11), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("2b1712"))
+		ci.draw_circle(ant, 6.0, Color("1a0f0a"))
+		ci.draw_circle(ant, 4.4, Color("ffd766"))
+		if para != Vector2.INF and portos.is_empty():
+			var x: Vector2 = pt.call(para)
+			for sg: float in [-1.0, 1.0]:
+				ci.draw_line(x + Vector2(-7, -7 * sg), x + Vector2(7, 7 * sg), Color("efd9a8"), 6.0)
+			for sg2: float in [-1.0, 1.0]:
+				ci.draw_line(x + Vector2(-7, -7 * sg2), x + Vector2(7, 7 * sg2), Color("b01818"), 3.0)
+		ci.draw_rect(Rect2(Vector2.ZERO, tam), Color("4a2c14"), false, 3.0)
+	if not portos.is_empty():
+		q.gui_input.connect(func(ev: InputEvent) -> void:
+			var perto := -1
+			if ev is InputEventMouse:
+				for j: int in portos:
+					if (pt.call(m.porta(j)) as Vector2).distance_to((ev as InputEventMouse).position) < 14.0:
+						perto = j
+			if ev is InputEventMouseMotion and perto != int(realce[0]):
+				realce[0] = perto
+				q.queue_redraw()
+			elif ev is InputEventMouseButton and ev.pressed and perto >= 0 and escolher.is_valid():
+				escolher.call(perto))
+	return q
+
+
 ## Folha de ouro e vinhas à volta: o retrato grande do livro (232 x 268).
 static func quadro(id: String, apagado: bool = false) -> Quadro:
 	var q := Quadro.new()

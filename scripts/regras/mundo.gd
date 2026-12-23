@@ -7,7 +7,7 @@ const LARG := Geografia.LARG
 const ALT := Geografia.ALT
 const CEL := 40.0                        ## tamanho de cada quadrado da grelha dos caminhos
 ## Quanto se anda por hora, em relação aos números das tropas.
-const MARCHA := 1.6
+static var marcha := 5.0          ## quanto se anda por hora; muda com a duração do dia (ver Opcoes.acertar_dia), para a companhia andar sempre ao mesmo ritmo no ecrã
 const ENCONTRO := 46.0                   ## a esta distância duas hostes inimigas encontram-se
 const VISTA_IA := 520.0                  ## até onde uma hoste do computador repara nas outras
 const PIRATAS := 8
@@ -130,6 +130,9 @@ var cartas: Array[Dictionary] = []       ## por responder (ver cartas.gd)
 var promessas: Array[Dictionary] = []    ## a palavra que deste
 var cronica: Array[Dictionary] = []      ## o livro que se escreve sozinho (ver cronica.gd)
 var passagem := {}                       ## a viagem que pagaste num porto: {para, mar}
+var beira: Array[Dictionary] = []        ## gente à beira da estrada (ver estrada.gd)
+var cena := {}                           ## a conversa que está a decorrer, ou vazio: enquanto dura, o tempo para
+var rival := {}                          ## ver rival.gd
 var zonas: Array[Dictionary] = []        ## contas das zonas de comércio (refazem-se todos os dias)
 var em_batalha := false                  ## está a meio de uma batalha (só conta em Marechal: sair a meio é recuar)
 var _fixa := PackedByteArray()           ## o que as povoações veem sozinhas
@@ -279,6 +282,7 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 	Desastres.comecar(m)
 	m.familia = Dinastia.nova()
 	m.dragao = Dragao.novo(m)
+	m.rival = Rival.novo(m)
 	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Tudo começa em Vale Fundo.")})
 	Cronica.nota(m, "partida", "A partida", "Saímos ao nascer do dia: dez companheiros, uma bolsa pequena e uma ideia grande. O Gil já ia a escrever isto.")
 	return m
@@ -287,12 +291,12 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "beira", "cena", "rival", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
 const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos", "vida", "marav", "obra_m"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 7, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 8, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -307,9 +311,9 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) not in [5, 6, 7] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) not in [5, 6, 7, 8] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
-	if int(d["versao"]) == 7 and not d.has_all(_GUARDAR):
+	if int(d["versao"]) == 8 and not d.has_all(_GUARDAR):
 		return null
 	var m := _base()
 	for k: String in _GUARDAR:
@@ -335,7 +339,9 @@ static func de_dic(d: Dictionary) -> Mundo:
 		m.familia = Dinastia.nova()
 	if m.dragao.is_empty():
 		m.dragao = Dragao.novo(m)
-		m.dragao["prox"] = m.hora + 24.0 * 20.0
+	if m.rival.is_empty():
+		m.rival = Rival.novo(m)
+		m.rival["prox"] = m.hora + 24.0 * 3.0
 	m._ver(0.0)
 	return m
 
@@ -988,7 +994,7 @@ func povoacao_mais_perto(x: float, y: float, de_quem: int = -1, abrigo: bool = f
 
 ## Faz passar "dt" horas. Para sozinho quando há um encontro (a interface decide o que fazer).
 func passo(dt: float) -> void:
-	if not encontro.is_empty():
+	if not encontro.is_empty() or not cena.is_empty():
 		return
 	hora += dt
 	for h in hostes:
@@ -1012,6 +1018,7 @@ func passo(dt: float) -> void:
 		if eu0 != null:
 			Missoes.hora(self, eu0)
 			Trabalhos.hora(self, eu0)
+			Estrada.hora(self, eu0)
 		_ef_vista = Saber.ef(self, "vista")
 		_ef_marcha = Saber.ef(self, "marcha")
 		_ef_mar = Saber.ef(self, "mar")
@@ -1073,7 +1080,7 @@ func _andar(h: Hoste, dt: float) -> void:
 			v *= 0.7
 	if h.lado == 0 and h.no_mar and not passagem.is_empty():
 		v *= 2.4   # quem vive disto conhece as correntes
-	var resta := v * dt * MARCHA
+	var resta := v * dt * marcha
 	while resta > 0.0 and not h.caminho.is_empty():
 		var alvo_p := h.caminho[0]
 		var d := Vector2(h.x, h.y).distance_to(alvo_p)
@@ -1140,6 +1147,10 @@ func _dia_novo() -> void:
 		Cartas.dia(self)
 		Dinastia.dia(self)
 		Espias.dia(self)
+		Estrada.dia(self)
+		Rival.dia(self)
+		if gloria.has("animo"):
+			gloria["animo"] = move_toward(float(gloria["animo"]), 0.0, 1.5)
 		Vitoria.dia(self)
 		Herois.dia(self, eu.ouro + renda - paga >= 0)
 		Herois.viu(self, "ouro", 1.0 if renda > paga else -0.5)
@@ -1597,6 +1608,8 @@ func depois_da_batalha(vencedor: int) -> void:
 			if ug["tipo"] == "general" and int(ug["homens"]) < int(ug["max"]) * 0.5:
 				Dinastia.ferir(self)
 				break
+	if Rival.e_dele(self, eles):
+		Rival.depois(self, vencedor == 0)
 	var inocente := not em_guerra(0, eles.lado) and not Politica.corso_contra(self, eles.lado)
 	Herois.depois_da_luta(self, vencedor == 0, clampf(eles.forca() / maxf(1.0, eu.forca()), 0.0, 1.0))
 	Saber.juntar(self, "tec", 2.0)

@@ -39,9 +39,9 @@ static func lista(m: Mundo, i: int) -> Array[Dictionary]:
 		if j == i or d2 < 900.0 or d2 > 5200.0 or int(m.pov[j]["lado"]) == 8 or m.massa_da_pov(j) != m.massa_da_pov(i) or m.em_guerra(0, int(m.pov[j]["lado"])):
 			continue
 		if outros.is_empty():
-			outros.append({"tipo": "entrega", "para": j, "ouro": roundi(50 + d2 * 0.055), "de": i, "prazo": 72.0 + d2 / 26.0})
+			outros.append({"tipo": "entrega", "para": j, "ouro": roundi(50 + d2 * 0.055), "de": i, "prazo": 60.0 + d2 / 60.0})
 		elif outros.size() == 1:
-			outros.append({"tipo": "escolta", "para": j, "ouro": roundi(120 + d2 * 0.075), "de": i, "prazo": 96.0 + d2 / 24.0, "quem": r.randi() % QUEM.size()})
+			outros.append({"tipo": "escolta", "para": j, "ouro": roundi(120 + d2 * 0.075), "de": i, "prazo": 72.0 + d2 / 55.0, "quem": r.randi() % QUEM.size()})
 			break
 	var sitios := []
 	for s: Dictionary in Mundo.PAISAGEM + Geografia.MARCOS:
@@ -157,7 +157,31 @@ static func onde(m: Mundo, w: Dictionary) -> Vector2:
 		"explorar":
 			return Vector2(w["x"], w["y"])
 		_:
-			return m.porta(int(w["de"])) if int(m.jogador().carga.get(w["bem"], 0)) >= int(w["n"]) else Vector2.INF
+			if int(m.jogador().carga.get(w["bem"], 0)) >= int(w["n"]):
+				return m.porta(int(w["de"]))
+			var onde_ha := Direcoes.onde_ha(m, w["bem"], m.porta(int(w["de"])))
+			return m.porta(onde_ha) if onde_ha >= 0 else Vector2.INF
+
+
+## O que fazer agora, passo a passo, e por onde se vai. "aqui" é de onde se parte.
+static func como(m: Mundo, w: Dictionary, aqui: Vector2) -> String:
+	var s := onde(m, w)
+	if w.get("feito", false):
+		return Direcoes.dizer(m, aqui, m.porta(int(w["de"])))
+	match String(w["tipo"]):
+		"caca":
+			if int(w["hoste"]) < 0:
+				return m.L("Ficam perto da aldeia. Quando aceitares, a seta de ouro mostra-te onde.")
+		"resgate":
+			s = Vector2(w["x"], w["y"])
+		"abastecer":
+			if int(m.jogador().carga.get(w["bem"], 0)) < int(w["n"]):
+				var o := Direcoes.onde_ha(m, w["bem"], m.porta(int(w["de"])))
+				if o < 0:
+					return m.L("Nesta terra ninguém faz disso. Procura no mercado de um porto.")
+				return m.L("Em %s há disso barato, no mercado.") % m.L(m.pov[o]["nome"]) + " " + Direcoes.dizer(m, aqui, m.porta(o))
+			s = m.porta(int(w["de"]))
+	return Direcoes.dizer(m, aqui, s)
 
 
 static func descrever(m: Mundo, t: Dictionary) -> String:

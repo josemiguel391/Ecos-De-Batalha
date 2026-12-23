@@ -6,7 +6,7 @@ A medieval strategy game in pixel art. You start with ten companions and a small
 
 Free, no account and no installer.
 
-![Defending a city wall](docs/img/defence.jpg)
+![A battle](docs/img/battle.jpg)
 
 ## How to install
 
@@ -26,21 +26,28 @@ You need a 64-bit computer with OpenGL 3.3, which covers most machines from the 
 
 ## What you can do
 
-- **Fight real-time battles** with pause. Flanks, terrain, fatigue and morale matter more than numbers.
+- **Fight real-time battles** with pause. Every soldier fights his own duel: he swings, parries, staggers and falls. Flanks, terrain, fatigue and morale matter more than numbers.
+- **Speak to your men before the charge**, and tear the enemy banners from their hands.
 - **Roam an open world** with two continents, eight realms, trade routes, pirates and sea battles.
 - **Storm cities and defend your own** with rams, siege towers, trebuchets and boiling oil.
 - **Run your cities** through winter: food, firewood, hope, anger, laws and hard choices.
+- **Meet people on the road**: a knight who wants a duel, a bridge with an owner, a circus that ate its map.
+- **Camp at night** and listen to your companions talk, argue and ask you to take sides.
+- **Make an enemy for life.** A rival captain grows with you, and comes back with every scar you gave him.
+- **Draw your own banner** and see it on your soldiers, your walls and your book.
 - **Get to know ten companions**, each with a story that ends in a decision and a power they use in battle once they trust you.
 - **Answer sealed letters** from kings: accept, refuse, burn them, or have your spy forge the reply.
 - **Sail to another continent**, on your own ships or as a paying passenger.
 - **Keep the book of your campaign.** Every battle, wedding and betrayal becomes an illustrated page you can save.
 - **Marry, raise heirs, send spies, buy an election.**
-- **Hunt a dragon.**
+- **Wake a dragon**, if you are important enough for it to care.
 
 There are four ways to win: conquest, trade, culture, or three terms as doge of Serenna.
 
 | | |
 |---|---|
+| ![A living world](docs/img/living.jpg) | ![A night at the campfire](docs/img/campfire.jpg) |
+| ![A duel on the road](docs/img/duel.jpg) | ![Drawing your own banner](docs/img/banner.jpg) |
 | ![A dragon in battle](docs/img/dragon.jpg) | ![City life in winter](docs/img/city.jpg) |
 | ![A siege in the desert](docs/img/siege.jpg) | ![Companion stories](docs/img/heroes.jpg) |
 | ![The chronicle of your company](docs/img/chronicle.jpg) | ![A sealed letter](docs/img/encounter.jpg) |
@@ -54,7 +61,7 @@ Choose **New campaign**, then **Show me how to play**. A card in the top right c
 |---|---|
 | W A S D | lead your company on the map · move the camera in battle |
 | Right click | march, enter a town, attack |
-| E · F · G | on the map: enter a town · chase the nearest enemy · go to your goal |
+| E · N · F · G | on the map: enter a town · make camp at night · chase the nearest enemy · go to your goal |
 | Space, 1, 2, 3 | wait or stop time, and map speed |
 | F1 to F9 | company, lands, trade, knowledge, laws, realms, family, spies, chronicle |
 | M | the whole world |
@@ -67,7 +74,7 @@ The game saves by itself. The language can be changed to Portuguese in Options.
 
 ## Good to know
 
-This is an early version (0.8). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
+This is an early version (0.9). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
 
 Each release has a `SHA256SUMS.txt` file, so you can check that your download is the original. Only download the game from this page.
 

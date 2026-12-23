@@ -288,7 +288,7 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 
 ## O que as bênçãos e o medo fazem a cada lado.
 static func efeitos(m: Mundo) -> Array:
-	return [{"moral": (12.0 if Cidades.abencoado(m, "coragem") else 0.0) + Saber.ef(m, "moral"), "golpe": (1.1 if Cidades.abencoado(m, "fogo") else 1.0) + Saber.ef(m, "golpe"), "guarda": (1.12 if Cidades.abencoado(m, "pedra") else 1.0) + Saber.ef(m, "guarda")},
+	return [{"moral": (12.0 if Cidades.abencoado(m, "coragem") else 0.0) + Saber.ef(m, "moral") + float(m.gloria.get("animo", 0.0)) * 0.6, "golpe": (1.1 if Cidades.abencoado(m, "fogo") else 1.0) + Saber.ef(m, "golpe"), "guarda": (1.12 if Cidades.abencoado(m, "pedra") else 1.0) + Saber.ef(m, "guarda")},
 		{"moral": -12.0 if Cidades.abencoado(m, "medo") else 0.0, "golpe": 1.0, "guarda": 1.0}]
 
 

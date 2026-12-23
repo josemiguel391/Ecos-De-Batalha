@@ -98,6 +98,7 @@ var atira := false
 var reserva := false
 var fugiu := false
 var destruida := false
+var sem_estandarte := false
 var quebrou := false          ## quebrou pelo menos uma vez
 
 # forma da formação (calculada em Batalha.forma)

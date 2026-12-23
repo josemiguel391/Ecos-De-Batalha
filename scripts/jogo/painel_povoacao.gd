@@ -34,6 +34,7 @@ func abrir(i: int, longe: bool = false) -> void:
 	_i = i
 	_longe = longe
 	_escolhido = ""
+	_assunto = ""
 	vida.escolhido = -1
 	var m := jogo.mundo
 	_aba = ("vida" if Vida.tem(m, i) and Cidades.e_tua(m, i) else "cidade") if longe else ("cerco" if _hostil(i) else "gente")
@@ -108,6 +109,7 @@ func refazer() -> void:
 	if not _longe and not _hostil(_i):
 		lista.push_front(["gente", Lingua.t("Alistar"), "person"])
 		lista.append(["mercado", Lingua.t("Mercado"), "trade"])
+		lista.append(["estabulo", Lingua.t("Estrebaria"), "horse-head"])
 		if p.has("cais"):
 			lista.append(["porto", Lingua.t("Porto"), "sailboat"])
 		if not minha:
@@ -159,7 +161,14 @@ static func humor(v: float) -> String:
 	return Lingua.t("querem a tua cabeça")
 
 
+## Quem atende, com cara e conversa. Devolve a coluna das respostas.
+func _fala(m: Mundo, papel: String, dito: String = "") -> VBoxContainer:
+	var q := Pessoas.de(m, _i, papel)
+	return Ui.conversa(_corpo, int(q["cara"]), String(q["nome"]), dito if dito != "" else Pessoas.fala(m, _i, papel), 760.0, Vector2(96, 112) if papel == "trabalhos" else Vector2(144, 168))
+
+
 func _gente(m: Mundo, p: Dictionary, eu: Hoste) -> void:
+	_fala(m, "gente")
 	_corpo.add_child(ui._paragrafo(Lingua.t("Há %d homens prontos a alistar-se. Tens %d homens; os soldos custam %d de ouro por dia.") % [int(p["mocos"]), eu.homens(), Comercio.soldos(eu, m)], 15))
 	for tipo: String in Comercio.tropas_de(m, _i):
 		var t := Tipos.de(tipo)
@@ -214,6 +223,7 @@ func _gente(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 
 
 func _mercado(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
+	_fala(m, "mercado")
 	_corpo.add_child(ui._paragrafo(Lingua.t("Levas %d de %d de carga. Compra onde há de sobra, vende onde faz falta: cada reino faz coisas diferentes.") % [eu.carregado(), eu.porao()], 15))
 	var lm := VBoxContainer.new()
 	lm.add_theme_constant_override("separation", 5)
@@ -513,8 +523,74 @@ func _esperar(m: Mundo, horas: float) -> void:
 		fechar()
 
 
+## A conversa com o capitão do porto: viagens, navios à venda, arranjos.
+var _assunto := ""
+
+
 func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
-	_corpo.add_child(ui._paragrafo(Lingua.t("Os navios vão contigo: esperam ao largo e embarcam-te em qualquer praia, desde que haja lugar para todos. Tens %d homens e %d lugares.") % [eu.homens(), eu.lugares()], 15, Tema.CLARO if eu.lugares() >= eu.homens() or eu.navios.is_empty() else Tema.CARMIM_TINTA))
+	match _assunto:
+		"fora", "perto":
+			_viagens(m, eu, _assunto == "fora")
+		"comprar":
+			_navios_a_venda(m, eu)
+		"meus":
+			_os_meus_navios(m, eu)
+		_:
+			var v := _fala(m, "porto")
+			var aqui := m.massa_da_pov(_i)
+			var todos := Comercio.destinos(m, _i)
+			var fora := todos.filter(func(j: int) -> bool: return m.massa_da_pov(j) != aqui)
+			var perto := todos.filter(func(j: int) -> bool: return m.massa_da_pov(j) == aqui)
+			v.add_child(_diz("Leva-me para o outro lado do mar.", "fora", not fora.is_empty()))
+			v.add_child(_diz("Leva-me a outro porto desta terra.", "perto", not perto.is_empty()))
+			v.add_child(_diz("Quero comprar um navio.", "comprar"))
+			if not eu.navios.is_empty():
+				v.add_child(_diz("Trata dos meus navios.", "meus"))
+
+
+func _diz(txt: String, assunto: String, pode: bool = true) -> Button:
+	return Ui.resposta(Lingua.t(txt), func() -> void:
+		_assunto = assunto
+		refazer.call_deferred(), pode)
+
+
+func _voltar() -> void:
+	_corpo.add_child(_diz("Falemos de outra coisa.", ""))
+
+
+## O capitão estende o mapa: escolhe-se o porto no mapa ou na lista.
+func _viagens(m: Mundo, eu: Hoste, fora: bool) -> void:
+	var aqui := m.massa_da_pov(_i)
+	var ps := Comercio.destinos(m, _i).filter(func(j: int) -> bool: return (m.massa_da_pov(j) != aqui) == fora)
+	ps.sort_custom(func(a: int, b: int) -> bool: return Comercio.preco_passagem(m, _i, a) < Comercio.preco_passagem(m, _i, b))
+	var parte := func(j: int) -> void:
+		if eu.ouro >= Comercio.preco_passagem(m, _i, j) and Comercio.embarcar(m, _i, j):
+			fechar()
+			jogo.mapa.seguir = true
+			jogo.mapa.por_a_andar()
+	_fala(m, "porto", Lingua.t("Do outro lado há gente que fala esquisito e cozinha bem. Vou a estes portos. Aponta com o dedo.") if fora else Lingua.t("Por esta costa vou de olhos fechados. Já fui, uma vez. Aponta para onde queres."))
+	if not m.passagem.is_empty():
+		_corpo.add_child(ui._paragrafo(Lingua.t("Já tens uma viagem paga."), 16, Tema.CARMIM_TINTA))
+	var l := Ui.linha(16)
+	_corpo.add_child(l)
+	var realce := [-1]
+	var mp := Ui.mapinha(m, m.porta(_i), Vector2.INF, Vector2(520, 380), PackedVector2Array(), ps, parte, realce)
+	l.add_child(mp)
+	var v := Ui.coluna(4)
+	l.add_child(v)
+	for j: int in ps.slice(0, 11):
+		var c := Comercio.preco_passagem(m, _i, j)
+		var d := maxf(1.0, Pessoas.dias_de_mar(m, _i, j))
+		var b := Ui.resposta(Lingua.t(String(m.pov[j]["nome"])), func() -> void: parte.call(j), eu.ouro >= c and m.passagem.is_empty(), Lingua.t(String(Mundo.REINOS[int(m.pov[j]["lado"])]["nome"])), (Lingua.t("1 dia") if d < 1.5 else Lingua.t("%d dias") % roundi(d)) + "  ·  %d" % c, 440.0)
+		b.mouse_entered.connect(func() -> void:
+			realce[0] = j
+			mp.queue_redraw())
+		v.add_child(b)
+	_voltar()
+
+
+func _os_meus_navios(m: Mundo, eu: Hoste) -> void:
+	_fala(m, "porto", Lingua.t("Os navios vão contigo: esperam ao largo e embarcam-te em qualquer praia, desde que haja lugar para todos. Tens %d homens e %d lugares.") % [eu.homens(), eu.lugares()])
 	for n in eu.navios:
 		var t: Dictionary = Navios.TABELA[n["tipo"]]
 		var l := _linha()
@@ -522,13 +598,16 @@ func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 		l.add_child(_celula(Lingua.t("casco %d de %d") % [int(n["casco"]), int(t["casco"])], 140))
 		l.add_child(_bt(Lingua.t("Vender por %d") % int(int(t["ouro"]) * 0.5), func() -> void:
 			eu.ouro += int(int(t["ouro"]) * 0.5)
-			eu.navios.erase(n)))
+			eu.navios.erase(n), not n.get("alugado", false)))
 		_corpo.add_child(l)
 	var cc := Comercio.conserto(eu, m)
 	if cc > 0:
 		_corpo.add_child(_bt(Lingua.t("Consertar tudo por %d") % cc, func() -> void: Comercio.consertar(m), eu.ouro >= cc))
-	_passagens(m, eu)
-	_corpo.add_child(ui._cabecalho(Lingua.t("À venda")))
+	_voltar()
+
+
+func _navios_a_venda(m: Mundo, eu: Hoste) -> void:
+	_fala(m, "porto", Lingua.t("Navio próprio? Boa escolha: nunca mais tens dinheiro, mas tens para onde ir. Com lugar para todos, embarcas em qualquer praia."))
 	for tipo: String in Comercio.navios_de(m, _i):
 		var t2: Dictionary = Navios.TABELA[tipo]
 		var l2 := _linha()
@@ -543,33 +622,47 @@ func _porto(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
 		l2.add_child(v)
 		l2.add_child(_bt(Lingua.t("Comprar por %d") % Comercio.preco_navio(m, _i, tipo), func() -> void: Comercio.comprar_navio(m, _i, tipo), eu.ouro >= Comercio.preco_navio(m, _i, tipo) and eu.navios.size() < 6))
 		_corpo.add_child(l2)
+	_voltar()
 
 
-## Ir de barco sem ter barco: paga-se a viagem e o porto trata do resto.
-func _passagens(m: Mundo, eu: Hoste) -> void:
-	_corpo.add_child(ui._cabecalho(Lingua.t("Pedir transporte")))
-	_corpo.add_child(ui._paragrafo(Lingua.t("Os navios do porto levam a companhia inteira a outro porto, também ao outro continente. O preço depende da distância e de quantos são."), 15))
-	var aqui := m.massa_da_pov(_i)
-	var todos := Comercio.destinos(m, _i)
-	if todos.is_empty():
-		_corpo.add_child(ui._paragrafo(Lingua.t("Não há navios para lado nenhum enquanto estiveres em guerra com toda a gente."), 15))
-	for outro: bool in [true, false]:
-		var ps := todos.filter(func(j: int) -> bool: return (m.massa_da_pov(j) != aqui) == outro)
-		if ps.is_empty():
-			continue
-		_corpo.add_child(Ui.texto(Lingua.t("Do outro lado do mar" if outro else "Nesta mesma terra"), 16, Tema.CARMIM_TINTA, Tema.texto_forte))
-		var g := HFlowContainer.new()
-		_corpo.add_child(g)
-		for j: int in ps:
-			var c := Comercio.preco_passagem(m, _i, j)
-			g.add_child(Ui.botao("%s · %d" % [Lingua.t(String(m.pov[j]["nome"])), c], func() -> void:
-				if Comercio.embarcar(m, _i, j):
-					fechar()
-					jogo.mapa.seguir = true
-					jogo.mapa.por_a_andar(), eu.ouro >= c and m.passagem.is_empty(), (Lingua.t("Fica noutra terra, do outro lado do mar.") if outro else Lingua.t("Na mesma terra, por mar.")) + " " + Lingua.t(String(Mundo.REINOS[int(m.pov[j]["lado"])]["nome"])), "sailboat" if outro else ""))
+## Cavalos, mulas e bombardas: o que se leva atrás decide quanto se anda.
+func _estabulo(m: Mundo, _p: Dictionary, eu: Hoste) -> void:
+	_fala(m, "estabulo")
+	for k: String in Comercio.COMBOIO:
+		var t: Dictionary = Comercio.COMBOIO[k]
+		var tem := int(eu.comboio.get(k, 0))
+		var c := Comercio.preco_comboio(m, _i, k)
+		var cx := Ui.caixa("", 12.0, 6.0)
+		_corpo.add_child(cx)
+		var l := Ui.linha(14)
+		cx.add_child(l)
+		l.add_child(Ui.icone(String(t["ic"]), 44.0, Tema.CARMIM_TINTA))
+		var v := Ui.coluna(1)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_child(v)
+		v.add_child(Ui.texto("%s · %s" % [Lingua.t(String(t["nome"])), Lingua.t("tens %d") % tem], 20, Tema.OSSO, Tema.pixel))
+		v.add_child(Ui.par(Lingua.t(String(t["faz"])), 15, Tema.CLARO))
+		for n: int in ([1, 5, 20] if k != "bombardas" else [1]):
+			l.add_child(_bt("+%d · %d" % [n, c * n], func() -> void: Comercio.comprar_comboio(m, _i, k, n), eu.ouro >= c * n and tem + n <= int(t["max"])))
+		l.add_child(_bt(Lingua.t("Vender 1"), func() -> void: Comercio.vender_comboio(m, _i, k), tem > 0))
+	_corpo.add_child(ui._cabecalho(Lingua.t("A tua passada")))
+	_corpo.add_child(passada(eu))
+
+
+## A velocidade da companhia e de que é feita.
+static func passada(eu: Hoste) -> Control:
+	var l := HFlowContainer.new()
+	l.add_theme_constant_override("h_separation", 14)
+	var v := eu.velocidade()
+	l.add_child(Ui.texto(Lingua.t("Velocidade: %d") % roundi(v), 18, Tema.CARMIM_TINTA, Tema.texto_forte))
+	for p: Array in eu.passada():
+		var x := roundi(float(p[1]) * 100.0)
+		l.add_child(Ui.texto("%s %s%d%%" % [Lingua.t(String(p[0])), "+" if x > 0 else "−", absi(x)], 15, Tema.BOM if x > 0 else Tema.MAU, Tema.texto_medio))
+	return l
 
 
 func _trabalhos(m: Mundo, _p: Dictionary, _eu: Hoste) -> void:
+	_fala(m, "trabalhos")
 	if not m.trabalho.is_empty():
 		_corpo.add_child(ui._paragrafo(Lingua.t("Já tens um trabalho em mãos: ") + Trabalhos.descrever(m, m.trabalho), 16))
 		_corpo.add_child(_bt(Lingua.t("Desistir do trabalho"), func() -> void:
@@ -597,32 +690,23 @@ func _anuncio(onde: Container, m: Mundo, t: Dictionary) -> void:
 	var tit := Ui.texto(Lingua.t(String(Trabalhos.NOMES[t["tipo"]])), 24, Tema.CARMIM_TINTA, Tema.pixel)
 	tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(tit)
-	if t["tipo"] in ["caca", "resgate"]:
-		v.add_child(Ui.soldados("levas" if t["tipo"] == "caca" else "lanceiros", 9, Vector2(290, 112), 5))
-	elif t["tipo"] == "escolta":
-		v.add_child(Ui.soldados("cavalaria", 0, Vector2(290, 112), 3))
+	# o papel traz um mapa: de onde estás até onde é preciso ir
+	var aqui := m.porta(_i)
+	var alvo := Trabalhos.onde(m, t)
+	if t["tipo"] == "resgate":
+		alvo = Vector2(t["x"], t["y"])
+	if alvo != Vector2.INF:
+		var cam := m.caminho(aqui, alvo, Mundo._terra_g) if TerrenoMundo.massa(aqui.x, aqui.y) == TerrenoMundo.massa(alvo.x, alvo.y) else PackedVector2Array()
+		v.add_child(Ui.mapinha(m, aqui, alvo, Vector2(290, 140), cam))
 	else:
-		var q := Quadro.new()
-		q.custom_minimum_size = Vector2(290, 112)
-		q.clip_contents = true
-		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var im := Mapa.tex(String(m.pov[int(t["para"] if t["tipo"] == "entrega" else t["de"])]["modelo"]))
-		var grande: String = Trabalhos.ICONES[t["tipo"]]
-		q.pintor = func(ci: Control) -> void:
-			for y in range(0, 112, 4):
-				ci.draw_rect(Rect2(0, y, 290, 4), Color("5f86a8").lerp(Color("f0d9a0"), y / 100.0))
-			ci.draw_rect(Rect2(0, 78, 290, 34), Color("7c8a4a"))
-			var tam := im.get_size() * minf(270.0 / im.get_width(), 100.0 / im.get_height())
-			ci.draw_texture_rect(im, Rect2(Vector2(145.0 - tam.x / 2.0, 108.0 - tam.y), tam), false, Color.WHITE if t["tipo"] == "entrega" else Color(1, 1, 1, 0.35))
-			if t["tipo"] != "entrega":
-				Ui.desenhar_icone(ci, grande, Rect2(108, 19, 74, 74), Color("2a1509"))
-			ci.draw_rect(Rect2(1, 1, 288, 110), Color("2a1509"), false, 3.0)
-			ci.draw_rect(Rect2(4, 4, 282, 104), Color("c99532"), false, 2.0)
-		v.add_child(q)
+		v.add_child(Ui.soldados("levas", 9, Vector2(290, 140), 5))
 	var tx := Ui.par(Trabalhos.descrever(m, t), 15)
-	tx.custom_minimum_size = Vector2(290, 92)
+	tx.custom_minimum_size = Vector2(290, 0)
 	v.add_child(tx)
+	var cm := Ui.par(Trabalhos.como(m, t, aqui), 14, Tema.CARMIM_TINTA)
+	cm.custom_minimum_size = Vector2(290, 0)
+	cm.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(cm)
 	var l := Ui.linha(8)
 	v.add_child(l)
 	l.add_child(Ui.icone("two-coins", 30.0, Color("b8801e")))
@@ -642,6 +726,7 @@ static func rumo(v: Vector2) -> String:
 
 func _senhor(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 	var r := int(p["lado"])
+	_fala(m, "senhor")
 	var nome := Lingua.t(String(Mundo.REINOS[r]["nome"]))
 	var inimigos: Array[String] = []
 	for o in range(1, 8):

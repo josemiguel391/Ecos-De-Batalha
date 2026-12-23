@@ -55,6 +55,7 @@ func _ready() -> void:
 	mapa.governar.connect(func(i: int) -> void: interface.painel_mapa.cidade.abrir(i, true))
 	mapa.aviso.connect(func(t: String, _l: int) -> void: interface._avisar(t))
 	campo.som.connect(som.tocar_em)
+	campo.golpe_dado.connect(som.golpe)
 	interface.ligar(self, campo)
 	naval = CampoNaval.new()
 	add_child(naval)
@@ -251,6 +252,7 @@ func ir_para_mapa() -> void:
 	_castigo_de_sair()
 	guardar_campanha()
 	_mostrar_mapa(true)
+	Figuras.vestir_companhia(Brasao.de(mundo))
 	mapa.preparar(mundo)
 	interface.mostrar_mapa()
 	if _fotos == null:
@@ -283,6 +285,7 @@ func batalha_do_mapa() -> void:
 	mundo.em_batalha = mundo.dif == 2
 	guardar_campanha()
 	estado = "batalha"
+	c["brasao"] = Brasao.de(mundo)
 	campo.preparar(c, {"dificuldade": mundo.dif, "semente": semente}, false)
 	interface.mostrar_batalha(true)
 	if not bool(campo.b.dif["ordens_em_pausa"]):
@@ -327,6 +330,7 @@ func _resultado_no_mundo(vencedor: int) -> void:
 			elif u.estado == Unidade.FORA:
 				resta = 0 if u.destruida else roundi(u.homens * 0.6)
 			h.unidades[int(spec["ref"])]["homens"] = maxi(0, resta)
+	mundo.gloria["estandartes"] = int(mundo.gloria.get("estandartes", 0)) + int(b.estandartes[0])
 	mundo.em_batalha = false
 	if not b.fera.is_empty():
 		mundo.encontro["dragao"] = float(b.fera["vida"])

@@ -56,7 +56,11 @@ No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, �
 - **Cercos:** na janela de uma cidade, "Cerco": faz escadas, aríete e trabucos, espera pela fome ou assalta. No assalto só se entra pela porta, pelas escadas e pelas brechas. Se te cercarem uma terra, escolhes o que sacrificar.
 - **Assaltos:** a muralha tem volume e é diferente em cada povo. O aríete anda até à porta e arromba-a, a torre e as escadas encostam e a tropa sobe, os trabucos atiram pedras e abrem mais uma brecha.
 - **Vida na cidade** (duplo clique numa cidade tua, "Daily life"): a Grande Fogueira ao meio e três anéis de lotes. Constróis, distribuis gente, juntas comida e lenha para o inverno, decides casos, fazes promessas. Se a zanga chegar ao fim, perdes a cidade.
-- **Trabalhos, cartas, poderes, crónica e passagens** (0.8): as regras estão em trabalhos.gd, cartas.gd, poderes.gd, cronica.gd e comercio.gd (`embarcar`). O que o jogador tem em mãos junta-se em objetivos.gd, e o tutorial está em guia.gd (mapa) e aulas.gd (primeira batalha). O ritmo do mapa é `Mapa.RITMO` (horas por segundo) e `Mundo.MARCHA`; o da batalha é `Campo.RITMO`.
+- **Trabalhos, cartas, poderes, crónica e passagens** (0.8): as regras estão em trabalhos.gd, cartas.gd, poderes.gd, cronica.gd e comercio.gd (`embarcar`). O que o jogador tem em mãos junta-se em objetivos.gd, e o tutorial está em guia.gd (mapa) e aulas.gd (primeira batalha). O ritmo da batalha é `Campo.RITMO`.
+- **A estrada, o rival e a fogueira** (0.9): `estrada.gd` tem as cenas à beira do caminho (as que estão no mapa em `m.beira`, a que decorre em `m.cena`; enquanto há cena o tempo não passa), os duelos e quem persegue a companhia. `rival.gd` é o Valdemar Corvo e `acampamento.gd` as noites. Uma cena nova é uma entrada em `Estrada.C`, um ramo em `Estrada.cena()` e o desenho em `Gente.CENAS`. Quem mostra é `painel_cena.gd`. `direcoes.gd` explica como se chega aos sítios e `pessoas.gd` é quem fala em cada povoação.
+- **Quem anda no mapa:** `gente.gd` (só se vê, não muda regras). Os campos longe das terras saem de `ferramentas/fazer_quintas.gd`, que se corre depois de `mundo.py`; a cor das leiras está em `lavoura.gdshaderinc`, usada no mapa e no campo de batalha.
+- **Estandarte:** `brasao.gd` pinta-o, `painel_brasao.gd` é a oficina. A cor das túnicas troca-se no `nitido.gdshader` (batalha) e em `Brasao.vestir` (mapa): tudo o que for do azul da companhia muda.
+- **Ritmo do mapa:** `Opcoes.dia` são os minutos de um dia; `Opcoes.acertar_dia()` acerta `Mapa.ritmo` e `Mundo.marcha` para a companhia andar sempre ao mesmo passo no ecrã. O dragão só acorda com `Dragao.chamar`, depois de cumprir `Dragao.condicoes`.
 - **Fronteiras:** `python3 ferramentas/fronteiras.py` dá cada quadrado do mapa à povoação mais perto a pé. Quem manda nela manda no quadrado, por isso as fronteiras mudam com as guerras.
 - **Saber** (F4): três árvores (técnica, cultura, governo). **Leis** (F5): aguentar, e depois ordem ou fé. **Heróis** (F1): os dez companheiros têm nome, feitio e três habilidades, e podem governar cidades.
 - **Eleições em Serenna:** compra votos nos cinco bairros e chega a doge. **Cartas de corso:** Porto Fortuna paga por cada navio do reino que escolheres.
@@ -91,8 +95,9 @@ scripts/
   jogo/                    O QUE SE VÊ.
     principal.gd             menu → instruções → batalha → resultado; guarda a crónica
     campo.gd                 a câmara, o desenho do campo e o rato → ordens
-    tropa.gd                 cada soldado como boneco: anda, bate-se, cai, foge
-    figuras.gd               os bonecos em pixel art, feitos de mapas de texto          ← mudar o aspeto aqui
+    tropa.gd                 cada soldado como boneco: escolhe um par, golpeia, apara, cai, foge
+    lutador.gd               os bonecos da batalha: 36 poses em três vistas (imagens/luta, feitas por scripts/testes/fazer_lutadores.gd)
+    figuras.gd               os bonecos do mapa e as peças de roupa, em mapas de texto   ← mudar o aspeto aqui
     chao.gd + chao.gdshader  o chão: erva, colinas, mata, rio
     interface.gd             menu, painéis, ajuda, resultado
     som.gd                   ambiente, barulho da luta, trompas
@@ -100,7 +105,7 @@ scripts/
     moldura.gd, quadro.gd    a janela em livro ou em vitral, e as áreas pintadas à mão
     pecas_ui.gd              lacres, medalhas, retratos, iniciais, barras, botões
   testes/                  ferramentas para quem desenvolve (não fazem parte do jogo)
-sons/                      os sons, feitos por síntese (ferramentas/gerar_sons.py). Troca um .wav pelo teu com o mesmo nome.
+sons/                      os sons. O ambiente é síntese (ferramentas/gerar_sons.py); o corpo a corpo é montado de gravações CC0 (ferramentas/montar_sons.py, correr depois). Troca um .wav pelo teu com o mesmo nome.
 fontes/                    Uncial Antiqua, Almendra, Alegreya, Texturina, Grenze Gotisch e Alegreya Sans, todas OFL
                            os ícones da interface são de game-icons.net (CC BY 3.0): autores em fontes/CREDITOS-ICONES.txt
 docs/design.md             o documento de design do jogo inteiro

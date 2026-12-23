@@ -9,7 +9,27 @@ const DESCANSO := 70.0
 
 
 static func novo(m: Mundo) -> Dictionary:
-	return {"fase": "dorme", "x": COVIL.x, "y": COVIL.y, "alvo": -1, "vida": 100.0, "prox": 24.0 * m.rng.randf_range(95.0, 125.0), "hoste": -1, "fogo": -99.0}
+	return {"fase": "dorme", "x": COVIL.x, "y": COVIL.y, "alvo": -1, "vida": 100.0, "prox": 0.0, "hoste": -1, "fogo": -99.0}
+
+
+## O que é preciso para o dragão se interessar por ti.
+static func condicoes(m: Mundo) -> Array:
+	return [
+		{"txt": m.L("Vencer 15 batalhas"), "tem": m.vencidas, "de": 15},
+		{"txt": m.L("Ter duas terras tuas"), "tem": Cidades.minhas(m).size(), "de": 2},
+		{"txt": m.L("Visitar os Ossos de Vharn"), "tem": 1 if m.visitas.has("Ossos de Vharn") else 0, "de": 1},
+		{"txt": m.L("Chegar ao dia 60"), "tem": m.dia(), "de": 60},
+	]
+
+
+static func pronto(m: Mundo) -> bool:
+	return m.dragao.get("fase", "") == "dorme" and condicoes(m).all(func(c: Dictionary) -> bool: return int(c["tem"]) >= int(c["de"]))
+
+
+## O corno soou: três dias, e ele acorda.
+static func chamar(m: Mundo) -> void:
+	m.dragao["fase"] = "sinais"
+	m.dragao["prox"] = m.hora + 24.0 * 3.0
 
 
 static func acordado(m: Mundo) -> bool:
@@ -22,11 +42,10 @@ static func hora(m: Mundo, dt: float) -> void:
 		return
 	match String(d["fase"]):
 		"dorme":
-			var cedo: bool = m.visitas.has("Ossos de Vharn") and m.dia() > 80 or Desastres.erupcao(m) > 0.0 and m.dia() > 85
-			if m.hora > float(d["prox"]) or cedo:
-				d["fase"] = "sinais"
-				d["prox"] = m.hora + 24.0 * 3.0
-				m._ev({"tipo": "dragao", "ic": "dragon-head", "lado": 1, "texto": m.L("Os pastores dizem que os Ossos de Vharn estão quentes, e que à noite alguma coisa respira lá em baixo.")})
+			# não acorda sozinho: é preciso ser alguém, ir lá, e soprar no corno
+			if pronto(m) and not m.gloria.get("ossos_quentes", false):
+				m.gloria["ossos_quentes"] = true
+				m._ev({"tipo": "dragao", "ic": "dragon-head", "lado": 1, "grande": true, "texto": m.L("Os pastores dizem que os Ossos de Vharn estão quentes, e que à noite alguma coisa respira lá em baixo. Dizem também que perguntam por ti.")})
 		"sinais":
 			if m.hora > float(d["prox"]):
 				d["fase"] = "pousa"

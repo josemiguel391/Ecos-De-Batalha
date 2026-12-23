@@ -34,6 +34,10 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _novo()
 		"livro":
 			await _livro()
+		"montra":
+			await _montra()
+		"vivo":
+			await _vivo()
 		"novidades":
 			await _novidades()
 		"correr":
@@ -882,6 +886,12 @@ func _correr() -> void:
 			for _k in 40:
 				if m.encontro.is_empty():
 					m.passo(0.25)
+		for _c in 12:
+			if not m.cena.is_empty():
+				var ops: Array = Estrada.cena(m)["op"]
+				(ops[m.rng.randi() % ops.size()]["faz"] as Callable).call()
+		if volta % 3 == 0 and Acampamento.pode(m):
+			Acampamento.montar(m)
 		if not m.encontro.is_empty():
 			pm._enc.visible = false
 			m.resolver_sem_batalha()
@@ -1164,3 +1174,162 @@ func _livro() -> void:
 	await _espera(1.0)
 	await _foto("l_batalha2")
 	Opcoes.aula_feita = true
+
+
+## O mundo vivo: campos, estradas com gente, encontros, o rival, o duelo e a noite à fogueira.
+func _vivo() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var mp := jogo.mapa
+	var pm := jogo.interface.painel_mapa
+	var eu := m.jogador()
+	mp.pausa = true
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	m._ver(0.0)
+	mp._tex_exp = []
+	for h in m.hostes:
+		h.a_vista = true
+	m.hora = 34.0
+	var qs := Quintas.CAMPOS
+	for k in mini(5, qs.size()):
+		var l := qs[(k * 23 + 3) % qs.size()]
+		await _ir(l.x, l.y, 3 if k < 3 else 2)
+		await _foto("w_campo_%d" % k)
+	await _ir(eu.x, eu.y, 3)
+	m.gloria["cao"] = "Bolota"
+	eu.comboio = {"cavalos": 4, "mulas": 3, "bombardas": 1}
+	var t0 := Time.get_ticks_usec()
+	for _r in 50:
+		var lx: Array[Dictionary] = []
+		mp.gente.juntar(lx, Rect2(mp._canto.x, mp._canto.y / Mapa.KY, mp._vis_tam.x, mp._vis_tam.y / Mapa.KY).grow(70.0), 1.0)
+	print("juntar a gente: %d us" % ((Time.get_ticks_usec() - t0) / 50.0))
+	for id: String in Estrada.C:
+		m.beira.clear()
+		m.beira.append({"id": id, "x": eu.x + 170.0, "y": eu.y + 20.0, "ate": 9999.0})
+		m.cena = {"id": id, "p": "ini"} if id in ["duelo", "circo", "cao", "boda"] else {}
+		await _espera(0.9)
+		await _foto("w_b_" + id)
+	m.beira.clear()
+	m.cena = {"id": "duelo", "p": "ini"}
+	Estrada.desafiar(m, "cavaleiro", 15, m.L(Estrada.C["duelo"]["nome"]), 0.0)
+	await _espera(0.5)
+	await _foto("w_duelo_0")
+	Estrada.responder(m, int(m.cena["vai"]))
+	for k3 in 5:
+		await _espera(0.22)
+		await _foto("w_duelo_%d" % (k3 + 1))
+	m.cena = {"id": "corno", "p": "ini"}
+	await _espera(0.6)
+	await _foto("w_corno")
+	m.cena = {"id": "rival_ola", "p": "ini"}
+	await _espera(1.4)
+	await _foto("w_rival")
+	m.cena = {}
+	Rival.aparecer(m)
+	m.encontro = {"a": eu.id, "b": int(m.rival["hoste"]), "quem": 1, "mar": false}
+	await _espera(1.4)
+	await _foto("w_rival_enc")
+	m.recuar()
+	pm._enc.visible = false
+	m.hora = 24.0 * 3.0 + 21.0
+	for id2: String in ["brites", "tome", "inacia", "gil", "ursel", "xica"]:
+		if m.herois.has(id2):
+			m.herois[id2]["ca"] = true
+	await _espera(0.5)
+	await _foto("w_noite")
+	m.cena = {}
+	pm.acampar()
+	await _espera(0.8)
+	await _foto("w_fogueira")
+	m.cena = {}
+	pm.brasao.abrir()
+	await _espera(0.6)
+	await _foto("w_brasao_0")
+	pm.brasao.b = {"div": "esquartelado", "c1": 5, "c2": 6, "fig": "griffin-symbol", "c3": 8}
+	pm.brasao._refazer()
+	await _espera(0.5)
+	await _foto("w_brasao_1")
+	m.gloria["brasao"] = pm.brasao.b.duplicate()
+	Figuras.vestir_companhia(pm.brasao.b)
+	pm.brasao.fechar()
+	Cidades.tomar(m, m.pov_de("Vale Fundo"))
+	m.hora += 14.0
+	await _espera(0.5)
+	await _foto("w_brasao_mapa")
+	pm.reino._folha = 0
+	pm.reino.abrir("cronica")
+	await _espera(0.5)
+	await _foto("w_capa")
+	pm.reino.fechar()
+	for tt: String in ["lanceiros", "lanceiros", "pesada", "arqueiros", "cavalaria"]:
+		eu.unidades.append({"tipo": tt, "nome": Tipos.de(tt).nome, "homens": 90, "max": 90})
+	eu.unidades[0]["homens"] = 10
+	Rival.aparecer(m)
+	m.encontro = {"a": eu.id, "b": int(m.rival["hoste"]), "quem": 1, "mar": false}
+	jogo.batalha_do_mapa()
+	await _espera(1.0)
+	jogo.campo.comecar()
+	await _espera(14.0)
+	await _foto("w_batalha")
+	return
+	await _espera(0.8)
+	await _foto("w_fogueira")
+
+
+## Imagens para mostrar o jogo: a luta de perto, com estandarte próprio, e o mundo a mexer.
+func _montra() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var mp := jogo.mapa
+	var eu := m.jogador()
+	m.gloria["sem_guia"] = true
+	m.gloria["brasao"] = {"div": "esquartelado", "c1": 5, "c2": 6, "fig": "griffin-symbol", "c3": 8}
+	Figuras.vestir_companhia(m.gloria["brasao"])
+	for h in m.hostes:
+		h.a_vista = h.lado == 0
+	m.explorado.fill(255)
+	mp._tex_exp = []
+	for tt: String in ["lanceiros", "lanceiros", "pesada", "pesada", "arqueiros", "cavalaria"]:
+		eu.unidades.append({"tipo": tt, "nome": Tipos.de(tt).nome, "homens": Tipos.de(tt).homens, "max": Tipos.de(tt).homens})
+	m.gloria["cao"] = "Bolota"
+	eu.comboio = {"cavalos": 0, "mulas": 3, "bombardas": 1}
+	m.hora = 34.0
+	mp.pausa = true
+	m.beira.append({"id": "circo", "x": eu.x + 210.0, "y": eu.y - 60.0, "ate": 9999.0})
+	await _ir(eu.x + 90.0, eu.y - 60.0, 3)
+	await _espera(1.0)
+	await _foto("m_mapa")
+	m.beira.clear()
+	var h2 := m.nova_hoste(1, "Hoste de Korvath", eu.x + 30.0, eu.y, [["general", 0, 18], ["pesada", 0, 84], ["lanceiros", 0, 96], ["lanceiros", 0, 96], ["arqueiros", 0, 64], ["pesada", 0, 84]])
+	m.encontro = {"a": eu.id, "b": h2.id, "quem": 1, "mar": false}
+	jogo.batalha_do_mapa()
+	await _espera(1.0)
+	var c := jogo.campo
+	if not c.b.comecou:
+		c.comecar()
+	c.zoom = 3
+	c._ajustar_ecra()
+	for u in c.b.unidades:
+		if u.lado == 0 and not u.atira and not u.e_general:
+			var melhor: Unidade = null
+			for e in c.b.unidades:
+				if e.lado == 1 and (melhor == null or Batalha.dist(u, e) < Batalha.dist(u, melhor)):
+					melhor = e
+			c.b.mandar_atacar(u, melhor.id)
+	c.velocidade = 4.0
+	var n := 0
+	for _k in 60:
+		await _espera(1.0)
+		var foco: Unidade = null
+		for u2 in c.b.unidades:
+			if u2.lado == 0 and u2.em_luta() if u2.has_method("em_luta") else (u2.lado == 0 and u2.tipo.chave == "pesada"):
+				foco = u2
+				break
+		if foco != null:
+			c.centrar_em(foco)
+		if _k % 5 == 4:
+			await _foto("m_luta_%02d" % n)
+			n += 1
+		if c.b.acabou:
+			break

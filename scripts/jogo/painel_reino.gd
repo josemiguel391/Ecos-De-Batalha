@@ -933,6 +933,22 @@ func _vira(txt: String, d: int, ic: String) -> Button:
 
 
 func _capa(c: VBoxContainer, m: Mundo) -> void:
+	var lb := Ui.linha(16)
+	lb.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_child(lb)
+	var es := Quadro.new()
+	es.custom_minimum_size = Vector2(80, 96)
+	es.pintor = func(ci: Control) -> void: ci.draw_texture_rect(Brasao.textura(Brasao.de(m), 40, 48, "escudo"), Rect2(0, 0, 80, 96), false)
+	es.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	lb.add_child(es)
+	var vb := Ui.coluna(4)
+	vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lb.add_child(vb)
+	vb.add_child(Ui.botao(Lingua.t("Mudar o estandarte"), func() -> void:
+		fechar()
+		jogo.interface.painel_mapa.brasao.abrir(), true, "", "flag-objective"))
+	var ne := int(m.gloria.get("estandartes", 0))
+	vb.add_child(Ui.texto(Lingua.t("%d estandartes tomados ao inimigo") % ne if ne != 1 else Lingua.t("1 estandarte tomado ao inimigo"), 15, Tema.CINZA, Tema.texto_medio))
 	var t := Ui.par(Lingua.t("A crónica da companhia"), 38, Tema.CARMIM_TINTA)
 	t.add_theme_font_override("font", Tema.pixel)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

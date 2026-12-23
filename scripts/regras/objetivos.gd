@@ -13,7 +13,9 @@ static func lista(m: Mundo) -> Array:
 		var pp := int(m.passagem["para"])
 		out.append({"id": "passagem", "ic": "sailboat", "tit": m.L("Em viagem"), "txt": m.L("Os navios levam-te a %s. Não tens de fazer nada: aproveita a vista.") % m.L(m.pov[pp]["nome"]), "onde": Vector2.INF})
 	if not m.trabalho.is_empty():
-		out.append({"id": "trabalho", "ic": "scroll-quill", "tit": m.L(Trabalhos.NOMES[m.trabalho["tipo"]]), "txt": Trabalhos.descrever(m, m.trabalho), "onde": Trabalhos.onde(m, m.trabalho)})
+		out.append({"id": "trabalho", "ic": "scroll-quill", "tit": m.L(Trabalhos.NOMES[m.trabalho["tipo"]]), "txt": Trabalhos.descrever(m, m.trabalho), "como": _como(m), "onde": Trabalhos.onde(m, m.trabalho)})
+	if Dragao.pronto(m) and m.gloria.get("ossos_quentes", false):
+		out.append({"id": "dragao", "ic": "dragon-head", "tit": m.L("Alguma coisa respira"), "txt": m.L("Vai aos Ossos de Vharn e sopra no corno, se te atreves. O dragão só acorda se fores tu a chamá-lo."), "onde": Dragao.COVIL})
 	for p: Dictionary in m.promessas:
 		if p["t"] == "convite":
 			out.append({"id": "palavra", "ic": "lyre", "tit": m.L("Um convite"), "txt": m.L("Estão à tua espera em %s. Faltam %d dias.") % [m.L(m.pov[int(p["i"])]["nome"]), int(p["ate"]) - m.dia() + 1], "onde": m.porta(int(p["i"]))})
@@ -48,10 +50,22 @@ static func longe(m: Mundo, s: Vector2) -> String:
 	var v := s - Vector2(eu.x, eu.y)
 	if v.length() < 260.0:
 		return m.L("é aqui")
-	var dias := v.length() * 1.25 / (eu.velocidade() * Mundo.MARCHA * 24.0)
+	var dias := v.length() * 1.25 / (eu.velocidade() * Mundo.marcha * 24.0)
 	var quanto := m.L("menos de um dia") if dias < 0.8 else (m.L("um dia") if dias < 1.5 else m.L("%d dias") % roundi(dias))
 	return m.L("a %s · %s") % [rumo(v), quanto]
 
 
 static func rumo(v: Vector2) -> String:
 	return Lingua.t(["leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste", "norte", "nordeste"][posmod(roundi(v.angle() / (TAU / 8.0)), 8)])
+
+
+## As direções custam contas: só se refazem quando a companhia muda de sítio.
+static var _como_chave := []
+static var _como_txt := ""
+static func _como(m: Mundo) -> String:
+	var eu := m.jogador()
+	var ch := [m.trabalho.get("tipo"), m.trabalho.get("feito", false), m.trabalho.get("de"), m.trabalho.get("para", -1), roundi(eu.x / 700.0), roundi(eu.y / 700.0), eu.carga.get(m.trabalho.get("bem", ""), 0)]
+	if ch != _como_chave:
+		_como_chave = ch
+		_como_txt = Trabalhos.como(m, m.trabalho, Vector2(eu.x, eu.y))
+	return _como_txt
