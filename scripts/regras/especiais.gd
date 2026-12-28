@@ -11,7 +11,7 @@ const E := {
 	"escorpiao": {"nome": "Por baixo", "faz": "Mete-se na terra e sai debaixo dos pés do inimigo. O veneno vem com ele.", "cada": 28.0, "prep": 0.9, "vai": 1.4, "fica": 0.7, "alc": 340.0, "cor": "f060a8"},
 	"leao": {"nome": "Rugido de pedra", "faz": "Ruge para a frente. Quem o ouve perde a vontade de lutar, e os teus ganham-na.", "cada": 27.0, "prep": 0.8, "vai": 0.0, "fica": 1.3, "alc": 250.0, "cor": "f878b0"},
 	"grifo": {"nome": "Voo picado", "faz": "Levanta voo e cai em cima de quem escolheres. É bom contra arqueiros.", "cada": 26.0, "prep": 0.6, "vai": 1.2, "fica": 0.6, "alc": 420.0, "cor": "f4c850"},
-	"lobo": {"nome": "O uivo", "faz": "Uiva para a lua. Durante 12 segundos bate duas vezes mais depressa, e os inimigos perto dele têm medo.", "cada": 30.0, "prep": 0.7, "vai": 0.0, "fica": 1.1, "alc": 200.0, "cor": "fcc452"},
+	"lobo": {"nome": "O uivo", "faz": "Uiva para a lua. Durante 12 segundos bate muito mais depressa, e os inimigos perto dele têm medo.", "cada": 30.0, "prep": 0.7, "vai": 0.0, "fica": 1.1, "alc": 200.0, "cor": "fcc452"},
 	"cogumelo": {"nome": "Sesta", "faz": "Enche o ar de esporos à volta dele. Quem lá estiver adormece em pé durante 8 segundos.", "cada": 28.0, "prep": 0.9, "vai": 0.0, "fica": 0.9, "alc": 140.0, "cor": "98e44c"},
 }
 const SOZINHO := 14.0                   ## segundos sem ordens até um dos teus decidir por si
@@ -145,7 +145,7 @@ static func passo(b: Batalha, u: Unidade) -> void:
 		onde = u.esp_de.lerp(u.esp_para, g * g * (3.0 - 2.0 * g) if ch == "grifo" else g)
 		if g < 1.0 and ch in ["grifo", "escorpiao"]:
 			u.fora_ate = b.tempo + 0.1                       # no ar ou debaixo da terra, ninguém lhe chega
-		if ch == "minotauro" and g < 1.0 and _area(b, u, onde + rumo * 14.0, 40.0, Vector2(6.0, 10.0), 18.0, "Passou-lhes um touro por cima") > 0:
+		if ch == "minotauro" and g < 1.0 and _area(b, u, onde + rumo * 14.0, 40.0, Vector2(4.0, 7.0), 18.0, "Passou-lhes um touro por cima") > 0:
 			b._ev({"tipo": "pisada", "u": u.id, "lado": u.lado, "x": onde.x, "y": onde.y, "bicho": ch})
 	u.x = onde.x
 	u.y = onde.y
@@ -173,7 +173,7 @@ static func passo(b: Batalha, u: Unidade) -> void:
 			for i: int in u.esp_ja:
 				b.unidades[i].veneno = maxf(b.unidades[i].veneno, 13.0)
 		"grifo":
-			_area(b, u, onde, 48.0, Vector2(7.0, 11.0), 17.0, "Caiu-lhes um bicho em cima")
+			_area(b, u, onde, 48.0, Vector2(5.0, 8.0), 17.0, "Caiu-lhes um bicho em cima")
 		"leao":
 			for e in b.vivas:
 				var d := Vector2(e.x - u.x, e.y - u.y)

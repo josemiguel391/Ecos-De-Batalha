@@ -110,7 +110,7 @@ static func passo(b: Batalha, dt: float) -> void:
 				Especiais.passo(b, u)
 				continue
 			Especiais.pensar(b, u)
-		u.pisa -= dt * (2.0 if u.furia_ate > b.tempo else 1.0)
+		u.pisa -= dt * (1.7 if u.furia_ate > b.tempo else 1.0)
 		if ch == "troll" and u.homens < u.homens_max:
 			u.gota += dt * 0.45
 			if u.gota >= 1.0:
