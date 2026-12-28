@@ -632,7 +632,7 @@ func _fazer_hud() -> void:
 
 	# barra de cima
 	var barra := PanelContainer.new()
-	barra.add_theme_stylebox_override("panel", Tema.papel(6.0, 0.0, true))
+	barra.add_theme_stylebox_override("panel", Tema.vidro(14.0, 4.0))
 	col.add_child(barra)
 	var hb := HBoxContainer.new()
 	barra.add_child(hb)
@@ -694,7 +694,7 @@ func _fazer_hud() -> void:
 	meio.add_child(_espaco())
 	# à direita: as ordens que já foram dadas
 	_ordens = PanelContainer.new()
-	_ordens.add_theme_stylebox_override("panel", Tema.papel(2.0, 4.0, true))
+	_ordens.add_theme_stylebox_override("panel", Tema.vidro(12.0, 8.0))
 	_ordens.custom_minimum_size = Vector2(330, 0)
 	_ordens.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_ordens.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -719,7 +719,7 @@ func _fazer_hud() -> void:
 	_painel = PanelContainer.new()
 	_painel.custom_minimum_size = Vector2(440, 0)
 	_painel.size_flags_vertical = Control.SIZE_SHRINK_END
-	_painel.add_theme_stylebox_override("panel", Tema.papel(4.0, 2.0))
+	_painel.add_theme_stylebox_override("panel", Tema.vidro(16.0, 12.0))
 	baixo.add_child(_painel)
 	var pc := VBoxContainer.new()
 	pc.add_theme_constant_override("separation", 7)
@@ -836,7 +836,7 @@ func _fazer_hud() -> void:
 
 	# por cima: estado da pausa, avisos e a etiqueta que segue o rato
 	_pilula = PanelContainer.new()
-	_pilula.add_theme_stylebox_override("panel", Tema.papel(6.0, 3.0, true))
+	_pilula.add_theme_stylebox_override("panel", Tema.vidro(12.0, 6.0))
 	_pilula.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pilula_txt = _rotulo("", 15, Tema.CARMIM_TINTA, Tema.texto_forte)
 	_pilula.add_child(_pilula_txt)
@@ -847,7 +847,7 @@ func _fazer_hud() -> void:
 	_aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	raiz.add_child(_aviso)
 	_dica = PanelContainer.new()
-	_dica.add_theme_stylebox_override("panel", Tema.papel(2.0, 4.0, true))
+	_dica.add_theme_stylebox_override("panel", Tema.vidro(10.0, 5.0, 6))
 	_dica.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dica_txt = _rotulo("", 14, Tema.OSSO, Tema.texto_medio)
 	_dica.add_child(_dica_txt)

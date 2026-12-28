@@ -56,6 +56,7 @@ var _forno: SubViewport
 var _mundo: Node2D
 var _chao: Sprite2D
 var _nit: ShaderMaterial
+var _sombras: Sombras
 var luta := 0.0                                      ## 0 a 1: quanta gente se está a bater (para a música)
 var _marcas: Tela
 var _sob: Tela
@@ -176,6 +177,9 @@ func _ready() -> void:
 	_mundo.add_child(_chao)
 	_marcas = _camada(_mundo, _pintar_marcas)
 	_sob = _camada(_mundo, _pintar_sob)
+	_sombras = Sombras.new()
+	_sombras.tela.pintor = func(ci: CanvasItem) -> void: _sombras.pintar(ci)
+	_mundo.add_child(_sombras)
 	_vivos = _camada(_mundo, _pintar_vivos)
 	_ar = _camada(_mundo, _pintar_ar)
 	# os bonecos têm mais detalhe do que o chão: desenham-se com arestas limpas a qualquer aproximação
@@ -500,6 +504,7 @@ func _cozer_chao(sem: int) -> void:
 		larg_estrada = float(((cen["terreno"] as Dictionary)["estrada"] as Dictionary).get("largura", 12.0))
 	_enfeites = Chao.enfeites(b.terreno, Vector2(b.larg, b.alt), estrada, sem)
 	r.material = Chao.material(b.terreno, arte_org, arte_tam, Vector2(b.larg, b.alt), float(sem % 89), estrada, larg_estrada, _clareiras, [], b.terra)
+	(r.material as ShaderMaterial).set_shader_parameter("molhado", 1.0 if b.ceu in ["chuva", "trovoada"] else 0.0)
 	_forno.add_child(r)
 	var orla := Tela.new()
 	orla.position = -arte_org
@@ -1713,6 +1718,10 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		_dsomb.resize(cap)
 		_chaves.resize(cap)
 	var k := 0
+	_sombras.limpar()
+	_sombras.tela.queue_redraw()
+	_sombras.forca(1.0 - 0.75 * float(cen.get("noite", 0.0)) - (0.45 if b.ceu != "limpo" else 0.0))
+	var com_s := Opcoes.efeitos
 	_tex_vet.clear()
 	_vets_sitio.clear()
 	var terreno := b.terreno
@@ -1794,6 +1803,11 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			_da[k] = 1.0 - 0.55 * u.sujo
 			_dsomb[k] = 0 if no_ar else sombra
 			_chaves[k] = ((int(chave_y * 8.0) + 16384) << 20) | k
+			if com_s and not no_ar:
+				var cw := Lutador.cel_w[idx] * Lutador.ESC
+				var cx := Lutador.cel_ox[idx] * Lutador.ESC
+				var ps := Vector2(px + Figuras.PE.x, py + Figuras.PE.y)
+				_sombras.juntar(Lutador.atlas, Rect2(ps.x - cx - cw if vista == 3 else ps.x + cx, ps.y + Lutador.cel_oy[idx] * Lutador.ESC, cw, Lutador.cel_h[idx] * Lutador.ESC), Rect2(Lutador.cel_x[idx], Lutador.cel_y[idx], Lutador.cel_w[idx], Lutador.cel_h[idx]), ps, vista == 3)
 			if com_vets and t.vet[i] >= 0:
 				var tv := Lutador.cel_vet(u.vets[t.vet[i]], int(Tema.lados[u.lado]), _brasao, mini(vista, 2), pose)
 				if tv != null:
@@ -1842,6 +1856,8 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		_da[k] = _arv_alfa[j]
 		_dsomb[k] = 0
 		_chaves[k] = ((int(_arv_wy[j] * 8.0) + 16384) << 20) | k
+		if com_s:
+			_sombras.juntar(atlas, Rect2(dxj, dyj, _arv_w[j], _arv_h[j]), Rect2(_arv_sx[j], _arv_sy[j], _arv_w[j], _arv_h[j]), Vector2(dxj + _arv_w[j] * 0.5, dyj + _arv_h[j] - 3.0))
 		k += 1
 
 	# sombras primeiro, depois tudo por ordem de profundidade

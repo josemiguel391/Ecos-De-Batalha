@@ -230,6 +230,30 @@ static func rolo(margem_x: float = 14.0, margem_y: float = 4.0) -> StyleBoxTextu
 
 
 ## Uma caixa dentro de uma janela. "tipo": "" normal, "sim" (já é teu), "nao" (ainda não podes), "alerta".
+## O que anda por cima do jogo: um vidro escuro e discreto, para o mapa e a batalha é que se verem.
+const VIDRO := Color(0.085, 0.062, 0.055, 0.80)
+const V_CLARO := Color("f4e8cc")
+const V_CINZA := Color("c9b894")
+const V_OURO := Color("f0c662")
+const V_MAU := Color("f29077")
+const V_AZUL := Color("a4c8e4")
+
+
+static func vidro(margem_x: float = 14.0, margem_y: float = 8.0, raio: int = 9) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = VIDRO
+	s.border_color = Color(0.80, 0.65, 0.38, 0.42)
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(raio)
+	s.shadow_color = Color(0, 0, 0, 0.28)
+	s.shadow_size = 7
+	s.content_margin_left = margem_x
+	s.content_margin_right = margem_x
+	s.content_margin_top = margem_y
+	s.content_margin_bottom = margem_y
+	return s
+
+
 static func cartao(tipo: String = "", margem_x: float = 14.0, margem_y: float = 10.0) -> StyleBoxTexture:
 	return _molde("%s_cartao_%s" % [estilo, tipo if tipo != "" else "normal"], [18, 18, 18, 18], [2, 2, 2, 2], [margem_x, margem_y, margem_x, margem_y])
 

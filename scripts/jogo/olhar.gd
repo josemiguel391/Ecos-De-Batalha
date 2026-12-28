@@ -11,6 +11,7 @@ const CEU := {"chuva": [0.84, 0.0], "trovoada": [0.74, 0.0], "neve": [0.88, 0.0]
 
 var mt := ShaderMaterial.new()
 var _ar := Color(1, 1, 1)
+var _sol := 0.0
 var _v := Vector3(1, 1, 0)               ## saturação, contraste, calor
 
 
@@ -20,7 +21,7 @@ func _init(ecra: Sprite2D) -> void:
 	ecra.material = mt
 
 
-func atualizar(terra: int, ceu: String, noite: float, delta: float, mar: bool = false) -> void:
+func atualizar(terra: int, ceu: String, noite: float, delta: float, mar: bool = false, hora: float = 15.0) -> void:
 	Opcoes.ler()
 	var e: Array = TERRA[0 if mar else clampi(terra, 0, 7)]
 	var c: Array = CEU.get(ceu, [1.0, 1.0])
@@ -32,6 +33,12 @@ func atualizar(terra: int, ceu: String, noite: float, delta: float, mar: bool = 
 	mt.set_shader_parameter("contraste", _v.y)
 	mt.set_shader_parameter("calor", _v.z)
 	mt.set_shader_parameter("brilho", lerpf(0.34, 0.95, noite))
+	# ao fim da tarde a luz é baixa e laranja; com chuva quase não há
+	var baixo := clampf(1.0 - absf(hora - 19.0) / 2.4, 0.0, 1.0) + clampf(1.0 - absf(hora - 6.4) / 1.8, 0.0, 1.0)
+	var fs := (0.55 + 0.45 * baixo) * (1.0 - noite) * (1.0 if ceu in ["limpo", "areia"] else 0.12)
+	_sol = lerpf(_sol, fs, k)
+	var cs := Color(1.0, 0.88, 0.62).lerp(Color(1.0, 0.56, 0.30), minf(1.0, baixo))
+	mt.set_shader_parameter("sol", Color(cs, _sol))
 	mt.set_shader_parameter("ligado", 1.0 if Opcoes.efeitos else 0.0)
 
 

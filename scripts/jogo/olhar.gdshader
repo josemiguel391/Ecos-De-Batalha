@@ -13,6 +13,7 @@ uniform float noite = 0.0;                 // 0 dia, 1 noite fechada (só na bat
 uniform int n_luzes = 0;
 uniform vec3 luz[64];                      // x, y, raio em pontos desta imagem
 uniform vec2 tam_ecra = vec2(720.0, 405.0);
+uniform vec4 sol = vec4(1.0, 0.86, 0.62, 0.0);      // a luz que entra de lado: cor e força
 uniform sampler2D liso : filter_linear, repeat_disable;
 
 vec3 clara(vec2 uv) {
@@ -55,11 +56,18 @@ void fragment() {
 		b += clara(uv + px * vec2(2.5, 0.5)) + clara(uv + px * vec2(-2.5, -0.5)) + clara(uv + px * vec2(0.5, 2.5)) + clara(uv + px * vec2(-0.5, -2.5));
 		b += 0.6 * (clara(uv + px * vec2(5.5, 4.5)) + clara(uv + px * vec2(-5.5, 4.5)) + clara(uv + px * vec2(5.5, -4.5)) + clara(uv + px * vec2(-5.5, -4.5)));
 		c += b / 6.4 * brilho * aceso * (1.0 - c * 0.7);
+		// os verdes puxam para o quente, para nada parecer relva de plástico
+		float ve = clamp((c.g - max(c.r, c.b)) * 2.4, 0.0, 1.0);
+		c = mix(c, vec3(c.r + 0.10 * ve, c.g * (1.0 - 0.05 * ve), c.b * (1.0 - 0.06 * ve)), 0.9);
+		// o sol entra pelo canto de cima, à esquerda; do lado oposto o ar é mais frio
+		float en = clamp(1.0 - (UV.x * 0.62 + UV.y * 0.55), 0.0, 1.0);
+		c = mix(c, c * (vec3(1.0) + sol.rgb * 0.34 * en) + sol.rgb * 0.045 * en, sol.a);
+		c *= mix(vec3(1.0), vec3(0.90, 0.95, 1.05), (1.0 - en) * 0.55 * sol.a);
 		float l = dot(c, vec3(0.30, 0.59, 0.11));
 		c = mix(vec3(l), c, sat);
 		c = (c - 0.5) * contraste + 0.5;
 		// sombras puxadas para o frio, luzes para o quente
-		c *= mix(vec3(0.95, 0.98, 1.06), vec3(1.04, 1.01, 0.95), smoothstep(0.15, 0.8, l));
+		c *= mix(vec3(0.90, 0.97, 1.13), vec3(1.05, 1.01, 0.93), smoothstep(0.08, 0.62, l));
 		c *= ar;
 	}
 	COLOR = vec4(clamp(c, 0.0, 1.0), 1.0);

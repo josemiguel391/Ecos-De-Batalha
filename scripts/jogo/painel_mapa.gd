@@ -113,63 +113,59 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 
 	# em cima: três pergaminhos. À esquerda o que tens, ao meio o tempo, à direita os lacres do relógio
 	var cima := Control.new()
-	cima.custom_minimum_size = Vector2(0, 82)
+	cima.custom_minimum_size = Vector2(0, 58)
 	cima.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(cima)
 	var barra := PanelContainer.new()
-	barra.add_theme_stylebox_override("panel", Tema.rolo(4.0, 0.0))
-	barra.position = Vector2(10, 0)
+	barra.add_theme_stylebox_override("panel", Tema.vidro(14.0, 7.0))
+	barra.position = Vector2(0, 0)
 	cima.add_child(barra)
 	var hb := Ui.linha(14)
 	barra.add_child(hb)
-	for c0: Array in [["ouro", "two-coins", "Ouro, e o que entra ou sai por dia", Color("b8801e")], ["navios", "sailboat", "Navios e lugares a bordo", Color("1d468c")], ["carga", "wooden-crate", "Carga que levas", Color("6c432a")], ["terras", "castle", "Terras tuas", Color("2c6a34")]]:
-		var ch := Ui.chip(c0[1], Lingua.t(String(c0[2])), c0[3], 24.0)
+	for c0: Array in [["ouro", "two-coins", "Ouro, e o que entra ou sai por dia", Tema.V_OURO], ["navios", "sailboat", "Navios e lugares a bordo", Tema.V_AZUL], ["carga", "wooden-crate", "Carga que levas", Tema.V_CINZA], ["terras", "castle", "Terras tuas", Color("a8d08a")]]:
+		var ch := Ui.chip(c0[1], Lingua.t(String(c0[2])), c0[3], 22.0)
 		hb.add_child(ch)
 		_chips[c0[0]] = ch
 	var ceu := PanelContainer.new()
-	ceu.add_theme_stylebox_override("panel", Tema.rolo(2.0, 0.0))
+	ceu.add_theme_stylebox_override("panel", Tema.vidro(14.0, 7.0))
 	ceu.set_anchors_preset(Control.PRESET_TOP_RIGHT)     # encostado aos lacres, para a esquerda ficar livre
 	ceu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	ceu.offset_left = -416.0
-	ceu.offset_right = -416.0
+	ceu.offset_left = -282.0
+	ceu.offset_right = -282.0
 	cima.add_child(ceu)
-	var hc := Ui.linha(0)
+	var hc := Ui.linha(14)
 	ceu.add_child(hc)
-	for metade: Array in [[["estacao", "sprout", "Estação do ano"], ["temp", "thermometer-scale", "Temperatura onde estás"]], [["data", "hourglass", "Dia e hora"], ["ceu", "sun", "O tempo que faz onde estás"]]]:
-		var lado := Ui.linha(12)
-		lado.custom_minimum_size = Vector2(150 if hc.get_child_count() == 0 else 226, 0)
-		lado.alignment = BoxContainer.ALIGNMENT_CENTER
-		hc.add_child(lado)
-		if hc.get_child_count() == 1:
-			hc.add_child(ui._espaco(false, 0))
-			var vao := hc.get_child(1) as Control
-			vao.custom_minimum_size = Vector2(112, 0)
-			hc.sort_children.connect(func() -> void: _por_astro.call_deferred(vao))
-		for c1: Array in metade:
-			var ch1 := Ui.chip(c1[1], Lingua.t(String(c1[2])), Tema.AZUL_TINTA)
-			lado.add_child(ch1)
-			_chips[c1[0]] = ch1
+	var vao := Control.new()
+	vao.custom_minimum_size = Vector2(54, 26)
+	vao.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hc.add_child(vao)
+	hc.sort_children.connect(func() -> void: _por_astro.call_deferred(vao))
+	for c1: Array in [["data", "hourglass", "Dia e hora"], ["ceu", "sun", "O tempo que faz onde estás"], ["temp", "thermometer-scale", "Temperatura onde estás"], ["estacao", "sprout", "Estação do ano"]]:
+		var ch1 := Ui.chip(c1[1], Lingua.t(String(c1[2])), Tema.V_CINZA)
+		hc.add_child(ch1)
+		_chips[c1[0]] = ch1
 	_astro = Quadro.new()
 	_astro.size = Vector2(128, 128)
 	_astro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_astro.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_astro.pintor = _pintar_astro
+	_astro.scale = Vector2(0.62, 0.62)
 	cima.add_child(_astro)
-	var vs := Ui.linha(-4)
+	var vs := Ui.linha(5)
 	vs.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	vs.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	cima.add_child(vs)
-	_bt_pausa = Ui.lacre("pause-button", Lingua.t("Pausa") + " (" + Lingua.t("Espaço") + ")", func() -> void:
+	_bt_pausa = _redondo("pause-button", Lingua.t("Pausa") + " (" + Lingua.t("Espaço") + ")", func() -> void:
 		jogo.mapa.pausa = not jogo.mapa.pausa
-		jogo.mapa._sozinho = false, "negro", 0, true)
+		jogo.mapa._sozinho = false, true)
 	vs.add_child(_bt_pausa)
 	var vels := [1.0, 2.5, 6.0]
 	for i in 3:
 		var vel: float = vels[i]
-		var bv := Ui.lacre("", Lingua.t("Velocidade (tecla %d)") % (i + 1), func() -> void:
+		var bv := _redondo("", Lingua.t("Velocidade (tecla %d)") % (i + 1), func() -> void:
 			jogo.mapa.velocidade = vel
 			jogo.mapa._sozinho = false
-			jogo.mapa.pausa = false, "negro", 1, true)
+			jogo.mapa.pausa = false, true)
 		var ql: Quadro = bv.get_meta("q")
 		var fundo := ql.pintor
 		ql.pintor = func(ci: Control) -> void:
@@ -178,8 +174,8 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 		vs.add_child(bv)
 		_bt_vel.append(bv)
 	vs.add_child(ui._espaco(false, 8))
-	vs.add_child(Ui.lacre("help", Lingua.t("Ajuda (H)"), func() -> void: _ajuda.visible = not _ajuda.visible, "ouro", 1))
-	vs.add_child(Ui.lacre("cog", Lingua.t("Menu") + " (Esc)", func() -> void: _abrir_menu(true), "ouro", 1))
+	vs.add_child(_redondo("help", Lingua.t("Ajuda (H)"), func() -> void: _ajuda.visible = not _ajuda.visible))
+	vs.add_child(_redondo("cog", Lingua.t("Menu") + " (Esc)", func() -> void: _abrir_menu(true)))
 
 	# à esquerda: as fitas do livro. Ao lado, o que vai acontecendo
 	var meio := Ui.linha(10)
@@ -188,7 +184,7 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	col.add_child(meio)
 	meio.add_child(ui._espaco(false, 58))
 	var tv := Control.new()
-	tv.position = Vector2(0, 104)
+	tv.position = Vector2(10, 84)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_trilho = tv
 	tudo.add_child(tv)
@@ -227,8 +223,8 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	baixo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(baixo)
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Tema.rolo(4.0, 0.0))
-	p.custom_minimum_size = Vector2(384, 0)
+	p.add_theme_stylebox_override("panel", Tema.vidro(14.0, 10.0))
+	p.custom_minimum_size = Vector2(318, 0)
 	p.size_flags_vertical = Control.SIZE_SHRINK_END
 	_papel_hoste = p
 	baixo.add_child(p)
@@ -237,29 +233,30 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	var lt := Ui.linha(8)
 	pc.add_child(lt)
 	var es := Quadro.new()
-	es.custom_minimum_size = Vector2(34, 40)
+	es.custom_minimum_size = Vector2(27, 32)
 	es.tooltip_text = Lingua.t("O teu estandarte: carrega para o mudar.")
 	es.mouse_filter = Control.MOUSE_FILTER_STOP
 	es.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	es.pintor = func(ci: Control) -> void:
 		if jogo.mundo != null:
-			ci.draw_texture_rect(Brasao.textura(Brasao.de(jogo.mundo), 34, 40, "escudo"), Rect2(0, 0, 34, 40), false)
+			ci.draw_texture_rect(Brasao.textura(Brasao.de(jogo.mundo), 34, 40, "escudo"), Rect2(0, 0, 27, 32), false)
 	es.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not _enc.visible and not _janela_aberta():
 			brasao.abrir())
 	lt.add_child(es)
 	_escudo = es
-	_h_nome = ui._rotulo("", 24, Tema.OSSO, Tema.pixel)
+	_h_nome = ui._rotulo("", 20, Tema.V_CLARO, Tema.pixel)
+	_h_nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lt.add_child(_h_nome)
-	_h_homens = ui._rotulo("", 15, Tema.CARMIM_TINTA, Tema.texto_forte)
-	pc.add_child(_h_homens)
+	_h_homens = ui._rotulo("", 15, Tema.V_OURO, Tema.texto_forte)
+	lt.add_child(_h_homens)
 	_lista = VBoxContainer.new()
 	_lista.add_theme_constant_override("separation", 0)
 	pc.add_child(_lista)
-	_h_estado = ui._paragrafo("", 14, Tema.CLARO)
-	_h_estado.custom_minimum_size = Vector2(300, 0)
+	_h_estado = ui._paragrafo("", 14, Tema.V_CINZA)
+	_h_estado.custom_minimum_size = Vector2(286, 0)
 	pc.add_child(_h_estado)
-	_h_trab = ui._paragrafo("", 13, Tema.OURO_TINTA)
+	_h_trab = ui._paragrafo("", 13, Tema.V_OURO)
 	_h_trab.custom_minimum_size = Vector2(300, 0)
 	pc.add_child(_h_trab)
 	_bt_entrar = Ui.botao(Lingua.t("Entrar (E)"), entrar, true, "", "exit-door")
@@ -270,7 +267,7 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 
 	# em baixo, à direita: o mapa em pequeno
 	var pm := PanelContainer.new()
-	pm.add_theme_stylebox_override("panel", Tema.papel(0.0, 0.0, true))
+	pm.add_theme_stylebox_override("panel", Tema.vidro(4.0, 4.0, 5))
 	pm.size_flags_vertical = Control.SIZE_SHRINK_END
 	_papel_mini = pm
 	baixo.add_child(pm)
@@ -295,9 +292,9 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 
 	# etiqueta que segue o rato
 	_dica = PanelContainer.new()
-	_dica.add_theme_stylebox_override("panel", Tema.papel(4.0, -2.0, true))
+	_dica.add_theme_stylebox_override("panel", Tema.vidro(10.0, 4.0, 6))
 	_dica.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dica_txt = ui._rotulo("", 14, Tema.CLARO, Tema.texto_medio)
+	_dica_txt = ui._rotulo("", 14, Tema.V_CLARO, Tema.texto_medio)
 	_dica.add_child(_dica_txt)
 	ui.raiz.add_child(_dica)
 	_dica.visible = false
@@ -570,8 +567,32 @@ func boas_vindas() -> void:
 
 
 ## As setas da velocidade, gravadas no lacre.
+static var _vidro_b: StyleBoxFlat = Tema.vidro(0.0, 0.0, 8)
+static var _vidro_b2: StyleBoxFlat = _aceso()
+
+
+static func _aceso() -> StyleBoxFlat:
+	var s := Tema.vidro(0.0, 0.0, 8)
+	s.bg_color = Color(0.20, 0.14, 0.11, 0.92)
+	s.border_color = Color(0.94, 0.78, 0.45, 0.9)
+	return s
+
+
+## Um botão pequeno de vidro, só com o ícone.
+func _redondo(ic: String, dica: String, faz: Callable, prende: bool = false) -> Button:
+	var b := Ui._vazio(dica, Vector2(40, 40))
+	b.toggle_mode = prende
+	b.pressed.connect(faz)
+	var q: Quadro = b.get_meta("q")
+	q.pintor = func(ci: Control) -> void:
+		ci.draw_style_box(_vidro_b2 if b.is_hovered() or b.button_pressed else _vidro_b, Rect2(1, 1, 38, 38))
+		if ic != "":
+			Ui.desenhar_icone(ci, ic, Rect2(9, 9, 22, 22), Tema.V_OURO if b.button_pressed else Tema.V_CLARO)
+	return b
+
+
 func _setas(ci: Control, n: int, b: Button) -> void:
-	var cor := Color("ff9a84") if b.button_pressed else (Color("e4e0ec") if b.is_hovered() else Color("a7a3b2"))
+	var cor := Tema.V_OURO if b.button_pressed else (Color("e4e0ec") if b.is_hovered() else Color("a7a3b2"))
 	var w := 8.0
 	var x0 := (ci.size.x - w * n) / 2.0 + 1.0
 	var y := ci.size.y / 2.0
@@ -591,27 +612,26 @@ func _fita(ic: String, nome: String, dica: String, cor: String, faz: Callable, s
 	_fitas.append(b)
 	b.set_meta("abre", 0.0)
 	var q: Quadro = b.get_meta("q")
-	var k := int(Ui.FITA[cor])
+	var tom: Color = {"vermelho": Color("d8503e"), "verde": Color("6cb05a"), "turquesa": Color("4ab4b0"), "azul": Color("5a8ad0"), "roxo": Color("9a72c8"), "ambar": Color("e0a03a"), "vinho": Color("c05a86"), "couro": Color("b07a4a")}.get(cor, Color("9a9aa4"))
 	q.pintor = func(ci: Control) -> void:
 		var a := float(b.get_meta("abre"))
-		var comp := 58.0 + 100.0 * a
-		var acesa := 168.0 if b.is_hovered() else 0.0
-		var fim := 156.0 if acesa > 0.0 else 142.0
-		var mod := Color(0.55, 0.55, 0.6) if b.disabled else Color.WHITE
-		ci.draw_texture_rect_region(Tema.tx("fitas"), Rect2(-2, 0, comp, 56), Rect2(acesa + fim - comp, k * 56, comp, 56), mod)
-		Ui.desenhar_icone(ci, ic, Rect2(13, 14, 25, 25), Color(0, 0, 0, 0.55))
-		Ui.desenhar_icone(ci, ic, Rect2(12, 12.5, 25, 25), Color("fff0cc") * mod)
+		var larg := 38.0
+		if a > 0.01:
+			larg += (Tema.texto_forte.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 18.0) * a
+		ci.draw_style_box(_vidro_b if not b.is_hovered() else _vidro_b2, Rect2(0, 1, larg, 38))
+		ci.draw_rect(Rect2(0, 10, 3, 20), Color(tom, 0.4 if b.disabled else 1.0))
+		Ui.desenhar_icone(ci, ic, Rect2(8, 9, 23, 23), Color(Tema.V_CLARO, 0.35 if b.disabled else 1.0))
 		if a > 0.5:
-			ci.draw_string(Tema.texto_forte, Vector2(47, 33), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0, 0, 0, 0.6 * a))
-			ci.draw_string(Tema.texto_forte, Vector2(46, 31.5), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.94, 0.8, (a - 0.5) * 2.0))
+			ci.draw_string(Tema.texto_forte, Vector2(42, 26), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(Tema.V_CLARO, (a - 0.5) * 2.0))
 		if sinal.is_valid() and sinal.call():
-			Ui.rubi(ci, Vector2(comp - 14.0, 8.0))
+			ci.draw_circle(Vector2(larg - 3.0, 4.0), 5.0, Color("2a120c"))
+			ci.draw_circle(Vector2(larg - 3.0, 4.0), 3.8, Color("f2b13e"))
 	return b
 
 
 ## O relógio do dia: o sol e a lua a rodarem por trás das serras.
 func _por_astro(vao: Control) -> void:
-	_astro.global_position = Vector2(vao.global_position.x + vao.size.x / 2.0 - 64.0, (_astro.get_parent() as Control).global_position.y - 12.0).round()
+	_astro.global_position = Vector2(vao.global_position.x + vao.size.x / 2.0 - 42.0, (_astro.get_parent() as Control).global_position.y - 18.0).round()
 
 
 ## O relógio do sol. Quem tem navios vê ainda, no aro, para onde sopra o vento.
@@ -1105,17 +1125,17 @@ func _process(delta: float) -> void:
 	var eu0 := m.jogador()
 	if eu0 != null:
 		var sd := _saldo(m, eu0)
-		_chip("ouro", "%d  (%s%d)" % [eu0.ouro, "+" if sd >= 0 else "−", absi(sd)], Tema.OSSO if sd >= 0 or eu0.ouro > -sd * 5 else Tema.CARMIM_TINTA)
+		_chip("ouro", "%d  (%s%d)" % [eu0.ouro, "+" if sd >= 0 else "−", absi(sd)], Tema.V_CLARO if sd >= 0 or eu0.ouro > -sd * 5 else Tema.V_MAU)
 		_chip("navios", "%d (%d)" % [eu0.navios.size(), eu0.lugares()] if not eu0.navios.is_empty() else "")
 		_chip("carga", "%d/%d" % [eu0.carregado(), eu0.porao()] if eu0.carregado() > 0 else "")
 		var nt := Cidades.minhas(m).size()
 		_chip("terras", str(nt) if nt > 0 else "")
 		var es := Vida.estacao(m)
-		_chip("estacao", Lingua.t(String(Vida.ESTACOES[es])), Tema.OSSO, ["sprout", "sun", "falling-leaf", "snowflake-1"][es])
+		_chip("estacao", Lingua.t(String(Vida.ESTACOES[es])), Tema.V_CLARO, ["sprout", "sun", "falling-leaf", "snowflake-1"][es])
 		var tp := Vida.temperatura(m, eu0.x, eu0.y)
-		_chip("temp", "%d°" % roundi(tp), Tema.OSSO if tp > 0.0 else Tema.AZUL_TINTA)
+		_chip("temp", "%d°" % roundi(tp), Tema.V_CLARO if tp > 0.0 else Tema.V_AZUL)
 		var ceu := m.tempo_em(eu0.x, eu0.y)
-		_chip("ceu", Lingua.t(String(Mundo.TEMPOS[ceu]["nome"])), Tema.OSSO, CEUS.get(ceu, "sun"))
+		_chip("ceu", Lingua.t(String(Mundo.TEMPOS[ceu]["nome"])), Tema.V_CLARO, CEUS.get(ceu, "sun"))
 		(_chips["ceu"] as Control).tooltip_text = Lingua.t("O tempo que faz onde estás") + ": " + Lingua.t("vento para %s") % PainelPovoacao.rumo(Vector2.from_angle(m.vento()))
 	_chip("data", Lingua.t("Dia %d · %02d:00") % [m.dia(), int(m.hora_do_dia())])
 	var vels := [1.0, 2.5, 6.0]
@@ -1187,20 +1207,20 @@ func _refazer_lista(eu: Hoste) -> void:
 		var ic := Quadro.new()
 		ic.custom_minimum_size = Vector2(20, 18)
 		var tp := String(u["tipo"])
-		ic.pintor = func(ci: Control) -> void: Icones.desenhar(ci, tp, Vector2(0, 0), 0.72, Tema.AZUL_TINTA)
+		ic.pintor = func(ci: Control) -> void: Icones.desenhar(ci, tp, Vector2(0, 0), 0.72, Tema.V_CINZA)
 		l.add_child(ic)
-		var nome := ui._rotulo(("%d × " % g.size() if g.size() > 1 else "") + Lingua.t(String(u["nome"])), 14, Tema.CLARO)
-		nome.custom_minimum_size = Vector2(184, 0)
+		var nome := ui._rotulo(("%d × " % g.size() if g.size() > 1 else "") + Lingua.t(String(u["nome"])), 14, Tema.V_CLARO)
+		nome.custom_minimum_size = Vector2(142, 0)
 		nome.clip_text = true
 		l.add_child(nome)
 		var barra := Quadro.new()
-		barra.custom_minimum_size = Vector2(80, 18)
+		barra.custom_minimum_size = Vector2(62, 18)
 		barra.pintor = func(ci: Control) -> void:
 			var q := _soma(g)
 			var f := q.x / maxf(1.0, q.y)
-			Ui.pintar_barra(ci, Rect2(1, 7, 78, 6), f, Tema.VERDE if f > 0.65 else (Tema.OURO if f > 0.35 else Tema.CARMIM))
+			Ui.pintar_barra(ci, Rect2(1, 8, 60, 4), f, Tema.VERDE if f > 0.65 else (Tema.OURO if f > 0.35 else Tema.CARMIM))
 		l.add_child(barra)
-		var hm := ui._rotulo("", 13, Tema.CLARO, Tema.texto_forte)
+		var hm := ui._rotulo("", 13, Tema.V_CINZA, Tema.texto_forte)
 		l.add_child(hm)
 		_lista.add_child(l)
 		_linhas[i] = {"homens": hm, "barra": barra, "grupo": g}
@@ -1214,7 +1234,7 @@ func _soma(g: Array) -> Vector2:
 	return v
 
 
-func _chip(nome: String, txt: String, cor: Color = Tema.OSSO, ic: String = "") -> void:
+func _chip(nome: String, txt: String, cor: Color = Tema.V_CLARO, ic: String = "") -> void:
 	var c: HBoxContainer = _chips[nome]
 	c.visible = txt != ""
 	var l: Label = c.get_meta("l")
@@ -1223,7 +1243,7 @@ func _chip(nome: String, txt: String, cor: Color = Tema.OSSO, ic: String = "") -
 	if ic != "" and c.get_meta("ic", "") != ic:
 		c.set_meta("ic", ic)
 		var q: Quadro = c.get_child(0)
-		q.pintor = func(ci: Control) -> void: Ui.desenhar_icone(ci, ic, Rect2(0, 0, 20, 20), Tema.AZUL_TINTA)
+		q.pintor = func(ci: Control) -> void: Ui.desenhar_icone(ci, ic, Rect2(0, 0, 20, 20), Tema.V_CINZA)
 		q.queue_redraw()
 
 
@@ -1232,14 +1252,14 @@ func _registar(e: Dictionary) -> void:
 	var lado := int(e.get("lado", 0))
 	var mau: bool = lado != 0 or e["tipo"] in ["revolta", "vulcao", "sismo", "frio", "cheia"]
 	var cx := PanelContainer.new()
-	cx.add_theme_stylebox_override("panel", Tema.papel(4.0, 0.0, true))
+	cx.add_theme_stylebox_override("panel", Tema.vidro(12.0, 6.0, 7))
 	cx.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	cx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := Ui.linha(9)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cx.add_child(h)
-	h.add_child(Ui.icone(String(e.get("ic", EVENTOS.get(e["tipo"], "info"))), 24.0, Tema.CARMIM if mau else Tema.OURO_TINTA))
-	var l := Ui.texto(String(e["texto"]), 16, Tema.CARMIM_TINTA if mau else Tema.OSSO)
+	h.add_child(Ui.icone(String(e.get("ic", EVENTOS.get(e["tipo"], "info"))), 22.0, Tema.V_MAU if mau else Tema.V_OURO))
+	var l := Ui.texto(String(e["texto"]), 16, Tema.V_MAU.lightened(0.25) if mau else Tema.V_CLARO)
 	if l.get_minimum_size().x > 560.0:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(560, 0)

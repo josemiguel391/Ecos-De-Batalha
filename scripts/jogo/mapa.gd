@@ -148,6 +148,9 @@ func _ready() -> void:
 	mini_mat.shader = mat.shader
 	mini_mat.set_shader_parameter("simples", 2.0)
 	_mundo.add_child(_nevoa)
+	_sombras = Sombras.new()
+	_sombras.tela.pintor = func(ci: CanvasItem) -> void: _sombras.pintar(ci)
+	_mundo.add_child(_sombras)
 	_vivos = Tela.new()
 	_vivos.pintor = _pintar_vivos
 	_mundo.add_child(_vivos)
@@ -377,6 +380,12 @@ func _novo_forno() -> Dictionary:
 	mt.set_shader_parameter("relevo", load("res://imagens/relevo.png"))
 	r.material = mt
 	vp.add_child(r)
+	# ruas, depois as sombras de tudo, depois as próprias coisas
+	var ru := Tela.new()
+	ru.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	vp.add_child(ru)
+	var so := Sombras.new()
+	vp.add_child(so)
 	var t := Tela.new()
 	t.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	vp.add_child(t)
@@ -387,8 +396,10 @@ func _novo_forno() -> Dictionary:
 	s.visible = false
 	_mundo.add_child(s)
 	_mundo.move_child(s, 1)
-	var f := {"vp": vp, "r": r, "t": t, "spr": s, "k": Vector2i(-1, -1), "uso": 0, "feito": 0}
-	t.pintor = func(ci: CanvasItem) -> void: _pintar_fixos(ci, f["k"])
+	var f := {"vp": vp, "r": r, "t": t, "ru": ru, "so": so, "spr": s, "k": Vector2i(-1, -1), "uso": 0, "feito": 0}
+	ru.pintor = func(ci: CanvasItem) -> void: _pintar_ruas(ci, f)
+	so.tela.pintor = func(ci: CanvasItem) -> void: _pintar_sombras(ci, f)
+	t.pintor = func(ci: CanvasItem) -> void: _pintar_fixos(ci, f)
 	_fornos.append(f)
 	return f
 
@@ -405,7 +416,7 @@ func _ver_cidades() -> void:
 		var caixa := Rect2(a - Vector2(rd, rd * KY + 260.0), Vector2(rd * 2.0, rd + 300.0)).grow(rd * 0.6 + 120.0)
 		for f in _fornos:
 			if f["k"].x >= 0 and Rect2(Vector2(f["k"]) * PEDACO, PEDACO).intersects(caixa):
-				(f["t"] as Tela).queue_redraw()
+				_refazer(f)
 				(f["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -445,10 +456,14 @@ func _cozer_mais() -> void:
 	if falta.x < 0:
 		# nada de novo: aproveita para pôr ou tirar a neve de um pedaço
 		for f3 in _fornos:
-			if f3["k"].x >= 0 and int(f3.get("inv", 0)) != _inv:
+			if f3["k"].x >= 0 and (int(f3.get("inv", 0)) != _inv or int(f3.get("molha", 0)) != _molha):
+				var so_molha := int(f3.get("inv", 0)) == _inv
 				f3["inv"] = _inv
+				f3["molha"] = _molha
+				((f3["r"] as ColorRect).material as ShaderMaterial).set_shader_parameter("molhado", _molha / 2.0)
 				((f3["r"] as ColorRect).material as ShaderMaterial).set_shader_parameter("inverno", _inv / 3.0)
-				(f3["t"] as Tela).queue_redraw()
+				if not so_molha:
+					_refazer(f3)
 				(f3["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 				return
 		return
@@ -470,10 +485,13 @@ func _cozer_mais() -> void:
 	(livre["spr"] as Sprite2D).position = o
 	(livre["spr"] as Sprite2D).visible = false
 	livre["inv"] = _inv
+	livre["molha"] = _molha
+	((livre["r"] as ColorRect).material as ShaderMaterial).set_shader_parameter("molhado", _molha / 2.0)
 	((livre["r"] as ColorRect).material as ShaderMaterial).set_shader_parameter("inverno", _inv / 3.0)
 	_preparar_pedaco((livre["r"] as ColorRect).material as ShaderMaterial, o)
-	(livre["t"] as Tela).position = -o
-	(livre["t"] as Tela).queue_redraw()
+	for cam: Node2D in [livre["t"], livre["ru"], (livre["so"] as Sombras).tela]:
+		cam.position = -o
+	_refazer(livre)
 	(livre["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
@@ -540,11 +558,62 @@ func _num_campo(x: float, y: float) -> bool:
 	return false
 
 
-## Árvores, pedras, pontes, serras e povoações de um pedaço do chão.
-func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
-	if m == null or k.x < 0:
+func _refazer(f: Dictionary) -> void:
+	f["coisas"] = []
+	f["feitas"] = false
+	for cam: CanvasItem in [f["ru"], (f["so"] as Sombras).tela, f["t"]]:
+		cam.queue_redraw()
+
+
+func _pintar_ruas(ci: CanvasItem, f: Dictionary) -> void:
+	if m == null or f["k"].x < 0:
 		return
-	var atlas := Figuras.atlas
+	var ecra := Rect2(Vector2(f["k"]) * PEDACO, PEDACO)
+	for i in m.pov.size():
+		var a0 := _p(m.pov[i]["x"], m.pov[i]["y"])
+		var rd := float(Planta.de(i)["raio"])
+		if ecra.grow(120.0).intersects(Rect2(a0 - Vector2(rd, rd * KY + 120.0), Vector2(rd * 2.0, rd + 160.0))):
+			_pintar_chao_cidade(ci, i, m.pov[i], Planta.de(i))
+	for pt: Dictionary in Geografia.PONTES:
+		if ecra.grow(120.0).has_point(_p(pt["x"], pt["y"])):
+			_pintar_ponte(ci, pt)
+
+
+## A sombra de cada árvore, casa, torre e serra.
+func _pintar_sombras(ci: CanvasItem, f: Dictionary) -> void:
+	if m == null or f["k"].x < 0:
+		return
+	var so: Sombras = f["so"]
+	so.limpar()
+	for c: Dictionary in _coisas_de(f):
+		if c.has("tex"):
+			if c.has("pe"):
+				so.inteira(c["tex"], c["o"], c["pe"])
+			continue
+		if c.has("mar"):
+			continue
+		var a := _p(c["x"], c.get("yy", c["y"]))
+		if c.has("pc"):
+			var r: Array = Pecas.R[int(c["pc"])]
+			so.juntar(tex("pecas"), Rect2(a - Vector2(r[4], r[5]), Vector2(r[2], r[3])), Rect2(r[0], r[1], r[2], r[3]), a)
+		elif c.has("copa"):
+			var nc := "copas_%d" % int(c["copa"])
+			so.juntar(tex(nc), Rect2(a - pe(nc), Vector2(42, 62)), Rect2(int(c["col"]) * 42, 0, 42, 62), a)
+		else:
+			var pc: Dictionary = Figuras.pecas[c["enf"] if c.has("enf") else c["peca"]]
+			so.juntar(Figuras.atlas, Rect2(a - pc["pe"], (pc["r"] as Rect2).size), pc["r"], a)
+	so.pintar(ci)
+
+
+func _coisas_de(f: Dictionary) -> Array:
+	if not f.get("feitas", false):
+		f["coisas"] = _juntar_coisas(f["k"])
+		f["feitas"] = true
+	return f["coisas"]
+
+
+## Árvores, pedras, serras e povoações de um pedaço do chão, de trás para a frente.
+func _juntar_coisas(k: Vector2i) -> Array[Dictionary]:
 	var o := Vector2(k) * PEDACO
 	var ecra := Rect2(o, PEDACO)
 	var coisas: Array[Dictionary] = []
@@ -554,10 +623,10 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 		if za.grow_individual(l0.z * 1.3, l0.w * 1.3, l0.z * 1.3, l0.w * 1.3).has_point(Vector2(l0.x, l0.y)):
 			_campos_aqui.append(l0)
 	# as árvores nascem numa quadrícula torta: sempre as mesmas, seja qual for o pedaço
-	var x0 := int(o.x / 21.0) - 1
+	var x0 := int(o.x / 21.0) - 4
 	var x1 := int((o.x + PEDACO.x) / 21.0) + 2
 	var y0 := int(o.y / KY / 23.0) - 1
-	var y1 := int((o.y + PEDACO.y) / KY / 23.0) + 5
+	var y1 := int((o.y + PEDACO.y) / KY / 23.0) + 6
 	for gy in range(y0, y1):
 		for gx in range(x0, x1):
 			var s := _acaso(gx, gy, 1)
@@ -611,14 +680,13 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 		var a0 := _p(p["x"], p["y"])
 		if not ecra.grow(120.0).intersects(Rect2(a0 - Vector2(pl["raio"], float(pl["raio"]) * KY + 120.0), Vector2(float(pl["raio"]) * 2.0, float(pl["raio"]) + 160.0))):
 			continue
-		_pintar_chao_cidade(ci, i, p, pl)
 		if int(p["marav"]) == 1 or float(p["obra_m"]) > 0.0:
 			var sm := Planta.sitio_da_maravilha(i, Vector2(p["x"], p["y"]))
 			if sm != Vector2.INF:
 				coisas = coisas.filter(func(c0: Dictionary) -> bool: return Vector2(c0["x"], c0.get("yy", c0["y"])).distance_to(sm) > 105.0 if c0.has("x") else true)
 				coisas.append({"y": sm.y + 20.0, "x": sm.x, "yy": sm.y, "mar": PecasCidade.MARAVILHAS + int(p["terra"]) - 1 if int(p["marav"]) == 1 else -1})
 		var tp := tex(p["modelo"])
-		coisas.append({"y": float(p["y"]), "tex": tp, "o": (a0 - pe(p["modelo"])).round()})
+		coisas.append({"y": float(p["y"]), "tex": tp, "o": (a0 - pe(p["modelo"])).round(), "pe": a0})
 		for q: Array in Planta.pecas_de(i, p):
 			var lx := float(p["x"]) + float(q[2])
 			var ly := float(p["y"]) + float(q[3] if q.size() > 3 else q[0])
@@ -639,13 +707,16 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 	for sr: Dictionary in Mundo.PAISAGEM:
 		var ts := tex(sr["m"])
 		if Rect2(_p(sr["x"], sr["y"]) - pe(sr["m"]), ts.get_size()).intersects(ecra):
-			coisas.append({"y": float(sr["y"]) + (Modelos.M[sr["m"]]["raio"] as Vector2).y * 0.4, "tex": ts, "o": (_p(sr["x"], sr["y"]) - pe(sr["m"])).round()})
-	for pt: Dictionary in Geografia.PONTES:
-		if ecra.grow(120.0).has_point(_p(pt["x"], pt["y"])):
-			_pintar_ponte(ci, pt)
+			coisas.append({"y": float(sr["y"]) + (Modelos.M[sr["m"]]["raio"] as Vector2).y * 0.4, "tex": ts, "o": (_p(sr["x"], sr["y"]) - pe(sr["m"])).round(), "pe": _p(sr["x"], sr["y"])})
 	coisas.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["y"]) < float(b["y"]))
-	var sombra: Rect2 = Figuras.pecas["sombra_g"]["r"]
-	for c in coisas:
+	return coisas
+
+
+func _pintar_fixos(ci: CanvasItem, f: Dictionary) -> void:
+	if m == null or f["k"].x < 0:
+		return
+	var atlas := Figuras.atlas
+	for c: Dictionary in _coisas_de(f):
 		if c.has("tex"):
 			ci.draw_texture(c["tex"], c["o"])
 			continue
@@ -671,8 +742,6 @@ func _pintar_fixos(ci: CanvasItem, k: Vector2i) -> void:
 			continue
 		var peca2: Dictionary = Figuras.pecas[c["peca"]]
 		var r: Rect2 = peca2["r"]
-		if r.size.y > 14.0:
-			ci.draw_texture_rect_region(atlas, Rect2(a.x - sombra.size.x * 0.35, a.y - sombra.size.y * 0.45, sombra.size.x, sombra.size.y), sombra, Color(1, 1, 1, 0.24))
 		ci.draw_texture_rect_region(atlas, Rect2((a - peca2["pe"]).round(), r.size), r)
 
 
@@ -903,7 +972,8 @@ func _process(delta: float) -> void:
 	# com o tempo a correr depressa, o dia e a noite notam-se menos, para o ecrã não andar a piscar
 	_forca_noite = lerpf(_forca_noite, 0.35 if velocidade > 4.0 and not pausa else (0.7 if velocidade > 2.0 else 0.85), 1.0 - exp(-3.0 * delta))
 	_mundo.modulate = Color.WHITE.lerp(cor_da_hora(m.hora_do_dia()), _forca_noite)
-	_ceu.atualizar("limpo" if mundo_todo else m.tempo_em(centro.x, centro.y / KY), zoom, _tl, delta)
+	var faz := ceu_forcado if ceu_forcado != "" else m.tempo_em(centro.x, centro.y / KY)
+	_ceu.atualizar("limpo" if mundo_todo else faz, zoom, _tl, delta)
 	_luzes.position = _mundo.position
 	var no := noite(m.hora_do_dia()) * _forca_noite
 	_agua.visible = Opcoes.efeitos
@@ -915,7 +985,10 @@ func _process(delta: float) -> void:
 	_neve = move_toward(_neve, Vida.inverno(m), delta * 0.2)
 	ma.set_shader_parameter("erupcao", _lava)
 	_inv = roundi(_neve * 3.0)
-	_olhar.atualizar(TerrenoMundo.regiao(centro.x, centro.y / KY), m.tempo_em(centro.x, centro.y / KY), no, delta, TerrenoMundo.costa(centro.x, centro.y / KY) < -60.0)
+	_olhar.atualizar(TerrenoMundo.regiao(centro.x, centro.y / KY), faz, no, delta, TerrenoMundo.costa(centro.x, centro.y / KY) < -60.0, m.hora_do_dia())
+	_agua_no_chao = move_toward(_agua_no_chao, 1.0 if faz in ["chuva", "trovoada"] else 0.0, delta * (0.10 if faz in ["chuva", "trovoada"] else 0.03))
+	if absf(_agua_no_chao * 2.0 - _molha) > 0.75:
+		_molha = roundi(_agua_no_chao * 2.0)
 	_nuvens.queue_redraw()
 	_luzes.queue_redraw()
 	_ver_por_baixo()
@@ -923,15 +996,19 @@ func _process(delta: float) -> void:
 	_sobre.queue_redraw()
 
 
-const MINI := Vector2i(288, 216)
+const MINI := Vector2i(224, 168)
 var _korvath := -1
+var ceu_forcado := ""                    ## só para as fotografias: que tempo mostrar
 var painel: PainelMapa                   ## para saber onde ficam as histórias em curso
 var _treme := 0.0                        ## segundos de terramoto que faltam
 var _sismo_visto := -INF
 var _lava := 0.0
 var _neve := 0.0
+var _agua_no_chao := 0.0                  ## chove há quanto: enche as poças
+var _molha := 0                           ## quanto está pintado no chão, de 0 a 2
 var _inv := 0                             ## quanta neve está pintada no chão, de 0 a 3
 var _forca_noite := 1.0
+var _sombras: Sombras                     ## as de quem anda pelo mapa
 
 const HORAS := [[0.0, Color(0.44, 0.50, 0.80)], [4.0, Color(0.44, 0.50, 0.80)], [5.2, Color(0.92, 0.76, 0.78)], [7.0, Color(1, 1, 1)],
 	[18.2, Color(1, 1, 1)], [19.9, Color(1.06, 0.83, 0.66)], [21.2, Color(0.60, 0.56, 0.80)], [22.2, Color(0.44, 0.50, 0.80)], [24.0, Color(0.44, 0.50, 0.80)]]
@@ -1288,6 +1365,8 @@ func _mandar(pos: Vector2) -> void:
 func _pintar_vivos(ci: CanvasItem) -> void:
 	if m == null:
 		return
+	_sombras.limpar()
+	_sombras.tela.queue_redraw()
 	var atlas := Figuras.atlas
 	var eu := m.jogador()
 	# caminho da tua hoste: pegadas douradas até ao destino
@@ -1533,7 +1612,6 @@ func _pintar_hoste(ci: CanvasItem, atlas: Texture2D, h: Hoste) -> void:
 		vista = Figuras.COSTAS
 	var lugares := [Vector2(-9, -3), Vector2(0, -5), Vector2(9, -3), Vector2(-5, 2), Vector2(5, 2)]
 	var n := clampi(1 + int(h.homens() / 40.0), 1, 5)
-	var sombra: Rect2 = Figuras.pecas["sombra_p"]["r"]
 	var bonecos: Array[Dictionary] = []
 	for i in n:
 		var tipo: String = tipos[mini(i, tipos.size() - 1)] if not tipos.is_empty() else "levas"
@@ -1555,7 +1633,7 @@ func _pintar_hoste(ci: CanvasItem, atlas: Texture2D, h: Hoste) -> void:
 			pose = Figuras.PASSO1 if int(_t * 5.0 + i2 * 0.7) % 2 == 0 else Figuras.PASSO2
 		var orig := Figuras.origem(ti, 0, (h.id + i2) % Figuras.N_VAR, vista, pose)
 		var pe := base + o
-		ci.draw_texture_rect_region(atlas, Rect2(pe.x - 6, pe.y - 2, 13, 5), sombra, Color(1, 1, 1, 0.3))
+		_sombras.juntar(Figuras.folha(h.lado), Rect2(pe - Figuras.PE, Vector2(Figuras.CL, Figuras.CA)), Rect2(orig, Vector2(Figuras.CL, Figuras.CA)), pe)
 		ci.draw_texture_rect_region(Figuras.folha(h.lado), Rect2(pe - Figuras.PE, Vector2(Figuras.CL, Figuras.CA)), Rect2(orig, Vector2(Figuras.CL, Figuras.CA)))
 
 

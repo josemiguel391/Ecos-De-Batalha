@@ -49,6 +49,8 @@ uniform float estrada_larg = 12.0;
 
 uniform int terra_do_campo = 0;             // 0 erva 1 neve 2 cinza 3 areia 4 jardim 5 terra seca 6 trópico 7 estepe
 
+uniform float molhado = 0.0;                // chove: chão escuro e poças
+
 uniform int n_ecos = 0;
 uniform vec2 eco_pos[8];
 uniform float eco_raio[8];
@@ -144,45 +146,7 @@ float estrada_em(vec2 w) {
 	return sqrt(melhor);
 }
 
-vec3 tom_erva(int n) {
-	if (n <= 0) return vec3(0.141, 0.298, 0.243);
-	if (n == 1) return vec3(0.208, 0.424, 0.259);
-	if (n == 2) return vec3(0.243, 0.478, 0.259);
-	if (n == 3) return vec3(0.286, 0.522, 0.263);
-	return vec3(0.408, 0.616, 0.278);
-}
-
-vec3 tom_mata(int n) {
-	if (n <= 0) return vec3(0.094, 0.196, 0.200);
-	if (n == 1) return vec3(0.118, 0.247, 0.216);
-	if (n == 2) return vec3(0.153, 0.310, 0.231);
-	if (n == 3) return vec3(0.196, 0.373, 0.247);
-	return vec3(0.255, 0.443, 0.263);
-}
-
-vec3 tom_palha(int n) {
-	if (n <= 0) return vec3(0.200, 0.325, 0.224);
-	if (n == 1) return vec3(0.302, 0.459, 0.247);
-	if (n == 2) return vec3(0.353, 0.510, 0.251);
-	if (n == 3) return vec3(0.416, 0.557, 0.263);
-	return vec3(0.541, 0.647, 0.294);
-}
-
-vec3 tom5(int n, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e) {
-	return n <= 0 ? a : (n == 1 ? b : (n == 2 ? c : (n == 3 ? d : e)));
-}
-
-// o chão de cada região, nos mesmos cinco tons da erva
-vec3 tom_chao(int t, int n) {
-	if (t == 1) return tom5(n, vec3(0.455, 0.560, 0.710), vec3(0.630, 0.730, 0.840), vec3(0.770, 0.850, 0.920), vec3(0.870, 0.920, 0.965), vec3(0.965, 0.985, 1.0));
-	if (t == 2) return tom5(n, vec3(0.160, 0.150, 0.175), vec3(0.235, 0.215, 0.230), vec3(0.300, 0.272, 0.275), vec3(0.365, 0.325, 0.312), vec3(0.480, 0.415, 0.365));
-	if (t == 3) return tom5(n, vec3(0.600, 0.430, 0.285), vec3(0.765, 0.585, 0.365), vec3(0.860, 0.690, 0.440), vec3(0.920, 0.775, 0.520), vec3(0.975, 0.880, 0.660));
-	if (t == 4) return tom5(n, vec3(0.180, 0.380, 0.260), vec3(0.265, 0.520, 0.290), vec3(0.345, 0.600, 0.315), vec3(0.440, 0.675, 0.350), vec3(0.610, 0.790, 0.430));
-	if (t == 5) return tom5(n, vec3(0.355, 0.375, 0.205), vec3(0.500, 0.500, 0.260), vec3(0.610, 0.585, 0.310), vec3(0.700, 0.660, 0.375), vec3(0.830, 0.785, 0.520));
-	if (t == 6) return tom5(n, vec3(0.150, 0.330, 0.235), vec3(0.225, 0.470, 0.255), vec3(0.300, 0.565, 0.275), vec3(0.420, 0.660, 0.310), vec3(0.620, 0.790, 0.400));
-	if (t == 7) return tom5(n, vec3(0.375, 0.350, 0.190), vec3(0.530, 0.490, 0.245), vec3(0.640, 0.590, 0.310), vec3(0.735, 0.680, 0.380), vec3(0.850, 0.800, 0.530));
-	return tom_erva(n);
-}
+#include "res://scripts/jogo/tons.gdshaderinc"
 
 // em que socalco fica esta altura: 0 em baixo, 1 a partir de onde o terreno já conta como alto, 2 no cimo
 float socalco(float h, float torto) {
@@ -237,14 +201,14 @@ void fragment() {
 	float norte = socalco(altura(w - vec2(0.0, 2.2)), torto);
 	float oeste = socalco(altura(w - vec2(2.2, 0.0)), torto);
 
-	float tom = 0.50 + (n1 - 0.5) * 0.17 + (n2 - 0.5) * 0.09 + luz * 0.44 + aqui * 0.06 - borda * 0.22;
+	float tom = 0.50 + (n1 - 0.5) * 0.36 + (n2 - 0.5) * 0.14 + luz * 0.44 + aqui * 0.06 - borda * 0.22;
 	if (aqui > norte || aqui > oeste) {
 		tom += 0.24;
 	}
 	if (pe > aqui) {
 		tom -= 0.26;      // sombra ao pé do barranco
 	}
-	int nivel = int(floor(clamp(tom, 0.0, 0.999) * 5.0 + (d - 0.5) * 1.0));
+	int nivel = int(floor(clamp(tom, 0.0, 0.999) * 5.0 + (d - 0.5) * 0.30));
 	nivel = clamp(nivel, 0, 4);
 	float seco = ruido(w / 80.0 + 31.0 + semente * 0.7) + (n3 - 0.5) * 0.10;
 	bool palha = terra == 0 && !mata && (seco + (d - 0.5) * 0.10 > 0.70 || acamp + (n2 - 0.5) * 0.4 + (d - 0.5) * 0.2 > 0.35);
@@ -296,7 +260,8 @@ void fragment() {
 		// tufos de erva: em cada quadradinho de 7 pixels pode nascer um, com três folhas
 		vec2 cel = floor(pa / 7.0);
 		float sorte = h21(cel + vec2(7.0, 113.0) + semente);
-		if (sorte > (terra == 1 || terra == 3 ? 0.9 : 0.52)) {
+		float basta = ruido(w / 70.0 + 17.0 + semente);
+		if (sorte > (terra == 1 || terra == 3 ? 0.94 : (basta > 0.60 ? 0.45 : 0.84))) {
 			vec2 raiz = cel * 7.0 + 1.0 + floor(vec2(h21(cel + 3.0), h21(cel + 9.0)) * 5.0);
 			vec2 l = pa - raiz;
 			bool ponta = (l == vec2(0.0, -2.0)) || (l == vec2(-1.0, -1.0)) || (l == vec2(1.0, -1.0));
@@ -313,13 +278,13 @@ void fragment() {
 		// flores aos molhos: cada molho tem uma só cor
 		vec2 canteiro = floor(pa / 46.0);
 		float ha = h21(canteiro + vec2(53.0, 471.0) + semente);
-		if (ha > (terra == 4 ? 0.35 : 0.62) && borda < 0.1 && terra != 1 && terra != 2 && terra != 3) {
+		if (ha > (terra == 4 ? 0.55 : 0.84) && borda < 0.1 && terra != 1 && terra != 2 && terra != 3) {
 			vec2 meio = canteiro * 46.0 + 8.0 + vec2(h21(canteiro + 1.0), h21(canteiro + 2.0)) * 30.0;
 			vec2 dd = (pa - meio) * vec2(1.0, 1.6);
 			float longe = length(dd) / (5.0 + ha * 9.0);
 			if (longe < 1.0 && h21(pa + vec2(301.0, 17.0)) > 0.82 + longe * 0.14) {
 				float qual = h21(canteiro + 5.0);
-				cor = qual < 0.3 ? vec3(0.957, 0.925, 0.780) : (qual < 0.55 ? vec3(0.957, 0.792, 0.337) : (qual < 0.8 ? vec3(0.890, 0.580, 0.650) : vec3(0.640, 0.560, 0.860)));
+				cor = qual < 0.3 ? vec3(0.920, 0.890, 0.760) : (qual < 0.55 ? vec3(0.878, 0.745, 0.376) : (qual < 0.8 ? vec3(0.804, 0.545, 0.502) : vec3(0.635, 0.569, 0.706)));
 			}
 		}
 	} else {
@@ -361,20 +326,31 @@ void fragment() {
 		float meia = estrada_larg * 0.5;
 		if (de < meia + 2.5 && de + (d - 0.5) * 3.0 < meia) {
 			float barro = 0.5 + (n2 - 0.5) * 0.5 + luz * 0.3;
-			cor = barro + (d - 0.5) * 0.5 > 0.5 ? vec3(0.659, 0.561, 0.384) : vec3(0.565, 0.475, 0.325);
+			cor = barro + (d - 0.5) * 0.5 > 0.5 ? vec3(0.682, 0.580, 0.408) : vec3(0.612, 0.514, 0.357);
 			if (terra == 1) {
 				cor = mix(cor, vec3(0.62, 0.66, 0.74), 0.55);
 			} else if (terra == 2) {
 				cor *= 0.72;
 			}
 			if (abs(de - meia * 0.45) < 0.9 && h21(pa + vec2(77.0, 3.0)) > 0.25) {
-				cor = vec3(0.443, 0.369, 0.263);
+				cor = vec3(0.510, 0.424, 0.302);
 			}
 			if (h21(pa + vec2(41.0, 99.0)) > 0.975) {
 				cor = vec3(0.737, 0.706, 0.639);
 			}
 		} else if (de < meia + 2.5 && !mata) {
 			cor = terra == 0 ? tom_palha(clamp(nivel, 1, 3)) : tom_chao(terra, clamp(nivel - 1, 1, 3));
+		}
+	}
+
+	if (molhado > 0.01 && terra != 1 && terra != 3 && aqui <= sul) {
+		cor *= mix(vec3(1.0), vec3(0.80, 0.84, 0.90), molhado);
+		float po = ruido(vec2(w.x / 46.0, w.y / 30.0) + 13.0 + semente) * 0.72 + ruido(vec2(w.x / 13.0, w.y / 9.0) + 51.0) * 0.28;
+		float lp = 0.76 - (n_estrada > 1 ? smoothstep(24.0, 4.0, estrada_em(w)) * 0.10 : 0.0);
+		if (po > lp && !mata && h < 0.25) {
+			float fp = clamp((po - lp) / 0.05, 0.0, 1.0);
+			float ceu = ruido(vec2(a.x / 26.0, a.y / 5.0) + 3.0);
+			cor = fp < 0.16 ? cor * 0.70 : mix(vec3(0.345, 0.412, 0.459), vec3(0.627, 0.698, 0.722), step(0.60, ceu) * 0.75 + fp * 0.18);
 		}
 	}
 
@@ -388,22 +364,17 @@ void fragment() {
 		float prof = clamp(ag.x / (rio_larg * 0.5), 0.0, 1.0);
 		float risca = ruido(vec2(a.x / 22.0, a.y / 2.3) + semente);
 		float risca2 = ruido(vec2(a.x / 8.0 + 40.0, a.y / 1.4));
-		vec3 funda = vec3(0.122, 0.290, 0.400);
-		vec3 media = vec3(0.169, 0.396, 0.518);
-		vec3 rasa = vec3(0.247, 0.541, 0.604);
+		vec3 funda = vec3(0.149, 0.302, 0.384);
+		vec3 media = vec3(0.192, 0.392, 0.467);
+		vec3 rasa = vec3(0.267, 0.506, 0.537);
 		cor = prof + (d - 0.5) * 0.3 > 0.55 ? funda : (prof + (d - 0.5) * 0.2 > 0.2 ? media : rasa);
-		// o céu do fim da tarde espelhado: pêssego junto à margem de lá, lilás do lado de cá
-		if (risca > 0.60) {
+		// o céu espelhado: claro junto à margem de lá, a escurecer para cá
+		if (risca > 0.66) {
 			float v = ag.y + (risca2 - 0.5) * 0.5;
-			if (terra > 0) {
-				cor = v < 0.4 ? vec3(0.420, 0.700, 0.770) : vec3(0.255, 0.520, 0.640);
-			} else
-			cor = v < 0.34 ? vec3(0.949, 0.698, 0.478) : (v < 0.66 ? vec3(0.878, 0.502, 0.541) : vec3(0.561, 0.455, 0.690));
-		} else if (risca > 0.54) {
-			cor = media;
+			cor = mix(cor, v < 0.4 ? vec3(0.784, 0.812, 0.773) : vec3(0.490, 0.663, 0.702), v < 0.4 ? 0.46 : 0.34);
 		}
-		if (risca2 > 0.80 && risca > 0.5 && prof > 0.25) {
-			cor = vec3(1.0, 0.953, 0.812);
+		if (risca2 > 0.86 && risca > 0.6 && prof > 0.25) {
+			cor = vec3(0.925, 0.941, 0.871);
 		}
 		if (vau > 0.0) {
 			// vau: água baixa, areia e pedras à vista

@@ -41,28 +41,65 @@ void fragment() {
 	float d = trama(a) - 0.5;
 	vec4 c = vec4(0.0);
 	if (tipo == 1 || tipo == 2) {
-		float q = tipo == 2 ? 0.20 : 0.12;
-		c = vec4(0.10, 0.15, 0.25, tipo == 2 ? 0.34 : 0.20);
+		bool tr = tipo == 2;
+		c = vec4(0.09, 0.13, 0.21, tr ? 0.36 : 0.20);
+		// neblina rasteira que passa com a chuva
+		float ne = ruido(vec2(ch.x / 150.0 - tempo * 0.55, ch.y / 46.0 + tempo * 0.10)) * 0.65 + ruido(vec2(ch.x / 52.0 - tempo * 0.9, ch.y / 19.0)) * 0.35;
+		float nn = floor(clamp((ne - 0.42) * 2.2 + d * 0.12, 0.0, 0.999) * 5.0) / 5.0;
+		c = mix(c, vec4(0.62, 0.70, 0.76, 0.42), nn * 0.42);
+		// círculos na água e no chão molhado, com a coroa de gotas no meio
+		vec2 lado = vec2(17.0, 11.0);
 		for (int k = 0; k < 2; k++) {
-			float fk = float(k);
-			vec2 r = vec2(a.x + a.y * 0.28, a.y) - vec2(0.0, (520.0 + fk * 160.0) * tempo);
-			vec2 cel = floor(r / vec2(5.0, 34.0));
-			vec2 l = floor(r - cel * vec2(5.0, 34.0));
-			if (h21(cel + fk * 31.0) < q && l.x == 2.0 && l.y < 9.0) {
-				c = vec4(0.72, 0.82, 0.92, 0.50 - fk * 0.16);
+			vec2 cc = ch + float(k) * vec2(8.0, 5.0);
+			vec2 cel = floor(cc / lado);
+			float fase = tempo * 1.7 + h21(cel + float(k) * 9.0) * 17.0;
+			float vez = floor(fase);
+			float x = fract(fase);
+			if (h21(cel + vez * 3.7 + float(k) * 5.0) < (tr ? 0.42 : 0.28) && x < 0.62) {
+				vec2 meio = vec2(5.0 + h21(cel + vez) * 7.0, 3.5 + h21(cel + vez + 4.0) * 4.0);
+				vec2 l = cc - cel * lado - floor(meio);
+				float r = length(l * vec2(1.0, 1.9));
+				float rr = x * 8.0;
+				if (abs(r - rr) < 0.62) c = vec4(0.80, 0.88, 0.92, 0.50 * (1.0 - x / 0.62));
+				if (x < 0.16 && l.y < 0.0 && l.y > -4.0 && abs(l.x) == floor(-l.y * 0.6)) c = vec4(0.92, 0.97, 1.0, 0.85);
 			}
 		}
-		// salpicos no chão
-		vec2 cs = floor(ch / 11.0);
-		float ts = floor(tempo * 9.0 + h21(cs) * 30.0);
-		if (h21(cs + ts) < q * 0.5 && floor(ch - cs * 11.0).y == 5.0 && abs(floor(ch - cs * 11.0).x - 5.0) == 1.0) {
-			c = vec4(0.85, 0.92, 0.97, 0.6);
+		// três cortinas de chuva, da mais funda para a mais perto
+		for (int k = 0; k < 3; k++) {
+			float fk = float(k);
+			float incl = 0.24 + (tr ? 0.16 : 0.0) + fk * 0.03;
+			vec2 cl = vec2(4.0 + fk * 3.0, 26.0 + fk * 18.0);
+			vec2 r = vec2(a.x + a.y * incl, a.y - (430.0 + fk * 230.0) * tempo);
+			float col = floor(r.x / cl.x);
+			r.y += h21(vec2(col, fk * 7.0)) * 90.0;
+			vec2 cel = vec2(col, floor(r.y / cl.y));
+			vec2 l = vec2(floor(r.x - cel.x * cl.x), r.y - cel.y * cl.y);
+			float comp = 6.0 + fk * 6.0;
+			float hh = h21(cel + fk * 31.0);
+			if (hh < (tr ? 0.30 : 0.19) - fk * 0.035 && l.x == floor(hh * 60.0 - floor(hh * 60.0 / cl.x) * cl.x) && l.y < comp) {
+				float al = (0.22 + fk * 0.13) * (0.35 + 0.65 * l.y / comp);
+				c = vec4(mix(c.rgb, vec3(0.80, 0.88, 0.94), 0.85), max(c.a, al + 0.12));
+			}
 		}
-		if (tipo == 2) {
-			float rl = h21(vec2(floor(tempo * 0.45), 5.0));
-			float ft = fract(tempo * 0.45) * 2.2;
-			float cl = rl > 0.55 ? max(0.0, 1.0 - ft * 5.0) + max(0.0, 1.0 - abs(ft - 0.32) * 12.0) * 0.8 : 0.0;
-			c = mix(c, vec4(0.90, 0.94, 1.0, 1.0), clamp(cl, 0.0, 1.0) * 0.45);
+		if (tr) {
+			// relâmpago: um clarão, e às vezes o raio inteiro
+			float sl = floor(tempo * 0.36);
+			float rl = h21(vec2(sl, 5.0));
+			float ft = fract(tempo * 0.36) * 2.8;
+			float cl = rl > 0.45 ? max(0.0, 1.0 - ft * 4.0) + max(0.0, 1.0 - abs(ft - 0.34) * 11.0) * 0.8 : 0.0;
+			c = mix(c, vec4(0.84, 0.90, 1.0, 1.0), clamp(cl, 0.0, 1.0) * 0.40);
+			if (rl > 0.62 && cl > 0.12) {
+				vec2 ec = tamanho / ponto;
+				float fim = ec.y * (0.45 + 0.35 * h21(vec2(sl, 8.0)));
+				float px0 = ec.x * (0.15 + 0.7 * h21(vec2(sl, 11.0)));
+				float dz = (ruido(vec2(a.y / 17.0, sl)) - 0.5) * 44.0 + (ruido(vec2(a.y / 5.0, sl + 9.0)) - 0.5) * 13.0;
+				float dx = abs(a.x - px0 - dz);
+				float ra = a.y > fim * 0.35 && a.y < fim * 0.72 ? abs(a.x - px0 - dz * 0.4 - (a.y - fim * 0.35) * (h21(vec2(sl, 2.0)) > 0.5 ? 0.8 : -0.8) - (ruido(vec2(a.y / 6.0, sl + 30.0)) - 0.5) * 16.0) : 99.0;
+				if (a.y < fim) {
+					if (dx < 1.2 || ra < 0.7) c = vec4(1.0, 1.0, 1.0, cl);
+					else if (dx < 5.0) c = mix(c, vec4(0.70, 0.82, 1.0, 0.75), (1.0 - dx / 5.0) * cl * 0.8);
+				}
+			}
 		}
 	} else if (tipo == 3 || tipo == 4) {
 		bool f = tipo == 4;

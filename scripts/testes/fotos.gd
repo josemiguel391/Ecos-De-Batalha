@@ -38,6 +38,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _montra()
 		"cartaz":
 			await _cartaz()
+		"bonito":
+			await _bonito()
 		"onze":
 			await _onze()
 		"dez":
@@ -1553,6 +1555,48 @@ func _onze() -> void:
 			jogo.campo.b.passo(1.0 / 30.0)
 		await _espera(3.5)
 		print("  luta %.2f  volumes %s" % [jogo.campo.luta, str(jogo.musica._vol)])
+
+
+## Vistas fixas para comparar o aspeto de uma versão para a outra.
+func _bonito() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var mp := jogo.mapa
+	mp.pausa = true
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	m._ver(0.0)
+	mp._tex_exp = []
+	m.gloria["sem_guia"] = true
+	for h in m.hostes:
+		h.a_vista = true
+	var eu := m.jogador()
+	for q: Array in [["vale", Vector2(eu.x, eu.y), 11.0, "limpo"], ["vale_tarde", Vector2(eu.x, eu.y), 19.0, "limpo"], ["vale_chuva", Vector2(eu.x, eu.y), 14.0, "chuva"], ["vale_noite", Vector2(eu.x, eu.y), 23.5, "limpo"],
+			["aldermar", Vector2.INF, 15.0, "limpo"], ["trovoada", Vector2.INF, 17.0, "trovoada"]]:
+		var w: Vector2 = q[1]
+		if w == Vector2.INF:
+			w = m.porta(m.pov_de("Torre de Aldermar"))
+		m.hora = 24.0 * 5 + float(q[2])
+		mp.ceu_forcado = String(q[3])
+		await _ir(w.x, w.y, 2)
+		await _espera(2.0)
+		await _foto("b_" + String(q[0]))
+	mp.ceu_forcado = ""
+	for q2: Array in [["luta", "limpo"], ["luta_chuva", "chuva"]]:
+		var c: Dictionary = Cenarios.por_id("vau").duplicate(true)
+		c["ceu"] = q2[1]
+		await _lutar(c, 0.2)
+		var b := jogo.campo.b
+		for u in b.unidades:
+			if u.lado == 0 and not u.e_general:
+				b.mandar_mover(u, u.x, 430.0, false, 0.0, true)
+		for k in 900:
+			b.passo(1.0 / 30.0)
+			if k % 20 == 0:
+				await jogo.get_tree().process_frame
+		_perto()
+		await _espera(1.0)
+		await _foto("b_" + String(q2[0]))
 
 
 func _inimigos(m: Mundo, eu: Hoste) -> Hoste:
