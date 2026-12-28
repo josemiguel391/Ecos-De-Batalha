@@ -151,8 +151,11 @@ func _criar() -> void:
 				ci.draw_rect(Rect2(3, 3, 78, 106), Color("fff0c4"))
 			ci.draw_texture_rect(Brasao.textura(Brasao.REINOS[r], 26, 32, "escudo"), Rect2(16, 10, 52, 64), false, Color.WHITE if este or b.is_hovered() else Color(0.8, 0.76, 0.7))
 			var nm := Lingua.t(String(Mundo.REINOS[r]["curto"]))
-			var w := Tema.texto_forte.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-			ci.draw_string(Tema.texto_forte, Vector2(42.0 - minf(w, 80.0) / 2.0, 96), nm, HORIZONTAL_ALIGNMENT_LEFT, 80, 13, Color("3a2412"))
+			var tl := 13
+			while tl > 9 and Tema.texto_forte.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, tl).x > 80.0:
+				tl -= 1
+			var w := Tema.texto_forte.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, tl).x
+			ci.draw_string(Tema.texto_forte, Vector2(42.0 - w / 2.0, 96), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, tl, Color("3a2412"))
 		b.pressed.connect(func() -> void:
 			_p["serviu"] = r
 			diz.call())

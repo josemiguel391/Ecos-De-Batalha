@@ -256,6 +256,8 @@ func _encontros() -> void:
 			var k := 0
 			while true:
 				var m := _limpo(100 + sem)
+				if id.begins_with("vida_"):
+					Vidas.comecar(m, {"nome": "Rui", "cara": 0, "serviu": 1 + sem})
 				m.cena = {"id": id, "p": "ini", "x": 0.0, "y": 0.0}
 				var q := Estrada.cena(m)
 				if k >= (q["op"] as Array).size():

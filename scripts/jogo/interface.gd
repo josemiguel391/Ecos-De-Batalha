@@ -23,7 +23,7 @@ const COMO_JOGAR := [
 	["W A S D ou setas", "mover a câmara. Também com o botão do meio do rato, ou encostando o rato às bordas do ecrã."],
 	["H  ·  Esc", "esta ajuda · largar a escolha, ou abrir o menu de pausa."],
 	["L  ·  O", "o códice (o que é a moral, a disciplina, as formações...) · mostrar ou esconder as ordens dadas."],
-	["F1 a F10  ·  F11  ·  F12  ·  K", "os poderes dos teus companheiros · ecrã inteiro · imagens por segundo · cores da hoste aos pés."],
+	["F1 a F10  ·  F11  ·  F12  ·  K", "feitiços, monstros e poderes dos teus companheiros · ecrã inteiro · imagens por segundo · cores da hoste aos pés."],
 ]
 
 const REGRAS_DE_OURO := [

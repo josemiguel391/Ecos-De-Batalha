@@ -1,6 +1,6 @@
 # Echoes of Battle
 
-A medieval strategy game in pixel art. You start with ten companions and a small purse, and end up ruling cities, or losing them.
+A strategy game in pixel art. You start on foot with one friend and a debt to collect, and end up ruling cities, or losing them. There are monsters. Some of them can be fed.
 
 ### [⬇ Download for Windows](https://github.com/josemiguel391/Ecos-De-Batalha/releases/latest/download/Echoes-of-Battle-Windows.zip) · [⬇ Download for Linux](https://github.com/josemiguel391/Ecos-De-Batalha/releases/latest/download/Echoes-of-Battle-Linux.zip)
 
@@ -26,9 +26,12 @@ You need a 64-bit computer with OpenGL 3.3, which covers most machines from the 
 
 ## What you can do
 
+- **Choose a life.** The first one is a mercenary who was sold out by his own captain. It has a beginning, choices and three endings. When you grow old, someone takes the banner and the world goes on.
+- **Bring monsters to war.** Eight of them, each with a story, a lair and a special attack: a troll that throws rocks, a scorpion that comes up from under the enemy, a mushroom that puts whole units to sleep.
+- **Use fire cannons and mages**, with meteors, frost and lightning.
 - **Fight real-time battles** with pause. Every soldier fights his own duel: he swings, parries, staggers and falls. Flanks, terrain, fatigue and morale matter more than numbers.
 - **Speak to your men before the charge**, and tear the enemy banners from their hands.
-- **Roam an open world** with two continents, eight realms, trade routes, pirates and sea battles.
+- **Roam an open world** with three continents, eight realms, trade routes, pirates and sea battles. The far shore has forests of giant mushrooms, crystal fields, coral isles, and a wood where it is never day.
 - **Storm cities and defend your own** with rams, siege towers, trebuchets and boiling oil.
 - **Run your cities** through winter: food, firewood, hope, anger, laws and hard choices.
 - **Meet people on the road**: a knight who wants a duel, a bridge with an owner, a circus that ate its map.
@@ -52,6 +55,9 @@ There are four ways to win: conquest, trade, culture, or three terms as doge of 
 
 | | |
 |---|---|
+| ![Monsters in battle](docs/img/monsters.jpg) | ![The eight monsters](docs/img/creatures.jpg) |
+| ![The Lilac Wood](docs/img/lilac.jpg) | ![Duskmere Wood](docs/img/duskmere.jpg) |
+| ![Choosing a life](docs/img/lives.jpg) | ![The coral isles](docs/img/coral.jpg) |
 | ![A living world](docs/img/living.jpg) | ![A night at the campfire](docs/img/campfire.jpg) |
 | ![A duel on the road](docs/img/duel.jpg) | ![Drawing your own banner](docs/img/banner.jpg) |
 | ![An ambush at night](docs/img/ambush.jpg) | ![Horses stuck in the mud](docs/img/mud.jpg) |
@@ -76,14 +82,14 @@ Choose **New campaign**, then **Show me how to play**. A card in the top right c
 | 1 to 9 | in battle: choose a unit |
 | F · Shift F · B · N | in battle: attack · charge · hit the flank · fall back |
 | J | in battle at night: light or put out the torches |
-| F1 to F10 | in battle: your companions' powers |
+| F1 to F10 | in battle: spells, monsters and your companions' powers |
 | H | help, and how everything works |
 
 The game saves by itself. The language can be changed to Portuguese in Options.
 
 ## Good to know
 
-This is an early version (0.11). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
+This is an early version (0.12). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
 
 Each release has a `SHA256SUMS.txt` file, so you can check that your download is the original. Only download the game from this page.
 

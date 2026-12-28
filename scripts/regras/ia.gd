@@ -21,6 +21,9 @@ var lugar_cx := 0.0
 var fase := "avancar"         ## "avancar", "combater" ou "aguentar"
 var t_flechas := 0.0
 var ult_perdas := 0
+var t_nada := 0.0             ## há quanto tempo ninguém perde um homem
+var _perdas_todas := -1
+var _tudo := false            ## já não há linha: vai toda a gente
 
 # quadro da situação, refeito cada vez que pensa
 var meus: Array[Unidade] = []
@@ -253,6 +256,8 @@ func pensar() -> void:
 			var quer := clampf(ini_cx - lugar_cx, -500.0, 500.0)
 			desvio_x += clampf(quer - desvio_x, -2.4, 2.4)
 
+	if postura == "atacar" and _ficou_parado():
+		return
 	for u2 in meus:
 		if u2.descontrolo > 0.0:
 			continue
@@ -266,6 +271,35 @@ func pensar() -> void:
 			_reserva(u2)
 		else:
 			_linha(u2)
+
+
+## Um ataque em que já ninguém morre há muito tempo: ou vai toda a gente, ou vai tudo para casa. Devolve true se já tratou de todos.
+func _ficou_parado() -> bool:
+	var p: int = b.perdas[0] + b.perdas[1]
+	t_nada = 0.0 if p != _perdas_todas or em_luta else t_nada + Batalha.DT_IA
+	_perdas_todas = p
+	if t_nada > 50.0 and not _tudo:
+		_tudo = true
+		t_nada = 0.0
+		if meus_homens < ini_homens * 0.9:
+			for u in meus.duplicate():
+				u.desfeita = true
+				b._quebrar(u)
+			return true
+	if not _tudo:
+		return false
+	for u2 in meus:
+		var perto: Unidade = null
+		for e in inimigos:
+			if perto == null or Batalha.dist(u2, e) < Batalha.dist(u2, perto):
+				perto = e
+		if perto != null and (u2.ordem == null or u2.ordem.tipo != Ordem.ATACAR):
+			b.mandar_atacar(u2, perto.id)
+	if t_nada > 70.0:                    # nem assim lá chegaram
+		for u3 in meus.duplicate():
+			u3.desfeita = true
+			b._quebrar(u3)
+	return true
 
 
 ## Não se vê ninguém: avança-se com tochas para onde se julga ter ouvido barulho.

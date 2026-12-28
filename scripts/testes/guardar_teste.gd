@@ -31,7 +31,10 @@ func _correr() -> void:
 			_ver(j.mundo == null, "sem ficheiro não há campanha")
 		j.dif_i = d
 		j.comecar_campanha()
-		var bando: Hoste = j.mundo.hostes.filter(func(h: Hoste) -> bool: return h.lado == 9)[0]
+		# o maior dos bandos: os pequenos fogem de ti, e então não há encontro
+		var bandos := j.mundo.hostes.filter(func(h: Hoste) -> bool: return h.lado == 9 and not h.no_mar)
+		bandos.sort_custom(func(p: Hoste, q: Hoste) -> bool: return p.homens() > q.homens())
+		var bando: Hoste = bandos[0]
 		bando.alvo_hoste = j.mundo.jogador().id
 		bando.descanso = 0.0
 		j.mundo.jogador().x = bando.x + 20.0

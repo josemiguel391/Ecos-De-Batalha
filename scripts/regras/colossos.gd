@@ -33,7 +33,7 @@ static func linha(tipo: String) -> int:
 
 
 static func spec(tipo: String) -> Dictionary:
-	return {"tipo": tipo, "nome": Tipos.de(tipo).nome, "homens": VIDA[tipo], "max": VIDA[tipo]}
+	return {"tipo": tipo, "nome": Lingua.t(Tipos.de(tipo).nome), "homens": VIDA[tipo], "max": VIDA[tipo]}
 
 
 ## Os que a companhia leva.

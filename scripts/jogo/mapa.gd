@@ -1583,8 +1583,8 @@ func _pintar_missoes(ci: CanvasItem, jan: Vector2, pm: PainelMapa) -> void:
 		var forte := primeiro
 		primeiro = false
 		var e := arte_para_ecra(_p(s.x, s.y) + Vector2(0, -26))
-		var dentro := Rect2(Vector2(90, 90), jan - Vector2(120, 130)).has_point(e)
-		var a := e.clamp(Vector2(100, 130), jan - Vector2(60, 60)).round()
+		var dentro := Rect2(Vector2(90, 90), (jan - Vector2(120, 130)).max(Vector2.ONE)).has_point(e)
+		var a := e.clamp(Vector2(100, 130), (jan - Vector2(60, 60)).max(Vector2(100, 130))).round()
 		var y := roundf(sin(_t * 3.0) * 4.0) if dentro else 0.0
 		var r := 22.0 if forte else 16.0
 		var ouro := Color("ffd766") if forte else Color("d8b878")

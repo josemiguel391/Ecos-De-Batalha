@@ -13,7 +13,7 @@ const POR_LETRA := 0.022
 
 const C := {
 	"golem": {"nome": "Golem de brasa", "p": [
-		{"onde": "forja", "txt": "Korvath precisava de mais uma mão para a forja. Fizeram uma de pedra.", "cam": [40, 90], "ar": "faiscas", "quem": [["b", "golem", 250, 206, "morto", {}], ["t", 1, "levas", 178, 210, "golpe", {}], ["t", 1, "machados", 330, 212, "golpe", {"esp": true}]]},
+		{"onde": "forja", "txt": "Korvath precisava de mais uma mão para a forja. Fizeram uma de pedra.", "cam": [40, 90], "ar": "faiscas", "quem": [["b", "golem", 250, 218, "morto", {}], ["t", 1, "levas", 178, 210, "golpe", {}], ["t", 1, "machados", 330, 212, "golpe", {"esp": true}]]},
 		{"onde": "forja", "txt": "Puseram-lhe brasa no peito. Ele abriu os olhos e levantou-se.", "cam": [90, 90], "ar": "faiscas", "treme": 1.4, "clarao": 0.2, "quem": [["b", "golem", 270, 206, "ergue", {}], ["t", 1, "levas", 178, 210, "foge", {"esp": true, "vai": -16.0}], ["t", 1, "machados", 356, 212, "foge", {"vai": 18.0}]]},
 		{"onde": "forja", "txt": "Ninguém sabe apagá-lo. Por isso mandam-no para a guerra, que fica longe da forja.", "cam": [110, 190], "ar": "faiscas", "quem": [["b", "golem", 230, 206, "anda", {"vai": 13.0}]]}]},
 	"troll": {"nome": "Troll da neve", "p": [

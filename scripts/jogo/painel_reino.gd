@@ -843,7 +843,8 @@ func _antes_(c: VBoxContainer, m: Mundo) -> void:
 	if m.antes.is_empty():
 		return
 	c.add_child(ui._cabecalho(Lingua.t("Quem veio antes")))
-	for a: Dictionary in m.antes:
+	for ka in m.antes.size():
+		var a: Dictionary = m.antes[ka]
 		var l := Ui.linha(12)
 		c.add_child(l)
 		l.add_child(Rosto.quadro(Vidas.rosto(a).merged({"vivo": a["como"] == "reforma"}, true), Vector2(72, 84)))
@@ -852,6 +853,11 @@ func _antes_(c: VBoxContainer, m: Mundo) -> void:
 		l.add_child(v)
 		v.add_child(Ui.texto(Lingua.t(String(a["nome"])), 19, Tema.OSSO, Tema.pixel))
 		v.add_child(Ui.par(Lingua.t({"reforma": "Pousou a bandeira aos %d anos e vive em Vale Fundo.", "velhice": "Morreu a dormir, aos %d anos.", "batalha": "Caiu em batalha, aos %d anos."}[a["como"]]) % int(a["idade"]) + " " + Lingua.t("%d batalhas ganhas, %d terras.") % [int(a["vencidas"]), int(a["terras"])], 15, Tema.CLARO, 700.0))
+		if a["como"] == "reforma":
+			var ca := m.jogador() != null and m.jogador().em_pov >= 0 and String(m.pov[m.jogador().em_pov]["nome"]) == "Vale Fundo"
+			var bc := _bt(Lingua.t("Pedir conselho"), func() -> void:
+				Vidas.conselho(m, ka), ca and Vidas.pode_conselho(m, ka), Lingua.t("Vai ter com ele a Vale Fundo.") if not ca else Lingua.t("Já te disse tudo o que sabia. Volta daqui a três dias."))
+			v.add_child(bc)
 
 
 func _familia_(c: VBoxContainer, m: Mundo) -> void:
