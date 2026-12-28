@@ -43,6 +43,7 @@ func abrir(i: int, longe: bool = false) -> void:
 		m.gloria["entrou"] = true
 		m.acertar_trabalho(i)
 		Cartas.chegou(m, i)
+		Vidas.entrou(m, i)
 	refazer()
 	janela.visible = true
 	janela.move_to_front()
@@ -213,6 +214,26 @@ func _gente(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 			var bn := _bt("+%d" % n, func() -> void: Comercio.alistar(m, _i, tipo, n), eu.ouro >= c and int(p["mocos"]) > 0)
 			bn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			l.add_child(bn)
+	for tc: String in Colossos.ha(m, _i):
+		var fc := Colossos.falta(m, _i, tc)
+		var cc := Ui.caixa("", 10.0, 4.0)
+		_corpo.add_child(cc)
+		var lc := Ui.linha(16)
+		cc.add_child(lc)
+		lc.add_child(Ui.soldados(tc, int(p.get("terra", p["lado"])), Vector2(230, 164)))
+		var vc := Ui.coluna(3)
+		vc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lc.add_child(vc)
+		vc.add_child(Ui.texto(Lingua.t(Tipos.de(tc).nome), 24, Tema.CARMIM_TINTA, Tema.pixel))
+		vc.add_child(Ui.par(Lingua.t(String(Colossos.FAZ[tc])), 17, Tema.CLARO))
+		vc.add_child(Ui.par(Lingua.t("Conta como uma unidade. Cura-se um pouco por dia. Podes levar dois."), 14, Tema.CINZA))
+		var bs := Ui.linha(8)
+		vc.add_child(bs)
+		bs.add_child(_bt(Lingua.t("Contratar por %d de ouro") % Colossos.CUSTO[tc], func() -> void: Colossos.levar(m, _i, tc), fc == "", fc))
+		bs.add_child(_bt(Lingua.t("De onde vem?"), func() -> void: jogo.abrir_conto(tc), true, ""))
+		if fc != "":
+			vc.add_child(Ui.par(fc, 14, Tema.CARMIM_TINTA))
 	if eu.unidades.size() >= 9:
 		_corpo.add_child(ui._paragrafo(Lingua.t("Já tens nove unidades: só dá para encher as que tens."), 14, Tema.CARMIM_TINTA))
 	var g := _linha()

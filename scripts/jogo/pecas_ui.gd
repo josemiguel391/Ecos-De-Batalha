@@ -407,6 +407,7 @@ static func soldados(tipo: String, reino: int, tam: Vector2 = Vector2(176, 96), 
 	var fl := Figuras.folha(reino)
 	var ti := Figuras.indice_tipo(tipo)
 	var cor: Color = Mundo.REINOS[reino]["escura"]
+	var col := Colossos.linha(tipo)
 	q.pintor = func(ci: Control) -> void:
 		var t := ci.size
 		ci.draw_rect(Rect2(Vector2.ZERO, t), Color("2a1509"))
@@ -417,6 +418,13 @@ static func soldados(tipo: String, reino: int, tam: Vector2 = Vector2(176, 96), 
 		ci.draw_rect(Rect2(4, chao, t.x - 8, 22), Color("6d5a34"))
 		ci.draw_rect(Rect2(4, chao, t.x - 8, 2), Color("8a7444"))
 		var cel := Vector2(Figuras.CL, Figuras.CA)
+		if col >= 0:
+			var e := maxf(1.0, floorf((t.y - 6.0) / 150.0))
+			ci.draw_rect(Rect2(t.x / 2.0 - 52.0 * e, t.y - 16.0, 104.0 * e, 7), Color(0, 0, 0, 0.3))
+			var qd := 0 if fmod(Time.get_ticks_msec() / 1000.0, 1.4) < 0.7 else 1
+			ci.draw_texture_rect_region(Mapa.tex("colossos"), Rect2(roundf(t.x / 2.0 - 98.0 * e), roundf(t.y - 11.0 - 148.0 * e), 208.0 * e, 160.0 * e), Rect2(qd * 208, col * 160, 208, 160))
+			ci.draw_rect(Rect2(3, 3, t.x - 6, t.y - 6), Color("c99532"), false, 2.0)
+			return
 		var passo := (t.x - 16.0) / quantos
 		for k in quantos:
 			var pe := Vector2(roundf((8.0 + passo * (k + 0.5)) / 2.0) * 2.0, t.y - (14.0 if k % 2 == 0 else 18.0))

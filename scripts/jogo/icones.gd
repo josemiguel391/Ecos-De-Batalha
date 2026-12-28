@@ -40,8 +40,23 @@ const IGUAIS := {"falange": "lanceiros", "carros": "cavalaria", "retentores": "p
 
 static func desenhar(ci: CanvasItem, tipo: String, pos: Vector2, escala: float, cor: Color) -> void:
 	tipo = IGUAIS.get(tipo, tipo)
+	if Colossos.e_um(tipo):
+		_colosso(ci, pos, escala, cor)
+		return
 	for forma: Array in FORMAS.get(tipo, []):
 		var pts := PackedVector2Array()
 		for q: Vector2 in forma:
 			pts.append(pos + q * escala)
 		ci.draw_colored_polygon(pts, cor)
+
+
+## Uma cabeça com chifres: serve para todas as criaturas.
+static func _colosso(ci: CanvasItem, pos: Vector2, e: float, cor: Color) -> void:
+	for f: Array in [[Vector2(6, 9), Vector2(18, 9), Vector2(20, 14), Vector2(17, 22), Vector2(7, 22), Vector2(4, 14)], [Vector2(6, 10), Vector2(1, 8), Vector2(0, 1), Vector2(4, 5), Vector2(9, 7)], [Vector2(18, 10), Vector2(23, 8), Vector2(24, 1), Vector2(20, 5), Vector2(15, 7)]]:
+		var pts := PackedVector2Array()
+		for q: Vector2 in f:
+			pts.append(pos + q * e)
+		ci.draw_colored_polygon(pts, cor)
+	for x: float in [8.0, 13.5]:
+		ci.draw_rect(Rect2(pos + Vector2(x, 13) * e, Vector2(2.6, 2.4) * e), Color(0.05, 0.05, 0.08, 0.9))
+	ci.draw_rect(Rect2(pos + Vector2(9, 18.5) * e, Vector2(6, 1.6) * e), Color(0.05, 0.05, 0.08, 0.9))

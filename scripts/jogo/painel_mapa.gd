@@ -525,7 +525,7 @@ func _ver_fronteira(m: Mundo, eu: Hoste, delta: float) -> void:
 ## A primeira coisa que se vê numa campanha nova.
 func boas_vindas() -> void:
 	var m := jogo.mundo
-	if m.gloria.get("saudou", false):
+	if m.gloria.get("saudou", false) or m.gloria.has("conto"):
 		return
 	m.gloria["saudou"] = true
 	jogo.mapa.pausa = true
@@ -541,7 +541,7 @@ func boas_vindas() -> void:
 	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cab.add_child(t)
 	col.add_child(ui._ornamento())
-	for q: Array in [["cavalry", "Tens dez companheiros e uma bolsa pequena. Podes acabar rei, mercador, doge, ou debaixo de uma pedra."],
+	for q: Array in [["cavalry", "Tens dez companheiros e uma bolsa pequena. Podes acabar rei, mercador, doge, ou debaixo de uma pedra."] if not Vidas.tem(m) else [Vidas.V["mercenario"]["ic"], "Tens a tua história para seguir. O primeiro papel à direita diz sempre em que ponto ela vai."],
 			["walking-boot", "Leva a companhia com W A S D. O tempo só anda enquanto tu andas: não há pressa."],
 			["flag-objective", "A seta de ouro mostra o próximo passo. O papel à direita diz o que fazer e porquê."],
 			["open-book", "Não percebes alguma coisa? Carrega em H: o livro explica como tudo funciona."]]:

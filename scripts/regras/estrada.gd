@@ -20,6 +20,10 @@ const C := {
 	"espada": {"cara": 8, "nome": "Um velho com uma pedra", "longe": "Uma pedra com uma espada espetada.", "boneco": ["levas", 6]},
 	"ovelhas": {"cara": 6, "nome": "Um pastor a chorar", "longe": "Um pastor sem ovelhas.", "boneco": ["levas", 6]},
 	"ossos": {"cara": 7, "nome": "Mestre Osório, relíquias e parecidos", "longe": "Uma banca no meio de nada.", "boneco": ["levas", 4]},
+	"vida_viuva": {"cara": 5, "nome": "A mãe do Anselmo", "longe": "Uma mulher parada no caminho, a olhar para a cara de quem passa.", "boneco": ["levas", 6], "vida": "mercenario"},
+	"vida_recruta": {"cara": 15, "nome": "Um recrutador", "longe": "Uma mesa no meio da estrada e uma fila de ninguém.", "boneco": ["lanceiros", 1], "vida": "mercenario"},
+	"vida_velho": {"cara": 2, "nome": "Um soldado do outro lado", "longe": "Um homem sozinho ao pé de um lume, com uma túnica que conheces.", "boneco": ["pesada", 1], "vida": "mercenario"},
+	"vida_campo": {"cara": 13, "nome": "Um campo cheio de lanças tortas", "longe": "Um campo cheio de lanças tortas. Conheces este sítio.", "boneco": ["levas", 6], "vida": "mercenario"},
 	"ferreiro": {"cara": 7, "nome": "Mestre Bigorna", "longe": "Um ferreiro com a forja às costas de um burro.", "boneco": ["levas", 5]},
 }
 
@@ -81,11 +85,19 @@ static func hora(m: Mundo, eu: Hoste) -> void:
 	for id: String in C:
 		if id in feitos or (id == "cao" and m.gloria.has("cao")) or (id == "ossos" and m.dia() < 5):
 			continue
+		if C[id].has("vida") and (not Vidas.tem(m, C[id]["vida"]) or int(m.pessoa["cap"]) < 1 or id in (m.gloria.get("vividas", []) as Array)):
+			continue
 		op.append(id)
 	if op.is_empty():
 		return
+	# o que é da tua vida vem à frente do que podia acontecer a qualquer um
+	var minhas := op.filter(func(id3: String) -> bool: return C[id3].has("vida"))
+	if not minhas.is_empty() and m.rng.randf() < 0.5:
+		op = minhas
 	var id2: String = op[m.rng.randi() % op.size()]
 	feitos.append(id2)
+	if C[id2].has("vida"):
+		(m.gloria.get_or_add("vividas", []) as Array).append(id2)
 	if feitos.size() > C.size() - 4:
 		feitos.pop_front()
 	m.gloria["feitas"] = feitos
@@ -147,6 +159,8 @@ static func cena(m: Mundo) -> Dictionary:
 		return Torneio.cena(m)
 	if id.begins_with("rival"):
 		return Rival.cena(m)
+	if id.begins_with("vida_"):
+		return Vidas.cena(m)
 	if c["p"] == "duelo":
 		return _duelo(m)
 	var q := {"cara": 13, "nome": "", "fala": "", "op": []}

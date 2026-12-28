@@ -441,6 +441,18 @@ func _arqueiros(u: Unidade) -> void:
 	if b._tem_contacto_ok(u):
 		return
 	var sp := _lugar(u)
+	if u.tipo.colosso:
+		# canhões e magos: ficam atrás da linha, mas ao alcance
+		var perto := INF
+		for ep in inimigos:
+			perto = minf(perto, Batalha.dist(u, ep))
+		if perto > (470.0 if u.tipo.chave == "canhao" else 290.0) and postura == "atacar":
+			_mover(u, u.x, u.y + avanco * 60.0, false, true, _frente())
+		elif postura != "atacar" and _dist_pt(u, sp.x, sp.y) > 22.0:
+			_mover(u, sp.x, sp.y, false, true, _frente())
+		elif u.ordem != null:
+			b.mandar_parar(u)
+		return
 	if nivel >= 1:
 		var perigo: Unidade = null
 		var td := INF

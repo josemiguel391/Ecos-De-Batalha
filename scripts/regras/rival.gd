@@ -25,7 +25,7 @@ static func dia(m: Mundo) -> void:
 			r["fase"] = "longe"
 			r["prox"] = m.hora + 24.0 * 4.0
 		return
-	if m.hora < float(r["prox"]) or (Guia.a_ensinar(m) and m.vencidas < 1):
+	if m.hora < float(r["prox"]) or Vidas.rival_espera(m) or (Guia.a_ensinar(m) and m.vencidas < 1):
 		return
 	if r["fase"] == "nunca":
 		r["fase"] = "longe"
@@ -107,6 +107,16 @@ static func cena(m: Mundo) -> Dictionary:
 		o.append(Estrada._op(m.L("Seguir caminho"), func() -> void: m.cena = {}))
 		return q
 	match String(c["id"]):
+		"rival_ola" when Vidas.tem(m, "mercenario"):
+			q["fala"] = m.L("Olha quem ele é. Julguei que tinham ficado todos naquele campo. Não leves a mal: pagavam bem e vocês eram muitos.")
+			o.append(Estrada._op(m.L("Vais devolver cada moeda."), func() -> void:
+				Estrada._animo(m, 4.0)
+				Estrada._fim(m, m.L("«Já a gastei», diz ele, e abre a capa para se ver o forro. É um bom forro."))))
+			o.append(Estrada._op(m.L("Quanto valíamos?"), func() -> void: Estrada._fim(m, m.L("Pensa um bocado. «Trinta moedas cada um. Tu, trinta e duas.» Parece convencido de que isso te consola."))))
+			o.append(Estrada._op(m.L("Deixar a Brites responder."), func() -> void:
+				Vidas._leal(m, "brites", 6.0)
+				r["prox"] = m.hora + 24.0
+				Estrada._fim(m, m.L("A Brites não responde. Atira-lhe uma bota. Acerta."))))
 		"rival_ola":
 			q["fala"] = m.L("Então és tu a nova companhia de que toda a gente fala. Pensei que fosses mais alto. Chamo-me Valdemar Corvo. Decora o nome: vais precisar dele para as desculpas.")
 			o.append(Estrada._op(m.L("E eu sou quem te vai ganhar."), func() -> void:

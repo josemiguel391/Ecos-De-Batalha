@@ -123,6 +123,8 @@ var corso := {}
 var vulcao := {}
 var sismo := {}
 var familia := {}                        ## par, filhos, herdeiro e feridas (ver dinastia.gd)
+var pessoa := {}                         ## quem és e em que ponto vai a tua vida (ver vidas.gd); vazio na campanha livre
+var antes: Array[Dictionary] = []        ## os que já mandaram na companhia
 var gloria := {}                         ## como vai a campanha: mandatos, vitória, guia (ver vitoria.gd e guia.gd)
 var espia := {}                          ## o ofício em que a Xica anda, ou vazio (ver espias.gd)
 var espiado := {}                        ## cidade -> até que hora tem a porta comprada
@@ -255,7 +257,7 @@ static func _base() -> Mundo:
 	return m
 
 
-static func criar(sem: int, dificuldade: int = 1) -> Mundo:
+static func criar(sem: int, dificuldade: int = 1, quem: Dictionary = {}) -> Mundo:
 	var m := _base()
 	m.semente = sem
 	m.rng.seed = sem
@@ -292,18 +294,20 @@ static func criar(sem: int, dificuldade: int = 1) -> Mundo:
 	Relacoes.iniciar(m)
 	m._ev({"tipo": "inicio", "texto": Lingua.t("Dez companheiros, uma bolsa e um mundo inteiro. Tudo começa em Vale Fundo.")})
 	Cronica.nota(m, "partida", "A partida", "Saímos ao nascer do dia: dez companheiros, uma bolsa pequena e uma ideia grande. O Gil já ia a escrever isto.")
+	if not quem.is_empty():
+		Vidas.comecar(m, quem)
 	return m
 
 
 # ---------- guardar e carregar ----------
 
 const _GUARDAR := ["hora", "encontro", "vencidas", "derrotas", "dif", "semente", "jurado", "relacao", "guerras", "trabalho", "feitos_por_reino", "feudos",
-	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "beira", "cena", "vets", "campas", "entre", "rival", "familia", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
+	"explorado", "em_batalha", "bat_perdidos", "sabidos", "pontos", "estudo", "governo", "livro", "prox_lei", "herois", "eleicao", "corso", "vulcao", "sismo", "vaga", "cartas", "promessas", "cronica", "passagem", "beira", "cena", "vets", "campas", "entre", "rival", "familia", "pessoa", "antes", "gloria", "espia", "espiado", "dragao", "defesa", "bencaos", "visitas", "feitorias", "aliados", "cerco", "guarnicao", "_prox_hoste", "_prox_bat", "_relogio", "_tique", "_dia"]
 const _POV := ["saque", "lado", "guarda", "mocos", "mexido", "cerco", "tam", "obra", "leis", "folga", "distritos", "vida", "marav", "obra_m"]
 
 
 func para_dic() -> Dictionary:
-	var d := {"versao": 10, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
+	var d := {"versao": 11, "hostes": [], "pov": [], "rng": [rng.seed, rng.state], "batedores": batedores.duplicate(true)}
 	for k: String in _GUARDAR:
 		d[k] = get(k)
 	for h in hostes:
@@ -318,9 +322,9 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) not in [5, 6, 7, 8, 9, 10] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) not in [5, 6, 7, 8, 9, 10, 11] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
 		return null
-	if int(d["versao"]) == 10 and not d.has_all(_GUARDAR):
+	if int(d["versao"]) == 11 and not d.has_all(_GUARDAR):
 		return null
 	var m := _base()
 	for k: String in _GUARDAR:
@@ -469,6 +473,9 @@ func _novo_senhor(r: int) -> Hoste:
 	var nome := String(["Hoste de %s", "Guarda de %s"][rng.randi() % 2])
 	var h := nova_hoste(r, "", q.x + rng.randf_range(-30, 30), q.y + rng.randf_range(0, 20), lista)
 	h.nome = Lingua.t(nome) % Lingua.t(String(pov[i]["nome"]))
+	# alguns senhores trazem o bicho da terra, outros trazem magos
+	if dia() > 3 and Colossos.DE.has(r) and rng.randf() < 0.34:
+		h.unidades.append(Colossos.spec(Colossos.DE[r] if rng.randf() < 0.7 else "magos"))
 	h.ia_estado = "ronda"
 	h.ia_espera = rng.randf_range(2.0, 30.0)
 	h.ouro = rng.randi_range(80, 220)
@@ -1063,6 +1070,7 @@ func _passo(dt: float) -> void:
 			Missoes.hora(self, eu0)
 			Trabalhos.hora(self, eu0)
 			Estrada.hora(self, eu0)
+			Vidas.hora(self, eu0)
 			Veteranos.hora(self, eu0)
 			Torneio.hora(self, eu0)
 		_ef_vista = Saber.ef(self, "vista")
@@ -1198,6 +1206,8 @@ func _dia_novo() -> void:
 		Estrada.dia(self)
 		Rival.dia(self)
 		Veteranos.dia(self)
+		Colossos.dia(self)
+		Vidas.dia(self)
 		Torneio.dia(self)
 		if gloria.has("animo"):
 			gloria["animo"] = move_toward(float(gloria["animo"]), 0.0, 3.0)

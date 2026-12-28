@@ -96,6 +96,55 @@ const TABELA := {
 		"moral": 60.0, "disciplina": 0.35, "impetuoso": true,
 		"descricao": "Piratas. Rápidos, sem ordem nenhuma. No convés de um navio valem o dobro.",
 	},
+	# ---- criaturas, canhões de fogo e magos (ver colossos.gd) ----
+	"golem": {
+		"nome": "Golem de brasa", "papel": "linha", "homens": 80, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 12.0, "corrida": 20.0, "viragem": 1.4,
+		"ataque": 30.0, "defesa": 24.0, "armadura": 0.7, "carga": 24.0, "firmeza": 0.45, "disciplina": 0.8,
+		"descricao": "Korvath. Lento e muito duro. Deixa o chão a arder onde bate.",
+	},
+	"troll": {
+		"nome": "Troll da neve", "papel": "linha", "homens": 70, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 16.0, "corrida": 28.0, "viragem": 1.6,
+		"ataque": 34.0, "defesa": 16.0, "armadura": 0.3, "carga": 26.0, "firmeza": 0.5, "disciplina": 0.6,
+		"descricao": "Skjold. Cada pancada apanha tudo à frente dele. Cura-se a lutar, mas as flechas doem-lhe.",
+	},
+	"minotauro": {
+		"nome": "Minotauro", "papel": "linha", "homens": 70, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 19.0, "corrida": 36.0, "viragem": 2.0,
+		"ataque": 36.0, "defesa": 16.0, "armadura": 0.4, "carga": 38.0, "firmeza": 0.5, "disciplina": 0.55, "impetuoso": true,
+		"descricao": "Helara. A carga dele desfaz paredes de escudos.",
+	},
+	"escorpiao": {
+		"nome": "Escorpião da areia", "papel": "linha", "homens": 70, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 17.0, "corrida": 30.0, "viragem": 1.8,
+		"ataque": 26.0, "defesa": 24.0, "armadura": 0.7, "carga": 20.0, "firmeza": 0.45, "disciplina": 0.8,
+		"descricao": "Rio Dourado. Quem ele pica continua a perder homens durante uns segundos.",
+	},
+	"leao": {
+		"nome": "Leão de jade", "papel": "linha", "homens": 75, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 18.0, "corrida": 34.0, "viragem": 2.0,
+		"ataque": 28.0, "defesa": 22.0, "armadura": 0.6, "carga": 26.0, "firmeza": 0.4, "disciplina": 0.95,
+		"descricao": "Harmonia Eterna. Perto dele, as tuas tropas não fogem.",
+	},
+	"grifo": {
+		"nome": "Grifo", "papel": "cav", "homens": 60, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 34.0, "corrida": 66.0, "viragem": 2.8,
+		"ataque": 26.0, "defesa": 15.0, "armadura": 0.3, "carga": 34.0, "firmeza": 0.6, "disciplina": 0.7,
+		"descricao": "Aldermar. Muito rápido. Passa por cima de rios e apanha arqueiros.",
+	},
+	"canhao": {
+		"nome": "Canhão de fogo", "papel": "tiro", "homens": 40, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 10.0, "corrida": 14.0, "viragem": 1.2,
+		"ataque": 6.0, "defesa": 6.0, "armadura": 0.3, "carga": 2.0, "firmeza": 0.6, "disciplina": 0.7,
+		"descricao": "Serenna e corsários. Dispara bolas de fogo de muito longe. Se lhe chegarem perto, está perdido.",
+	},
+	"magos": {
+		"nome": "Círculo de magos", "papel": "tiro", "homens": 36, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 15.0, "corrida": 24.0, "viragem": 2.0,
+		"ataque": 8.0, "defesa": 8.0, "armadura": 0.1, "carga": 2.0, "firmeza": 0.6, "disciplina": 0.8,
+		"descricao": "Atiram faíscas de longe e dão-te três feitiços por batalha: meteoro, geada e raio.",
+	},
 }
 
 static var _feitos := {}

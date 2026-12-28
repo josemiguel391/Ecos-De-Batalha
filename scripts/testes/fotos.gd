@@ -42,6 +42,12 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _bonito()
 		"onze":
 			await _onze()
+		"vidas":
+			await _vidas()
+		"contos":
+			await _contos()
+		"bichos":
+			await _bichos()
 		"dez":
 			await _dez()
 		"vivo":
@@ -1597,6 +1603,163 @@ func _bonito() -> void:
 		_perto()
 		await _espera(1.0)
 		await _foto("b_" + String(q2[0]))
+
+
+## Todas as cenas curtas, plano a plano (0.12).
+func _contos() -> void:
+	jogo.comecar_campanha()
+	await _espera(0.5)
+	jogo.mundo.gloria["saudou"] = true
+	var dados := {"meu": 1, "deles": 6, "reino": Lingua.t(String(Mundo.REINOS[1]["nome"])), "velho": "Miguel", "novo": "Inês"}
+	for id: String in Conto.C.keys() + Vidas.CONTOS.keys():
+		jogo.conto.abrir(id, Callable(), dados)
+		for k in jogo.conto._planos.size():
+			jogo.conto._k = k
+			jogo.conto._entrar()
+			await _espera(2.6 if id != "canhao" or k != 1 else 2.45)
+			await _foto("c_%s_%d" % [id, k])
+		jogo.conto.fechar()
+
+
+## Escolher uma vida, os capítulos e quem herda (0.12).
+func _vidas() -> void:
+	var pv := PainelVidas.new()
+	pv.abrir(jogo.interface, jogo)
+	await _espera(0.4)
+	await _foto("v_escolha")
+	pv._p = {"vida": "mercenario", "cara": 4, "nome": "Miguel", "serviu": 2}
+	pv._criar()
+	await _espera(0.3)
+	await _foto("v_criar")
+	pv._jan.queue_free()
+	jogo.comecar_campanha({"vida": "mercenario", "nome": "Miguel", "cara": 4, "serviu": 2})
+	await _espera(2.0)
+	await _foto("v_conto")
+	jogo.conto.fechar()
+	var m := jogo.mundo
+	var eu := m.jogador()
+	await _espera(0.6)
+	await _foto("v_mapa_ini")
+	for c in jogo.interface.raiz.get_children():
+		if c.has_meta("dono"):
+			c.queue_free()
+	m.gloria["sem_guia"] = true
+	for cena: Dictionary in [{"id": "vida_vasco", "p": "ini"}, {"id": "vida_nome", "p": "ini"}, {"id": "vida_junta", "p": "ini", "q": "gil"}, {"id": "vida_escolha", "p": "ini"}, {"id": "vida_viuva", "p": "ini"}, {"id": "vida_recruta", "p": "ini"}, {"id": "vida_velho", "p": "ini"}, {"id": "vida_campo", "p": "ini"}, {"id": "rival_ola", "p": "ini"}, {"id": "vida_fim", "p": "ini"}]:
+		m.cena = cena.duplicate()
+		await _espera(0.5)
+		await _foto("v_" + String(cena["id"]) + String(cena.get("q", "")))
+	Vidas._entra_vasco(m)
+	m.vets[0]["bat"] = 4
+	m.familia["filhos"] = [{"nome": "Inês", "nasc": m.hora - 24.0 * 21, "mestre": "espada", "feito": true}]
+	m.pessoa["cap"] = 4
+	m.cena = {"id": "vida_herda", "p": "ini", "como": "reforma"}
+	await _espera(0.5)
+	await _foto("v_herdar")
+	Vidas.passar(m, Vidas.herdeiros(m)[0], "reforma")
+	await _espera(1.5)
+	await _foto("v_passou")
+	jogo.conto.fechar()
+	jogo.interface.painel_mapa.reino.abrir("familia")
+	await _espera(0.5)
+	await _foto("v_familia")
+	jogo.interface.painel_mapa.reino.fechar()
+	var ci := m.pov_de("Torre de Aldermar")
+	eu.x = m.porta(ci).x
+	eu.y = m.porta(ci).y
+	eu.em_pov = ci
+	eu.ouro = 2000
+	m.relacao[6] = 30.0
+	jogo.interface.painel_mapa.cidade.abrir(ci)
+	m.cena = {}
+	jogo.interface.painel_mapa.cidade._aba = "gente"
+	jogo.interface.painel_mapa.cidade.refazer()
+	await _espera(0.5)
+	await _foto("v_contratar")
+	Colossos.levar(m, ci, "grifo")
+	m.gloria.erase("conto")
+	jogo.interface.painel_mapa.cidade.fechar()
+	eu.em_pov = -1
+	eu.x += 260.0
+	eu.y += 120.0
+	jogo.mapa.zoom = 3
+	await _espera(1.0)
+	await _foto("v_mapa_grifo")
+
+
+## As criaturas, os canhões e os feitiços em batalha (0.12).
+func _bichos() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var eu := m.jogador()
+	jogo.mapa.pausa = true
+	m.hora = 24.0 * 6 + 12.0
+	m.gloria["sem_guia"] = true
+	for k in 3:
+		eu.unidades = eu.unidades.filter(func(u: Dictionary) -> bool: return u["tipo"] == "general")
+		for tt: String in ["lanceiros", "pesada", "levas", "arqueiros"]:
+			eu.unidades.append({"tipo": tt, "nome": Tipos.de(tt).nome, "homens": 80, "max": 90})
+		for tb: String in [["grifo", "magos"], ["golem", "canhao"], ["escorpiao", "magos"]][k]:
+			eu.unidades.append(Colossos.spec(tb))
+		var lista := [["general", 0, 18], ["pesada", 0, 80], ["lanceiros", 0, 90], ["arqueiros", 0, 60]]
+		var h := m.nova_hoste([1, 3, 7][k], "Hoste", eu.x + 40.0, eu.y, lista)
+		for te: String in [["golem", "troll"], ["minotauro", "leao"], ["canhao", "magos"]][k]:
+			h.unidades.append(Colossos.spec(te))
+		m.encontro = {"a": eu.id, "b": h.id, "quem": 1, "mar": false}
+		var c := Cenarios.de_encontro(m, eu, h, 1, 90 + k)
+		c["ceu"] = "limpo"
+		c["noite"] = 1.0 if k == 2 else 0.0
+		await _lutar(c, 1.0)
+		await _foto("f_%d_inicio" % k)
+		jogo.campo.velocidade = 4.0
+		await _espera(5.0)
+		jogo.campo.velocidade = 1.0
+		_perto_col()
+		await _espera(1.0)
+		await _foto("f_%d_a" % k)
+		var b := jogo.campo.b
+		if k != 1:
+			for id: String in ["fogo", "gelo", "raio"]:
+				var al: Unidade = null
+				for x in b.vivas:
+					if x.lado == 1 and x.estado == Unidade.OK and (al == null or x.homens > al.homens):
+						al = x
+				if al == null:
+					break
+				jogo.campo.centrar_em(al)
+				for p: Dictionary in b.poderes:
+					if p["id"] == id:
+						Poderes.usar(b, p, al)
+				if id == "fogo":
+					await _espera(1.25)
+					await _foto("f_%d_meteoro" % k)
+					await _espera(0.75)
+				elif id == "gelo":
+					await _espera(1.7)
+				else:
+					await _espera(0.16)
+				await _foto("f_%d_%s" % [k, id])
+				await _espera(1.4)
+		else:
+			await _espera(2.2)
+			await _foto("f_1_b")
+			await _espera(2.6)
+			await _foto("f_1_c")
+		_perto_col()
+		await _espera(3.0)
+		await _foto("f_%d_z" % k)
+		m.hostes.erase(h)
+
+
+## Chega a câmara à criatura mais metida na luta.
+func _perto_col() -> void:
+	var b := jogo.campo.b
+	var u: Unidade = null
+	for x in b.unidades:
+		if x.tipo.colosso and x.estado == Unidade.OK and (u == null or (x.em_combate and not u.em_combate)):
+			u = x
+	if u != null:
+		jogo.campo.zoom = 2
+		jogo.campo.centrar_em(u)
 
 
 func _inimigos(m: Mundo, eu: Hoste) -> Hoste:

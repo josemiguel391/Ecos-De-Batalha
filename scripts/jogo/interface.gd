@@ -391,7 +391,8 @@ func _fazer_menu() -> void:
 			nova.set_meta("certeza", true)
 			nova.text = Lingua.t("Apagar a guardada?")
 			return
-		jogo.comecar_campanha())
+		var pv := PainelVidas.new()
+		pv.abrir(self, jogo))
 	_menu.visibility_changed.connect(func() -> void:
 		nova.remove_meta("certeza")
 		nova.text = Lingua.t("Nova campanha"))
@@ -906,7 +907,9 @@ func _preparar_hud() -> void:
 ## O retrato de um companheiro. Clicar (ou F1 a F10) usa o poder dele.
 func _medalha_poder(p: Dictionary, k: int) -> Button:
 	var id := String(p["id"])
-	var o: Dictionary = Poderes.P[id]
+	var o := Poderes.ficha(id)
+	if Magia.e_um(id):
+		return _medalha_feitico(p, o, k)
 	var b := Ui._vazio("%s · F%d\n%s\n%s" % [Lingua.t(String(Herois.H[id]["nome"])), k + 1, Lingua.t(String(o["nome"])), Lingua.t(String(o["faz"]))], Vector2(68, 74))
 	b.pressed.connect(func() -> void: usar_poder(k))
 	var md := Ui.medalha(id)
@@ -918,11 +921,36 @@ func _medalha_poder(p: Dictionary, k: int) -> Button:
 		var gasto := int(p["vezes"]) <= 0
 		md.modulate = Color(0.4, 0.4, 0.45) if gasto else (Color(1.15, 1.12, 1.0) if b.is_hovered() else Color.WHITE)
 		Ui.pintar_lacre(ci, Vector2(52, 52), "negro" if gasto else "vermelho", 2, o["ic"], 15.0, 0.0, 0.85)
-		ci.draw_string_outline(Tema.texto_forte, Vector2(2, 14), "F%d" % (k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color("120a08"))
-		ci.draw_string(Tema.texto_forte, Vector2(2, 14), "F%d" % (k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff0cc"))
+		ci.draw_string_outline(Tema.texto_forte, Vector2(2, 14), _tecla(k), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color("120a08"))
+		ci.draw_string(Tema.texto_forte, Vector2(2, 14), _tecla(k), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff0cc"))
 		if int(p["vezes"]) > 1:
 			ci.draw_string_outline(Tema.texto_forte, Vector2(44, 14), "×2", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color("120a08"))
 			ci.draw_string(Tema.texto_forte, Vector2(44, 14), "×2", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("ffd766"))
+	return b
+
+
+static func _tecla(k: int) -> String:
+	return "F%d" % (k + 1) if k < 10 else ""
+
+
+## Um feitiço dos magos: uma pedra redonda da cor dele.
+func _medalha_feitico(p: Dictionary, o: Dictionary, k: int) -> Button:
+	var b := Ui._vazio("%s · F%d\n%s\n%s" % [Lingua.t(String(o["nome"])), k + 1, Lingua.t(String(o["faz"])), Lingua.t("Põe o rato onde o queres e carrega na tecla.")], Vector2(68, 74))
+	b.pressed.connect(func() -> void: usar_poder(k))
+	var q: Quadro = b.get_meta("q")
+	var cor := Color(String(o["cor"]))
+	q.pintor = func(ci: Control) -> void:
+		var gasto := int(p["vezes"]) <= 0
+		var c := Vector2(34, 40)
+		var viva := Color("6a7078") if gasto else cor
+		ci.draw_circle(c, 30.0, Color("120e14"))
+		ci.draw_circle(c, 28.0, Color("7a5a2a") if gasto else Color("d9a94a"))
+		ci.draw_circle(c, 25.0, Color("120e14"))
+		ci.draw_circle(c, 23.5, viva.darkened(0.62))
+		ci.draw_circle(c + Vector2(-2, -3), 19.0, viva.darkened(0.42 if not b.is_hovered() or gasto else 0.25))
+		Ui.desenhar_icone(ci, o["ic"], Rect2(c - Vector2(15, 15), Vector2(30, 30)), viva.lightened(0.55) if not gasto else Color("8a9098"))
+		ci.draw_string_outline(Tema.texto_forte, Vector2(2, 14), _tecla(k), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color("120a08"))
+		ci.draw_string(Tema.texto_forte, Vector2(2, 14), _tecla(k), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff0cc"))
 	return b
 
 
@@ -934,8 +962,11 @@ func usar_poder(k: int) -> void:
 		_avisar(Lingua.t("Espera que a batalha comece."))
 		return
 	var alvo: Unidade = b.unidades[campo.hover] if campo.hover >= 0 else null
-	if Poderes.usar(b, b.poderes[k], alvo):
-		var id := String(b.poderes[k]["id"])
+	var id := String(b.poderes[k]["id"])
+	if Poderes.usar(b, b.poderes[k], alvo, campo.ecra_para_mundo(campo.get_viewport().get_mouse_position())):
+		if Magia.e_um(id):
+			_registar_ordem("%s: %s" % [Lingua.t("Magos"), Lingua.t(String(Magia.F[id]["nome"]))])
+			return
 		_registar_ordem("%s: %s" % [Lingua.t(String(Herois.H[id]["nome"])), Lingua.t(String(Poderes.P[id]["nome"]))])
 	else:
 		_avisar(Lingua.t("Agora não há em quem o usar."))

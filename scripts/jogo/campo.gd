@@ -316,6 +316,13 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 	_fogo_amigo.clear()
 	_chamas.clear()
 	_setas.clear()
+	_magias.clear()
+	_col_mortos.clear()
+	_col_esp.clear()
+	_clarao = 0.0
+	if _tex_col == null:
+		_tex_col = load("res://imagens/colossos.png")
+		_tex_mag = load("res://imagens/magia.png")
 	_marcas_sujas = true
 	_esq = false
 	_dir = false
@@ -336,6 +343,8 @@ func preparar(cenario: Dictionary, opcoes: Dictionary, e_montra: bool) -> void:
 func _por_tropas(semente: int) -> void:
 	var quais := []
 	for u in b.unidades:
+		if u.tipo.colosso:
+			continue
 		var q := [u.lado, int(Tema.lados[u.lado]), Figuras.TIPOS[Figuras.indice_tipo(u.tipo.chave)]]
 		if not q in quais:
 			quais.append(q)
@@ -684,6 +693,13 @@ func _pintar_bloco(ci: CanvasItem, d: Dictionary) -> void:
 	if d.has("fera"):
 		_pintar_fera(ci)
 		return
+	if d.has("gelo"):
+		var g: Dictionary = d["gelo"]
+		var tg := float(g["t"])
+		var resta := float(g["dur"]) - tg
+		var kg := mini(2, int(tg * 11.0)) if tg < 0.32 else (3 if resta > 0.6 else 7 + mini(2, int((0.6 - resta) * 5.0)))
+		_quadro(ci, 1, kg, _p(g["x"], g["y"]), float(g["e"]))
+		return
 	var r: Array = PecasCidade.CERCO[int(d["k"])]
 	var a := Vector2(roundf(d["x"]), roundf(float(d["py"]) if d.has("py") else float(d["y"]) * KY))
 	var de := maxf(0.0, float(d.get("de", -999.0)) + float(r[4]))
@@ -790,6 +806,171 @@ func _no_muro(u: Unidade, wx: float, wy: float) -> Vector3:
 
 var _chamas: Array[Dictionary] = []
 var _setas: Array[Dictionary] = []
+
+
+# ---------- as criaturas, os canhões e os feitiços ----------
+
+const COL := Vector2(208, 160)                      ## uma célula de colossos.png
+const COL_PE := Vector2(92, 148)
+const MAG := Vector2(192, 160)                      ## uma célula de magia.png
+static var _tex_col: Texture2D
+static var _tex_mag: Texture2D
+var _col_esp := {}                                  ## unidade -> está virada para a esquerda
+var _col_mortos: Array[Array] = []                  ## os que caíram: [x, y, linha, espelho]
+var _magias: Array[Dictionary] = []                 ## o que está a cair, a arder ou a rebentar
+var _clarao := 0.0
+
+
+## Em que pose está: a respirar, a andar, a levantar o braço ou a bater.
+func _pose_col(u: Unidade, t: Tropa) -> int:
+	var depois := b.tempo - u.t_pisa
+	if u.papel == "tiro":
+		# canhões e magos: primeiro largam o tiro, depois recolhem
+		if depois >= 0.0 and depois < 0.45:
+			return 8
+		if depois >= 0.0 and depois < 1.0:
+			return 9
+		if b.comecou and u.vel < 2.0 and u.pisa < 1.1 and depois < 20.0 and not u.em_combate:
+			return 6 if u.pisa > 0.45 else 7
+	else:
+		if depois >= 0.0 and depois < 0.3:
+			return 8
+		if depois >= 0.0 and depois < 0.62:
+			return 9
+		if u.em_combate and u.pisa < 0.55:
+			return 6 if u.pisa > 0.24 else 7
+	if t.n > 0 and t.abalo[0] > 0.2:
+		return 10
+	if u.vel > 2.0:
+		return 2 + int(_t * (5.0 if u.vel < 26.0 else 8.0)) % 4
+	return int(_t * 1.6 + u.id) & 1
+
+
+func _por_colosso(ci: CanvasItem, onde: Vector2, linha: int, pose: int, espelho: bool, cor: Color) -> void:
+	var e := Lutador.ESC
+	var w := COL.x * e
+	var x := onde.x - (COL.x - COL_PE.x if espelho else COL_PE.x) * e
+	ci.draw_texture_rect_region(_tex_col, Rect2(x, onde.y - COL_PE.y * e, -w if espelho else w, COL.y * e), Rect2(pose * COL.x, linha * COL.y, COL.x, COL.y), cor)
+
+
+func _por_magia(k: String, x: float, y: float, dur: float, mais: Dictionary = {}) -> void:
+	var d := {"k": k, "x": x, "y": y, "t": 0.0, "dur": dur, "s": _rng.randi() % 1000}
+	d.merge(mais, true)
+	_magias.append(d)
+
+
+## Um quadro de magia.png. "pe" é a fração da célula que assenta no ponto.
+func _quadro(ci: CanvasItem, linha: int, k: int, p: Vector2, e: float, cor: Color = Color.WHITE, pe: Vector2 = Vector2(0.5, 0.76), ang: float = 0.0) -> void:
+	if ang != 0.0:
+		ci.draw_set_transform(p, ang, Vector2.ONE)
+		ci.draw_texture_rect_region(_tex_mag, Rect2(-MAG * pe * e, MAG * e), Rect2(Vector2(k, linha) * MAG, MAG), cor)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	ci.draw_texture_rect_region(_tex_mag, Rect2((p - MAG * pe * e).round(), MAG * e), Rect2(Vector2(k, linha) * MAG, MAG), cor)
+
+
+## O que fica no chão, por baixo das tropas: a roda que avisa e as brasas.
+func _pintar_magias_chao(ci: CanvasItem) -> void:
+	for d in _magias:
+		var f := clampf(float(d["t"]) / float(d["dur"]), 0.0, 1.0)
+		var p := _p(d["x"], d["y"])
+		if d["k"] == "roda":
+			var c := Color(d["cor"])
+			c.a = minf(1.0, f * 5.0) * (0.72 + 0.28 * sin(_t * 14.0))
+			_quadro(ci, 3, int(_t * 9.0) % 8, p, float(d["e"]), c)
+		elif d["k"] == "brasas":
+			_quadro(ci, 4, mini(9, int(f * 10.0)), p, float(d["e"]), Color(1, 1, 1, minf(1.0, (1.0 - f) * 4.0)))
+
+
+## Um risco de raio aos bicos, de um ponto ao outro.
+func _risco_raio(ci: CanvasItem, a: Vector2, z: Vector2, semente: int, alfa: float) -> void:
+	var n := maxi(3, int(a.distance_to(z) / 13.0))
+	var pts := PackedVector2Array([a])
+	var lado := (z - a).normalized().orthogonal()
+	for i in range(1, n):
+		pts.append((a.lerp(z, float(i) / n) + lado * (_acaso(semente + i * 7) - 0.5) * 24.0).round())
+	pts.append(z)
+	for c: Array in [[Color("3b4fc8", 0.55 * alfa), 7.0], [Color("8fb4ff", alfa), 4.0], [Color("ffffff", alfa), 2.0]]:
+		for i in n:
+			ci.draw_line(pts[i], pts[i + 1], c[0], c[1])
+	for i in range(1, n, 3):
+		var fim := pts[i] + lado.rotated(_acaso(semente + i) * 1.6 - 0.8) * (14.0 + 16.0 * _acaso(semente + i * 3)) * (1.0 if i % 2 == 0 else -1.0)
+		ci.draw_line(pts[i], fim, Color("8fb4ff", alfa), 1.5)
+
+
+func _pintar_magias(ci: CanvasItem) -> void:
+	var dt := get_process_delta_time() * (0.0 if pausa else velocidade)
+	var i := _magias.size() - 1
+	while i >= 0:
+		var d := _magias[i]
+		d["t"] = float(d["t"]) + dt
+		var f := float(d["t"]) / float(d["dur"])
+		if f >= 1.0:
+			_magias.remove_at(i)
+			i -= 1
+			continue
+		var p := _p(d["x"], d["y"])
+		match String(d["k"]):
+			"explosao":
+				_quadro(ci, 0, int(f * 10.0), p, float(d["e"]))
+			"meteoro":
+				var de := p + Vector2(-190.0, -400.0)
+				var q := de.lerp(p, f * f)
+				ci.draw_rect(Rect2(p + Vector2(-9, -3) * (0.4 + f), Vector2(18, 6) * (0.4 + f)), Color(0, 0, 0, 0.28 * f))
+				_quadro(ci, 2, 4 + int(_t * 14.0) % 4, q, float(d["e"]), Color.WHITE, Vector2(0.66, 0.5), (p - de).angle())
+			"bala":
+				var a := _p(d["x0"], d["y0"]) + Vector2(d["bx"], -30.0)
+				var alto := minf(110.0, a.distance_to(p) * 0.28)
+				var q1 := a.lerp(p, f) - Vector2(0, sin(PI * f) * alto)
+				var q2 := a.lerp(p, f + 0.03) - Vector2(0, sin(PI * minf(1.0, f + 0.03)) * alto)
+				ci.draw_rect(Rect2(a.lerp(p + Vector2(0, 0), f) + Vector2(-4, 26.0 * (1.0 - f)), Vector2(8, 3)), Color(0, 0, 0, 0.28))
+				_quadro(ci, 2, int(_t * 14.0) % 4, q1, Lutador.ESC, Color.WHITE, Vector2(0.66, 0.5), (q2 - q1).angle())
+			"faisca":
+				var a2 := _p(d["x0"], d["y0"]) + Vector2(0, -64.0)
+				var alvo := p + Vector2(0, -12.0)
+				for j in 9:
+					var g := f - j * 0.035
+					if g > 0.0:
+						var q3 := (a2.lerp(alvo, g) + Vector2(0, sin(g * 9.0 + float(d["s"])) * 5.0)).round()
+						var tm := 6.0 - j * 0.55
+						ci.draw_rect(Rect2(q3 - Vector2(tm, tm) / 2.0, Vector2(tm, tm)), [Color("ffffff"), Color("cfe2ff"), Color("8fb4ff"), Color("4b6fe0")][mini(3, j / 2)])
+			"raio":
+				var pts: Array = d["pts"]
+				var al := 1.0 if fmod(f * 7.0, 1.0) < 0.72 else 0.25
+				var sm := int(d["s"]) + int(f * 7.0) * 31
+				var p0 := _p(pts[0][0], pts[0][1])
+				_risco_raio(ci, p0 + Vector2(-60.0 + float(int(d["s"]) % 50), -420.0), p0 + Vector2(0, -8), sm, al * (1.0 - f * f))
+				for j2 in range(1, pts.size()):
+					if f > j2 * 0.08:
+						_risco_raio(ci, _p(pts[j2 - 1][0], pts[j2 - 1][1]) + Vector2(0, -16), _p(pts[j2][0], pts[j2][1]) + Vector2(0, -16), sm + j2 * 100, al * (1.0 - f * f))
+		i -= 1
+	if _clarao > 0.0:
+		ci.draw_rect(_vis, Color(0.82, 0.88, 1.0, minf(0.42, _clarao)))
+		_clarao = maxf(0.0, _clarao - get_process_delta_time() * 1.8)
+
+
+func _explodir(ex: float, ey: float, e: float, chamas: int) -> void:
+	_por_magia("explosao", ex, ey, 0.8, {"e": e})
+	som.emit("estrondo", ex, ey, 1.0)
+	som.emit("fogo", ex, ey, 0.6)
+	for _k in chamas:
+		_chamas.append({"x": ex + _rng.randf_range(-58.0, 58.0) * e, "y": ey + _rng.randf_range(-44.0, 44.0) * e, "t": _rng.randf_range(-0.4, 0.0), "dur": _rng.randf_range(1.2, 5.4 if chamas > 10 else 2.2)})
+	for _k2 in 10:
+		_puf(ex + _rng.randf_range(-50.0, 50.0) * e, ey + _rng.randf_range(-22.0, 22.0) * e, 1.8)
+
+
+func _colosso_cai(u: Unidade, ex: float, ey: float) -> void:
+	var p := _p(ex, ey)
+	_abrandar(1.2)
+	_tremor = maxf(_tremor, 0.5 if u.papel != "tiro" else 0.2)
+	_dizer(ex, ey, Lingua.t("%s caiu!") % u.nome, "grande")
+	aviso.emit(Lingua.t("%s caiu!") % u.nome, u.lado)
+	som.emit("estrondo", ex, ey, 1.0)
+	if u.papel != "tiro":
+		som.emit("rugido", ex, ey, 0.6)
+	_col_mortos.append([p.x, p.y, Colossos.linha(u.tipo.chave), _col_esp.get(u.id, false)])
+	for _k in 26:
+		_puf(ex + _rng.randf_range(-70.0, 70.0), ey + _rng.randf_range(-22.0, 26.0), 1.8)
 
 
 ## Escolhe a imagem do dragão: "a" é para onde vai (radianos). Devolve [peça, virar ao contrário].
@@ -1180,8 +1361,63 @@ func _ler_eventos() -> void:
 				_dizer(ex, ey, Lingua.t("Voltam a formar"), "bom" if meu else "mau")
 				aviso.emit(Lingua.t("%s voltaram a formar.") % u.nome, lado)
 			"destruida":
-				_dizer(ex, ey, Lingua.t("Destruídos"), "mau" if meu else "bom")
-				aviso.emit(Lingua.t("%s foram destruídos.") % u.nome, lado)
+				if u.tipo.colosso:
+					_colosso_cai(u, ex, ey)
+				else:
+					_dizer(ex, ey, Lingua.t("Destruídos"), "mau" if meu else "bom")
+					aviso.emit(Lingua.t("%s foram destruídos.") % u.nome, lado)
+			"pisada":
+				_tremor = maxf(_tremor, 0.18)
+				som.emit("estrondo", ex, ey, 0.8)
+				for _kc in 12:
+					_puf(ex + _rng.randf_range(-42.0, 42.0), ey + _rng.randf_range(-16.0, 20.0), 1.5)
+				if e["bicho"] == "golem":
+					som.emit("fogo", ex, ey, 0.4)
+					for _kd in 7:
+						_chamas.append({"x": ex + _rng.randf_range(-34.0, 34.0), "y": ey + _rng.randf_range(-16.0, 16.0), "t": _rng.randf_range(-0.15, 0.0), "dur": _rng.randf_range(0.7, 1.9)})
+			"canhao":
+				_tremor = maxf(_tremor, 0.16)
+				som.emit("estrondo", float(e["x0"]), float(e["y0"]), 1.0)
+				var bx := -62.0 if ex < float(e["x0"]) else 62.0
+				_col_esp[u.id] = bx < 0.0
+				_por_magia("bala", ex, ey, float(e["falta"]), {"x0": e["x0"], "y0": e["y0"], "bx": bx})
+				for _kf in 8:
+					_puf(float(e["x0"]) + bx + _rng.randf_range(-10.0, 10.0), float(e["y0"]) - 40.0 + _rng.randf_range(-8.0, 8.0), 1.4)
+			"faisca":
+				_col_esp[u.id] = ex < float(e["x0"])
+				som.emit("silvo", float(e["x0"]), float(e["y0"]), 0.6)
+				_por_magia("faisca", ex, ey, 0.42, {"x0": e["x0"], "y0": e["y0"]})
+			"feitico":
+				var fm: Dictionary = Magia.F[e["id"]]
+				_dizer(ex, ey, Lingua.t(String(fm["nome"])), "bom" if lado == 0 else "mau")
+				som.emit("asas", ex, ey, 0.8)
+				_por_magia("roda", ex, ey, float(e["falta"]) + 0.1, {"cor": fm["cor"], "e": float(fm["raio"]) / 92.0})
+				if e["id"] == "fogo":
+					_por_magia("meteoro", ex, ey, float(e["falta"]), {"e": 1.0})
+			"feitico_cai":
+				match String(e["id"]):
+					"bala":
+						_tremor = maxf(_tremor, 0.2)
+						_por_magia("brasas", ex, ey, 3.0, {"e": 0.32})
+						_explodir(ex, ey, 0.5, 6)
+					"fogo":
+						_tremor = maxf(_tremor, 0.6)
+						_clarao = 0.3
+						_abrandar(0.5)
+						_por_magia("brasas", ex, ey, Magia.ARDE + 2.0, {"e": 0.66})
+						_explodir(ex, ey, 1.0, 34)
+					"gelo":
+						som.emit("estrondo_ferro", ex, ey, 0.9)
+						_clarao = 0.14
+						_por_magia("gelo", ex, ey, 9.0, {"e": 0.70})
+			"raio":
+				_tremor = maxf(_tremor, 0.3)
+				_clarao = 0.42
+				som.emit("estrondo", ex, ey, 1.0)
+				_por_magia("raio", ex, ey, 0.62, {"pts": e["pts"]})
+				for pr: Array in e["pts"]:
+					for _kr in 5:
+						_puf(float(pr[0]) + _rng.randf_range(-22.0, 22.0), float(pr[1]) + _rng.randf_range(-10.0, 10.0), 1.4)
 			"saiu":
 				aviso.emit(Lingua.t("%s abandonaram o campo.") % u.nome, lado)
 			"veterano":
@@ -1267,7 +1503,7 @@ func _ler_eventos() -> void:
 				_dizer(ex, ey, Lingua.t("A máquina arde!"), "bom" if meu else "mau")
 				som.emit("brado", ex, ey, 0.7)
 			"poder":
-				var pd: Dictionary = Poderes.P[e["id"]]
+				var pd: Dictionary = Poderes.ficha(String(e["id"]))
 				_dizer(ex, ey, Lingua.t(String(pd["nome"])), "grande")
 				som.emit("fogo" if e["id"] == "xica" else ("salva" if e["id"] == "zuleima" else "brado"), ex, ey, 1.0)
 				_pings.append({"x": ex, "y": ey, "t": 0.0, "cor": COR_SEL})
@@ -1311,6 +1547,14 @@ func _ler_eventos() -> void:
 				som.emit("trompa_longe", centro.x, centro.y / KY, 0.9)
 				aviso.emit(Lingua.t("A hoste de %s debandou.") % Lingua.t(String(cen["lados"][lado]["nome"])), lado)
 	b.eventos.clear()
+
+
+## De que lado é a criatura desenhada neste ponto.
+func _lado_em(x: float, y: float) -> int:
+	for u in b.vivas:
+		if u.tipo.colosso and absf(u.x - x) < 2.0 and absf(u.y * KY - u.t_altura * ALT_PX - y) < 4.0:
+			return u.lado
+	return 0
 
 
 func _abrandar(seg: float) -> void:
@@ -1392,6 +1636,8 @@ func _impactos(t: Tropa) -> void:
 
 ## Quem cai não desaparece logo: é atirado para trás, tomba e só então fica um corpo no chão.
 func _comecar_quedas(t: Tropa) -> void:
+	if t.u.tipo.colosso:
+		return
 	var lado := t.u.lado
 	var j := 0
 	var passo := Tropa.CAI_PASSO
@@ -1627,7 +1873,10 @@ func _contorno_em(x: float, y: float, frente: float, w: float, d: float) -> Pack
 
 
 func _pintar_sob(ci: CanvasItem) -> void:
-	if b == null or montra:
+	if b == null:
+		return
+	_pintar_magias_chao(ci)
+	if montra:
 		return
 	for g in _pings:
 		var k := float(g["t"]) / 0.55
@@ -1744,6 +1993,27 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		if ca.x < x0 - alcance or ca.x > x1 + alcance or ca.y < y0 - alcance or ca.y > y1 + alcance:
 			continue
 		var cav := t.cavalo
+		if u.tipo.colosso:
+			var hc := terreno.altura(u.x, u.y) if colinas else 0.0
+			var esp: bool = _col_esp.get(u.id, u.lado == 1)
+			if absf(cos(u.dir)) > 0.22:
+				esp = cos(u.dir) < 0.0
+				_col_esp[u.id] = esp
+			var pc := Vector2(roundf(u.x * zoom) / zoom, roundf((u.y * KY - hc * ALT_PX) * zoom) / zoom)
+			_dx[k] = pc.x
+			_dy[k] = pc.y
+			_dsx[k] = float(_pose_col(u, t))
+			_dsy[k] = 1.0 if esp else 0.0
+			_dw[k] = -3.0
+			_dh[k] = float(Colossos.linha(u.tipo.chave))
+			_da[k] = -1.0 if t.n > 0 and t.abalo[0] > 0.42 else 1.0
+			_dsomb[k] = 0
+			_chaves[k] = ((int(u.y * 8.0) + 16384) << 20) | k
+			if com_s:
+				var es := Lutador.ESC
+				_sombras.juntar(_tex_col, Rect2(pc.x - (COL.x - COL_PE.x if esp else COL_PE.x) * es, pc.y - COL_PE.y * es, COL.x * es, COL.y * es), Rect2(_dsx[k] * COL.x, _dh[k] * COL.y, COL.x, COL.y), pc, esp)
+			k += 1
+			continue
 		var base_i := Lutador.bloco(u.lado, Figuras.TIPOS[t.tipo_i])
 		var sombra := (2 if cav else 1) + u.lado * 10
 		var tx := t.x
@@ -1883,14 +2153,24 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			ci.draw_texture_rect_region(atlas, r2, s_c, COR_SOMBRA)
 			if aneis:
 				ci.draw_texture_rect_region(atlas, r2, a_c, cor_anel[ld])
+	for i in k:
+		if _dw[i] < -2.5:
+			ci.draw_texture_rect_region(atlas, Rect2(_dx[i] - 30.0, _dy[i] - 8.0, 60.0, 16.0), s_c, COR_SOMBRA)
+			if aneis:
+				ci.draw_texture_rect_region(atlas, Rect2(_dx[i] - 30.0, _dy[i] - 8.0, 60.0, 16.0), a_c, cor_anel[_lado_em(_dx[i], _dy[i])])
+	for cm: Array in _col_mortos:
+		_por_colosso(ci, Vector2(cm[0], cm[1]), int(cm[2]), 11, cm[3], Color(0.86, 0.84, 0.82))
 	var ordem := _chaves.slice(0, k)
 	ordem.sort()
 	var branco := Color.WHITE
 	var brilho := Color(1.7, 1.6, 1.5)
 	var grandes: Array[Dictionary] = []
-	if muro or not b.fera.is_empty():
+	for dm in _magias:
+		if dm["k"] == "gelo":
+			grandes.append({"x": dm["x"], "y": dm["y"], "gelo": dm})
+	if muro or not b.fera.is_empty() or not grandes.is_empty():
 		if muro:
-			grandes = _maquinas_ja()
+			grandes.append_array(_maquinas_ja())
 			grandes.append_array(_blocos)
 		if not b.fera.is_empty():
 			grandes.append({"x": b.fera["x"], "y": float(b.fera["y"]) + (30.0 if float(b.fera["z"]) < 12.0 else 90.0), "fera": true})
@@ -1901,6 +2181,9 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 			_pintar_bloco(ci, grandes[ig])
 			ig += 1
 		var i := chave & 0xFFFFF
+		if _dw[i] < -2.5:
+			_por_colosso(ci, Vector2(_dx[i], _dy[i]), int(_dh[i]), int(_dsx[i]), _dsy[i] > 0.0, brilho if _da[i] < 0.0 else branco)
+			continue
 		if _dw[i] < -1.5:
 			Lutador.desenhar_vet(ci, _tex_vet[int(_dsx[i])], Vector2(_dx[i] + Figuras.PE.x, _dy[i] + Figuras.PE.y), _dsy[i] > 0.0, brilho if _dh[i] > 0.0 else branco)
 			continue
@@ -1980,6 +2263,7 @@ func _pintar_ar(ci: CanvasItem) -> void:
 	var pixel: Rect2 = Figuras.pecas["branco"]["r"]
 	var vis := _vis.grow(8.0)
 	_pintar_chamas(ci)
+	_pintar_magias(ci)
 	# pedras dos trabucos
 	for pd in b.pedras:
 		var tp := float(pd["t"]) / float(pd["dur"])
@@ -2098,6 +2382,21 @@ func _pintar_tochas(ci: CanvasItem) -> void:
 		if luzes.size() < 40 and float(c["t"]) >= 0.0 and int(float(c["x"])) % 3 == 0:
 			var pc := _p(c["x"], c["y"])
 			luzes.append(Vector3(pc.x, pc.y, 60.0))
+	for d in _magias:
+		var pm := _p(d["x"], d["y"])
+		match String(d["k"]):
+			"explosao", "roda":
+				luzes.append(Vector3(pm.x, pm.y - 10.0, 130.0 * float(d["e"])))
+			"gelo":
+				luzes.append(Vector3(pm.x, pm.y - 20.0, 90.0))
+			"raio":
+				for pr: Array in d["pts"]:
+					var p2 := _p(pr[0], pr[1])
+					luzes.append(Vector3(p2.x, p2.y, 120.0))
+	for t2 in tropas:
+		if t2.u.tipo.chave in ["golem", "magos"] and t2.n > 0 and not (t2.u.oculta and t2.u.lado == 1):
+			var pg := _p(t2.u.x, t2.u.y)
+			luzes.append(Vector3(pg.x, pg.y - 30.0, 74.0 + sin(_t * 5.0) * 3.0))
 	var cores := [Color("fff6c8"), Color("ffcf5a"), Color("ff8a34")]
 	for t in tropas:
 		var u := t.u
@@ -2171,7 +2470,7 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 			if u.estado == Unidade.FORA or (u.oculta and u.lado == 1):
 				continue
 			var foge := u.estado == Unidade.FUGA
-			var topo := (u.meia_prof if not foge else u.raio) * KY + (36.0 if u.tipo.cavalaria else 30.0)
+			var topo := (u.meia_prof if not foge else u.raio) * KY + (92.0 if u.tipo.colosso else (36.0 if u.tipo.cavalaria else 30.0))
 			var c := (Chao.projetar(u.x, u.y, u.t_altura) - Vector2(0.0, topo) - _tl) * zoom
 			var rect := Rect2(roundf(c.x - pw / 2.0), roundf(c.y - ph - 6.0), pw, ph)
 			if rect.end.x < 0.0 or rect.position.x > jan.x or rect.end.y < 0.0 or rect.position.y > jan.y:

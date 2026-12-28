@@ -148,6 +148,11 @@ static func ferir(m: Mundo) -> void:
 
 static func _suceder(m: Mundo) -> void:
 	var fa := m.familia
+	if Vidas.tem(m):
+		# quem fica escolhe-se à volta do lume (ver vidas.gd)
+		fa["feridas"] = 0
+		m.cena = {"id": "vida_herda", "p": "ini", "como": "batalha"}
+		return
 	fa["feridas"] = 0
 	var k := int(fa["herdeiro"])
 	var fs: Array = fa["filhos"]

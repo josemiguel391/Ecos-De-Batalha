@@ -1617,7 +1617,19 @@ func _pintar_hoste(ci: CanvasItem, atlas: Texture2D, h: Hoste) -> void:
 		var tipo: String = tipos[mini(i, tipos.size() - 1)] if not tipos.is_empty() else "levas"
 		if tipo == "general" and i > 0:
 			tipo = tipos[0]
+		if Colossos.e_um(tipo):
+			tipo = "lanceiros"
 		bonecos.append({"tipo": tipo, "o": lugares[i]})
+	# as criaturas vão atrás, por cima das cabeças de toda a gente
+	for uc in h.unidades:
+		var lc := Colossos.linha(String(uc["tipo"]))
+		if lc >= 0 and int(uc["homens"]) > 0:
+			var ec := 0.34
+			var esp := cos(h.dir) < -0.1
+			var pc := base + Vector2(-17.0 if not esp else 17.0, -3.0)
+			var ps := 0 if not h.a_andar else 2 + int(_t * 5.0) % 4
+			ci.draw_texture_rect_region(tex("colossos"), Rect2(pc.x - (116.0 if esp else 92.0) * ec, pc.y - 148.0 * ec, (-208.0 if esp else 208.0) * ec, 160.0 * ec), Rect2(ps * 208, lc * 160, 208, 160))
+			break
 	bonecos.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["o"] as Vector2).y < (b["o"] as Vector2).y)
 	# o estandarte atrás de todos
 	var mastro := base + Vector2(1, -6)

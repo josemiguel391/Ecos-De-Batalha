@@ -6,6 +6,9 @@ extends RefCounted
 
 static func lista(m: Mundo) -> Array:
 	var out := []
+	var cp := Vidas.capitulo(m)
+	if not cp.is_empty():
+		out.append({"id": "vida", "ic": Vidas.V["mercenario"]["ic"], "tit": cp["tit"], "txt": cp["txt"], "onde": cp["onde"]})
 	var k := Guia.atual(m)
 	if k >= 0:
 		out.append({"id": "guia", "ic": "flag-objective", "tit": m.L(Guia.P[k]["tit"]), "txt": Guia.texto(m, k), "onde": Guia.onde(m, k), "k": k})

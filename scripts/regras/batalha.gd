@@ -33,6 +33,7 @@ var maquinas: Array[Dictionary] = []    ## aríetes, torres, escadas e trabucos 
 var oleo: Array[Dictionary] = []        ## caldeirões em cima da muralha
 var desespero := 0.0
 var poderes: Array = []                 ## os dos teus companheiros (ver Poderes)
+var feiticos: Array[Dictionary] = []    ## os que estão a cair e o chão que arde (ver Magia)
 var reforcos: Array[Dictionary] = []    ## o que esses poderes mudaram e até quando
 var fera := {}                          ## o dragão, se houver (ver Fera)
 var pedras: Array[Dictionary] = []      ## pedras dos trabucos que vão no ar
@@ -168,7 +169,7 @@ func _criar_unidade(spec: Dictionary, lado: int) -> Unidade:
 	u.atira = t.alcance > 0.0
 	u.reserva = spec.get("reserva", false)
 	u.ref = int(spec.get("ref", -1))
-	u.tochas = noite > 0.5 and bool(spec.get("tochas", true))
+	u.tochas = noite > 0.5 and bool(spec.get("tochas", true)) and not t.colosso
 	u.a_dormir = float(spec.get("dorme", 0.0))
 	for v: Dictionary in spec.get("vets", []):
 		u.vets.append(v)
@@ -242,6 +243,15 @@ func forma(u: Unidade) -> void:
 		u.raio = u.meia_prof + 1.5
 		u.seg = maxf(0.0, u.meia_larg - u.meia_prof)
 		return
+	if t.colosso:
+		# um corpo só: não encolhe com a vida que perde
+		u.colunas = 3
+		u.fileiras = 2
+		u.meia_larg = 27.0
+		u.meia_prof = 18.0
+		u.raio = 19.5
+		u.seg = 9.0
+		return
 	var fundo := mini(t.fileiras, figs)
 	var cols := ceili(float(figs) / fundo)
 	u.colunas = cols
@@ -254,6 +264,8 @@ func forma(u: Unidade) -> void:
 
 ## Quantos homens conseguem bater-se pela frente.
 func _combatentes_frente(u: Unidade) -> float:
+	if u.tipo.colosso:
+		return 22.0 + 10.0 * float(u.homens) / u.homens_max if u.papel != "tiro" else 8.0
 	return minf(u.homens, u.colunas * u.tipo.por_figura * 0.8 + 2.0)
 
 
@@ -265,7 +277,7 @@ func _ler_terreno(u: Unidade) -> void:
 	var t := terreno
 	u.t_altura = t.altura(u.x, u.y) if not t.colinas.is_empty() else 0.0
 	u.t_floresta = t.na_floresta(u.x, u.y) if not t.florestas.is_empty() else false
-	u.t_agua = t.agua(u.x, u.y)
+	u.t_agua = t.agua(u.x, u.y) if u.tipo.chave != "grifo" else 0          # o grifo passa por cima
 	u.t_lama = t.lama(u.x, u.y) if not t.lamas.is_empty() else 0.0
 	if t.ecos.is_empty():
 		u.t_eco = {}
@@ -670,7 +682,7 @@ func _mira(u: Unidade, t: Unidade) -> void:
 ## atravessa a direito e só depois segue. Devolve true (e o ponto em _vau_x, _vau_y) se há desvio a fazer.
 func _rota_vau(u: Unidade, tx: float, ty: float) -> bool:
 	var tr := terreno
-	if not tr.tem_rio or tr.vaus.is_empty() or u.t_agua == 2:
+	if not tr.tem_rio or tr.vaus.is_empty() or u.t_agua == 2 or u.tipo.chave == "grifo":
 		return false
 	# quem tem ordem para parar no meio do vau e já está à frente dele vai a direito
 	if tr.agua(tx, ty) == 1:
@@ -775,6 +787,8 @@ func _mult_andar(u: Unidade, hx: float, hy: float) -> float:
 		m *= 1.0 - u.t_lama * (0.62 if t.cavalaria else (0.22 + 0.45 * t.armadura))
 	if u.atolada > 0.0:
 		m *= 0.04
+	if tempo < u.gelado:
+		m *= 0.22
 	if noite > 0.5 and not u.tochas and u.fila.is_empty() and u.correr:
 		m *= 0.9             # às escuras, quem corre tropeça
 	var te: Dictionary = TERRAS[terra]
@@ -784,6 +798,8 @@ func _mult_andar(u: Unidade, hx: float, hy: float) -> float:
 ## Postura agressiva: sem ordens, a unidade vai sozinha ao inimigo mais próximo que estiver ao alcance.
 func _procurar_briga(u: Unidade) -> void:
 	var t := u.tipo
+	if t.colosso and t.papel == "tiro":
+		return               # os canhões e os magos não vão à procura de ninguém
 	var tem_flechas := u.atira and u.flechas > 0 and not u.suster_fogo
 	var raio_b := 320.0 if t.cavalaria else 190.0
 	if tem_flechas:
@@ -1618,7 +1634,7 @@ func _ver_no_escuro() -> void:
 		if u.estado == Unidade.FORA:
 			u.oculta = false
 			continue
-		var ve := u.tochas or u.em_combate or tempo < u.acesa_ate or u.estado == Unidade.FUGA
+		var ve := u.tochas or u.tipo.colosso or u.em_combate or tempo < u.acesa_ate or u.estado == Unidade.FUGA
 		u.a_luz = false
 		for f in fogos:
 			if Vector2(u.x, u.y).distance_to(f) < 130.0:
@@ -2091,6 +2107,9 @@ func passo(dt: float) -> void:
 		Maquinas.passo(self, dt)
 	if not fera.is_empty():
 		Fera.passo(self, dt)
+	Colossos.passo(self, dt)
+	if not feiticos.is_empty():
+		Magia.passo(self, dt)
 	if not reforcos.is_empty():
 		Poderes.passo(self)
 	_flechas(dt)                  # salvas que saem e salvas que caem
@@ -2151,6 +2170,10 @@ func estados(u: Unidade) -> Array[Dictionary]:
 		out.append({"t": Lingua.t("A dormir") if u.a_dormir < 0.0 else Lingua.t("A pegar nas armas"), "tom": "mau"})
 	if u.atolada > 0.0:
 		out.append({"t": Lingua.t("Atolados"), "tom": "mau"})
+	elif tempo < u.gelado:
+		out.append({"t": Lingua.t("Presos no gelo"), "tom": "mau"})
+	elif u.veneno > 0.0:
+		out.append({"t": Lingua.t("Envenenados"), "tom": "mau"})
 	elif u.t_lama > 0.2:
 		out.append({"t": Lingua.t("Na lama"), "tom": "mau" if u.tipo.cavalaria or u.tipo.armadura > 0.5 else "aviso"})
 	if noite > 0.5 and u.oculta:

@@ -838,17 +838,44 @@ func _mesa(c: VBoxContainer, m: Mundo) -> void:
 
 # ---------- a família ----------
 
+## Os que mandaram antes de ti.
+func _antes_(c: VBoxContainer, m: Mundo) -> void:
+	if m.antes.is_empty():
+		return
+	c.add_child(ui._cabecalho(Lingua.t("Quem veio antes")))
+	for a: Dictionary in m.antes:
+		var l := Ui.linha(12)
+		c.add_child(l)
+		l.add_child(Rosto.quadro(Vidas.rosto(a).merged({"vivo": a["como"] == "reforma"}, true), Vector2(72, 84)))
+		var v := Ui.coluna(2)
+		v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.add_child(v)
+		v.add_child(Ui.texto(Lingua.t(String(a["nome"])), 19, Tema.OSSO, Tema.pixel))
+		v.add_child(Ui.par(Lingua.t({"reforma": "Pousou a bandeira aos %d anos e vive em Vale Fundo.", "velhice": "Morreu a dormir, aos %d anos.", "batalha": "Caiu em batalha, aos %d anos."}[a["como"]]) % int(a["idade"]) + " " + Lingua.t("%d batalhas ganhas, %d terras.") % [int(a["vencidas"]), int(a["terras"])], 15, Tema.CLARO, 700.0))
+
+
 func _familia_(c: VBoxContainer, m: Mundo) -> void:
 	var fa := m.familia
 	var l0 := Ui.linha(18)
 	c.add_child(l0)
 	l0.add_child(Ui.texto(Lingua.t("Manda: %s") % (Lingua.t(String(fa["chefe"])) if fa["chefe"] != "" else Lingua.t("tu")), 18, Tema.OSSO, Tema.pixel))
+	if Vidas.tem(m):
+		l0.add_child(Ui.texto(Lingua.t("%d anos") % Vidas.idade(m), 16, Tema.CLARO))
 	var lf := Ui.linha(5)
 	l0.add_child(lf)
 	lf.add_child(Ui.texto(Lingua.t("Feridas por sarar:"), 15))
 	for k in 3:
 		lf.add_child(Ui.icone("arm-bandage", 22.0, Tema.CARMIM if k < int(fa["feridas"]) else Color(Tema.CINZA, 0.45)))
 	c.add_child(Ui.par(Lingua.t("Se perderes batalhas com a tua guarda desfeita, ficas ferido. À terceira ferida por sarar, morres e manda quem herdar. Cada dia conta um ano de vida."), 14, Tema.CINZA))
+	if Vidas.tem(m):
+		var fr := Vidas.falta_reforma(m)
+		var lr := Ui.linha(12)
+		c.add_child(lr)
+		lr.add_child(_bt(Lingua.t("Passar a bandeira"), func() -> void:
+			fechar()
+			m.cena = {"id": "vida_herda", "p": "ini", "como": "reforma"}, fr == "", fr, "crown"))
+		lr.add_child(Ui.par(fr if fr != "" else Lingua.t("Escolhes quem fica a mandar. Quem sai vai viver para Vale Fundo."), 14, Tema.CINZA, 700.0))
+		_antes_(c, m)
 	var par: Dictionary = fa["par"]
 	if par.is_empty():
 		c.add_child(ui._cabecalho(Lingua.t("Casar")))

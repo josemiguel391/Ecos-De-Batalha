@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Os sítios das cenas curtas, no ponto dos soldados: 640x224, cores lisas, luz de cima à esquerda.
+Cada sítio são duas folhas: o fundo e o que passa à frente. Escreve imagens/lugares/NOME.png e NOME_f.png."""
+import math, os, sys
+import numpy as np
+from PIL import Image, ImageDraw
+W, H = 640, 224
+hx = lambda s: tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+pal = lambda s: [hx(c) for c in s.split()]
+yy, xx = np.mgrid[0:H, 0:W].astype(np.float32) + .5
+
+
+def ruido(sem, px, py=None):
+    py = py or px; g = np.random.default_rng(sem).random((int(H / py) + 3, int(W / px) + 3)); u, v = xx / px, yy / py; i, j = u.astype(int), v.astype(int); a, b = u - i, v - j; a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b)
+    return (g[j, i] * (1 - a) + g[j, i + 1] * a) * (1 - b) + (g[j + 1, i] * (1 - a) + g[j + 1, i + 1] * a) * b
+
+
+def linha1(sem, passo, n=3):
+    r = np.random.default_rng(sem); t = np.zeros(W); a = 1.; s = 0
+    for k in range(n):
+        g = r.random(int(W / passo) + 3); u = np.arange(W) / passo; i = u.astype(int); f = u - i; f = f * f * (3 - 2 * f); t += a * (g[i] * (1 - f) + g[i + 1] * f); s += a; a *= .5; passo = max(2, passo / 2.3)
+    return t / s
+
+
+class Folha:
+    def __init__(s): s.a = np.zeros((H, W, 4), np.uint8)
+    def por(s, m, c): s.a[m] = tuple(c) + (255,)
+    def poli(s, pts, c=None):
+        im = Image.new('1', (W * 3, H * 3)); ImageDraw.Draw(im).polygon([(x * 3, y * 3) for x, y in pts], fill=1); m = np.array(im)[1::3, 1::3]
+        if c is not None: s.por(m, c)
+        return m
+    def ret(s, x, y, w, h, c): s.por((xx > x) & (xx < x + w) & (yy > y) & (yy < y + h), c)
+    def disco(s, x, y, r, c=None, ry=None):
+        m = ((xx - x) / r)**2 + ((yy - y) / (ry or r))**2 <= 1
+        if c is not None: s.por(m, c)
+        return m
+    def fio(s, x0, y0, x1, y1, r, c):
+        dx, dy = x1 - x0, y1 - y0; t = np.clip(((xx - x0) * dx + (yy - y0) * dy) / (dx * dx + dy * dy + 1e-6), 0, 1); s.por((xx - x0 - t * dx)**2 + (yy - y0 - t * dy)**2 <= r * r, c)
+    def risca(s, m, c=(0x13, 0x16, 0x21)):
+        b = np.zeros_like(m); b[1:] |= m[:-1]; b[:-1] |= m[1:]; b[:, 1:] |= m[:, :-1]; b[:, :-1] |= m[:, 1:]; s.por(b & ~m, c)
+    def guarda(s, nome):
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'imagens', 'lugares'); os.makedirs(d, exist_ok=True); Image.fromarray(s.a).save(os.path.join(d, nome + '.png'))
+
+
+# ---------- peças ----------
+def ceu(f, cores, ate=150, onda=9, sem=1):
+    C = pal(cores); v = (yy + (ruido(sem, 90, 26) - .5) * onda * 2) / ate * len(C)
+    for i, c in enumerate(C): f.por(v >= i, c)
+    f.por(v < 0, C[0])
+
+
+def estrelas(f, n=90, ate=110, sem=2, c='e8f0ff'):
+    r = np.random.default_rng(sem)
+    for _ in range(n):
+        x, y = r.integers(2, W - 2), r.integers(2, ate); f.a[y, x, :3] = hx(c) if r.random() > .5 else tuple(int(k * .6) for k in hx(c))
+        if r.random() > .93: f.a[y - 1:y + 2, x, :3] = hx(c); f.a[y, x - 1:x + 2, :3] = hx(c)
+
+
+def nuvem(f, x, y, l, cores, sem=0):
+    C = pal(cores); r = np.random.default_rng(sem + 40); B = [(x + (i / 7 - .5) * l, y - math.sin(i / 7 * math.pi) * l * .11 * (r.random() + .5), l * (.07 + .07 * math.sin(i / 7 * math.pi)) * (.8 + r.random() * .5)) for i in range(8)]
+    base = yy < y + l * .035; m = np.zeros((H, W), bool)
+    for a, b, q in B: m |= f.disco(a, b, q)
+    m &= base; f.por(m, C[0]); 
+    for k, (dx, dy) in ((1, (-.12, -.16)), (2, (-.22, -.30))):
+        n = np.zeros((H, W), bool)
+        for a, b, q in B: n |= f.disco(a + dx * q, b + dy * q, q * (.95 - .15 * k))
+        f.por(n & m, C[k])
+
+
+def serra(f, picos, base, cores, neve=None, sem=0, ate=None):
+    """picos: (x, altura, meia largura). Cores: luz, meio, sombra."""
+    C = pal(cores); r = np.random.default_rng(sem + 7); ate = ate or H
+    for x, a, w in picos:
+        n = 7; esq = [(x - w * (k / n) - (r.random() - .5) * w * .10 * (0 < k < n), base - a * (1 - k / n) + (r.random() - .5) * a * .07 * (0 < k < n)) for k in range(n + 1)]; di = [(x + w * (k / n) + (r.random() - .5) * w * .10 * (0 < k < n), base - a * (1 - k / n) + (r.random() - .5) * a * .07 * (0 < k < n)) for k in range(n + 1)]
+        meio = [(x + (r.random() - .35) * w * .30 * (k > 0) + w * .12 * k / n, base - a * (1 - k / n)) for k in range(n + 1)]
+        m = f.poli(esq + [(x - w, ate), (x + w, ate)] + di[::-1], C[1]); d = f.poli(meio + [(x + w * .1, ate), (x + w, ate)] + di[::-1], C[2]); u = ruido(sem + int(x), 11, 17); f.por(m & ~d & (u > .62) & (yy < base), C[0]); f.por(d & (u > .70) & (yy < base), C[1])
+        if neve:
+            N = pal(neve); lim = base - a * .60 + (linha1(sem + int(x) + 3, 13) - .5)[None, :] * a * .42; f.por(m & (yy < lim), N[0]); f.por(d & (yy < lim), N[1])
+
+
+def colinas(f, y, amp, cores, sem=0, passo=120, risco=None):
+    C = pal(cores); h = y + (linha1(sem, passo) - .5) * amp * 2; m = yy > h[None, :]; f.por(m, C[1]); f.por(m & (yy < h[None, :] + 2.2), C[0]); u = ruido(sem + 1, 26, 7); f.por(m & (u > .66) & (yy > h[None, :] + 5), C[2]); 
+    if len(C) > 3: f.por(m & (ruido(sem + 2, 9, 3) > .80) & (yy > h[None, :] + 3), C[3])
+    return h
+
+
+def pinheiro(f, x, y, a, cores, neve=None):
+    C = pal(cores); f.ret(x - a * .03 - .5, y - a * .15, max(2, a * .06), a * .16, C[2]); n = 4
+    for k in range(n):
+        yb = y - a * .10 - a * .20 * k; w = a * (.27 - .05 * k); t = yb - a * .36; Z = [(x - w, yb), (x - w * .5, yb - a * .02), (x - w * .3, yb + a * .035), (x, yb), (x + w * .35, yb + a * .035), (x + w * .5, yb - a * .02), (x + w, yb), (x, t)]; m = f.poli(Z, C[1]); f.por(m & (xx > x + (yy - t) * .06), C[2]); f.por(m & (xx < x - (yy - t) * w / (yb - t) * .55), C[0])
+        if neve: f.por(m & (yy < t + a * .13 + 3 * np.sin(xx * 1.1)), pal(neve)[0]); f.por(m & (yy < t + a * .13 + 3 * np.sin(xx * 1.1)) & (xx > x + 1), pal(neve)[1])
+
+
+def arvore(f, x, y, a, cores, tronco='6b4a30 4a3024', sem=0):
+    C, T = pal(cores), pal(tronco); r = np.random.default_rng(sem + int(x)); f.poli([(x - a * .05, y), (x - a * .03, y - a * .5), (x + a * .04, y - a * .5), (x + a * .07, y)], T[0]); f.poli([(x + a * .01, y), (x + a * .01, y - a * .5), (x + a * .04, y - a * .5), (x + a * .07, y)], T[1])
+    B = [(x + (r.random() - .5) * a * .62, y - a * (.52 + r.random() * .34), a * (.13 + r.random() * .09)) for _ in range(11)] + [(x, y - a * .70, a * .24)]; m = np.zeros((H, W), bool)
+    for p, q, z in B: m |= f.disco(p, q, z)
+    f.por(m, C[2]); 
+    for k, (d, e) in ((1, (.12, .86)), (0, (.34, .5))):
+        n = np.zeros((H, W), bool)
+        for p, q, z in B: n |= f.disco(p - z * d, q - z * d * 1.2, z * e)
+        f.por(n & m, C[k])
+    f.por(m & (ruido(sem + 9, 3) > .86), C[1]); f.risca(m, tuple(int(k * .45) for k in C[2]))
+
+
+def casa(f, x, y, l, a, par='d8c8a4 b09a78 7c6850', tel='b05a3c 8a4030 5c2a26', luz=None, fumo=False, viga='5a3a26', t=None):
+    P, T = pal(par), pal(tel); t = t or a * .85; f.ret(x, y - a, l, a, P[0]); f.ret(x + l * .72, y - a, l * .28, a, P[1]); f.ret(x, y - 2, l, 2, P[2])
+    for k in (0, .33, .70, 1): f.ret(x + k * (l - 2), y - a, 2, a, hx(viga))
+    f.ret(x, y - a * .52, l, 1.6, hx(viga)); f.poli([(x - 5, y - a + 2), (x + l + 5, y - a + 2), (x + l - l * .16, y - a - t), (x + l * .16, y - a - t)], T[1]); m = f.poli([(x - 5, y - a + 2), (x + l + 5, y - a + 2), (x + l - l * .16, y - a - t), (x + l * .16, y - a - t)])
+    f.por(m & ((yy - y).astype(int) % 5 == 0), T[2]); f.por(m & (yy < y - a - t + 2.4), T[0]); f.por(m & (((xx + (yy.astype(int) // 5) * 4).astype(int) % 9) == 0) & ((yy - y).astype(int) % 5 != 0), T[0]); f.por(m & (yy > y - a - 1), T[2])
+    c = hx(luz) if luz else hx('2a2430'); f.ret(x + l * .10, y - a * .42, l * .16, a * .42, hx('4a2e20')); 
+    for q in (.42, .80): f.ret(x + l * q - 1, y - a * .42 - 1, l * .14 + 2, a * .26 + 2, hx(viga)); f.ret(x + l * q, y - a * .42, l * .14, a * .26, c)
+    if fumo: f.ret(x + l * .66, y - a - t - 6, 7, 12, hx('6a5c58')); f.ret(x + l * .66, y - a - t - 7, 7, 2, hx('8a7a74'))
+
+
+def ervas(f, y0, n, cores, sem=0, alt=6):
+    r = np.random.default_rng(sem + 3); C = pal(cores)
+    for _ in range(n):
+        x, y = r.integers(2, W - 4), r.integers(y0, H - 1); c = C[r.integers(len(C))]
+        for k in range(r.integers(2, 5)): h = r.integers(2, alt); f.ret(x + k * 1.6, y - h, 1.05, h, c)
+
+
+def pedras(f, y0, n, cores, sem=0, tam=6):
+    r = np.random.default_rng(sem + 5); C = pal(cores)
+    for _ in range(n):
+        x, y, q = r.integers(6, W - 8), r.integers(y0, H - 2), 2 + r.random() * tam; m = f.disco(x, y, q, C[1], q * .62); f.por(m & (xx < x + q * .1) & (yy < y), C[0]); f.por(m & (yy > y + q * .22), C[2]); f.risca(m, tuple(int(k * .5) for k in C[2]))
+
+
+def mastro(f, x, y, a, ang, cor, rasgada=True, pau='6b4a30'):
+    q = math.radians(ang); X, Y = x + math.sin(q) * a, y - math.cos(q) * a; f.fio(x, y, X, Y, 1.4, hx(pau)); C = pal(cor); s = 1 if ang >= 0 else -1
+    P = [(X, Y), (X + 26, Y + 3), (X + 20, Y + 9), (X + 27, Y + 16), (X + 14, Y + 14), (X + 9, Y + 23), (X - math.sin(q) * 21, Y + math.cos(q) * 21)] if rasgada else [(X, Y), (X + 28, Y + 2), (X + 28, Y + 20), (X - math.sin(q) * 20, Y + 20)]
+    m = f.poli(P, C[1]); f.por(m & (((xx - X) * .5 + yy * .2).astype(int) % 5 == 0), C[2]); f.por(m & (yy < Y + 5), C[0]); f.risca(m)
+
+
+# ---------- os sítios ----------
+def forja():
+    f = Folha(); C = pal('0e0c14 171320 221b2a 2e2433 3c2d3a'); n = ruido(1, 40, 30) * .6 + ruido(2, 14, 11) * .4; d = np.hypot((xx - 330) / 300, (yy - 130) / 130)
+    for i, c in enumerate(C): f.por(n * .9 + (1 - d) * .55 > i * .22, c)
+    for x, l, a in ((40, 46, 224), (150, 30, 90), (470, 36, 100), (560, 60, 224)):   # colunas de rocha
+        m = (abs(xx - x - (ruido(int(x), 20) - .5) * 26) < l * (.62 + .2 * np.cos((yy - 90) / 60))) & ((yy < a) | (a > 200)); f.por(m, C[3]); f.por(m & (ruido(int(x) + 1, 9, 22) > .55), C[4]); f.por(m & (xx > x + l * .22), C[1]); f.por(m & (ruido(int(x) + 1, 9, 22) > .66) & (xx < x), hx('5a3c40'))
+    F = pal('5a1a14 a82c14 e85a1c ffa030 ffdc6a')         # a queda de lava ao fundo
+    m = abs(xx - 330 - 5 * np.sin(yy * .05)) < 17 + (yy > 118) * (yy - 118) * 2.2; m &= (yy > 20) & (yy < 152); r = ruido(5, 7, 34)
+    for i, c in enumerate(F): f.por(m & (abs(xx - 330 - 5 * np.sin(yy * .05)) < (17 + np.maximum(0, yy - 118) * 2.2) * (1 - i * .19)) & (r > i * .13), c)
+    for y0, k in ((148, 0), (156, 1)): f.por((yy > y0 + 3 * np.sin(xx * .05)) & (abs(xx - 330) < 250), F[1 + k])
+    lv = (yy > 152) & (abs(xx - 330) < 246 - (yy - 152) * .4); q = ruido(8, 30, 5); f.por(lv & (q > .45), F[2]); f.por(lv & (q > .60), F[3]); f.por(lv & (q > .74), F[4]); f.por(lv & (q < .24), hx('3a1418'))
+    m = yy > 178 + (linha1(3, 60) - .5) * 9; f.por(m, C[3]); f.por(m & (yy < 181 + (linha1(3, 60) - .5) * 9), hx('c2552a')); g = ruido(9, 22, 9); f.por(m & (g > .6), C[4]); f.por(m & (g < .3), C[2])
+    for x in (118, 200, 452, 520):         # correntes
+        for y in range(0, 60 + x % 40, 7): f.a[y:y + 5, x:x + 3, :3] = hx('4a4450'); f.a[y:y + 5, x, :3] = hx('7a6460')
+    x, y = 176, 206; f.poli([(x - 28, y - 20), (x + 24, y - 20), (x + 14, y - 11), (x + 8, y - 8), (x + 12, y), (x - 14, y), (x - 8, y - 8), (x - 16, y - 12)], hx('48566a')); f.ret(x - 28, y - 21, 52, 3, hx('bcc5cf')); f.ret(x - 14, y - 1, 26, 9, hx('5a3a26'))
+    p = Folha()
+    for x, l in ((-6, 70), (596, 80)): m = (abs(xx - x) < l * (.7 + .3 * np.cos(yy / 34)) + (ruido(77, 14) - .5) * 14); p.por(m, hx('0b0910')); p.por(m & (ruido(78, 8, 15) > .68), hx('1a1420'))
+    return f, p
+
+
+def neve():
+    f = Folha(); ceu(f, '0c1430 121e44 1a2c58 24406e 356088 5488a4 86b4c0', 150); estrelas(f, 120, 100)
+    for i, (y, c) in enumerate(((40, '2f8f86'), (47, '57c2a0'), (55, '3a7f98'))): h = y + 16 * np.sin(xx * .011 + i) + 8 * np.sin(xx * .027 + i * 2); m = (yy > h) & (yy < h + 9 + 7 * np.sin(xx * .02 + i)) & (ruido(30 + i, 5, 60) > .34); f.por(m, hx(c))
+    serra(f, [(90, 92, 120), (250, 78, 110), (420, 104, 140), (590, 86, 120)], 160, '3c5478 2c4064 1e2e4e', 'c4d8e8 7e9cbc', 1); serra(f, [(10, 70, 90), (180, 56, 90), (330, 60, 80), (520, 74, 110)], 176, '34486a 263a58 18284a', 'e4f0f8 9cb8d0', 2)
+    for x, a in ((30, 62), (58, 50), (92, 70), (130, 44), (500, 60), (534, 74), (572, 52), (610, 66)): pinheiro(f, x, 184, a, '2c5a5c 1e4248 142c38', 'e4f0f8 9cb8d0')
+    colinas(f, 178, 5, 'f4faff d0e0ec a8c0d6 e8f2fa', 5, 90)
+    for x in range(226, 420, 13):          # a ponte
+        f.ret(x, 170 + 7 * math.sin((x - 226) / 194 * math.pi), 11, 4, hx('7e5230')); f.ret(x, 170 + 7 * math.sin((x - 226) / 194 * math.pi), 11, 1.2, hx('e4f0f8'))
+    p = Folha(); m = yy > 210 + (linha1(9, 50) - .5) * 14; p.por(m, hx('eaf4fc')); p.por(m & (ruido(10, 24, 6) > .6), hx('c4d8e8')); pinheiro(p, 14, 226, 120, '1e4248 142c38 0c1c28', 'e4f0f8 9cb8d0'); pinheiro(p, 626, 228, 104, '1e4248 142c38 0c1c28', 'e4f0f8 9cb8d0'); return f, p
+
+
+def labirinto():
+    f = Folha(); ceu(f, '3c3a70 6a4a84 a45c84 d87c74 f0a870 fad08c', 140); m = f.disco(470, 96, 26, hx('ffe8b0')); f.disco(470, 96, 21, hx('fff6d8')); nuvem(f, 150, 52, 170, '9c5c84 d08088 f0b090', 1); nuvem(f, 380, 36, 130, '9c5c84 d08088 f0b090', 2)
+    colinas(f, 132, 12, 'a86c78 8a5870 744a66', 3, 100); P = 'e0c69c c0a07c 8e7060 5e4a4c'.split(); C = [hx(c) for c in P]
+    for x, y, l, a in ((0, 164, 150, 52), (130, 170, 90, 62), (300, 168, 170, 56), (440, 172, 80, 68), (520, 166, 130, 54)):     # muros
+        m = (xx > x) & (xx < x + l) & (yy > y - a) & (yy < y + 14); f.por(m, C[1]); li = ((yy - y).astype(int) // 9); f.por(m & ((yy - y).astype(int) % 9 == 0), C[2]); f.por(m & (((xx - x).astype(int) + (li % 2) * 9) % 18 == 0), C[2]); u = ruido(int(x) + 4, 18, 9); f.por(m & (u > .64) & ((yy - y).astype(int) % 9 != 0), C[0]); f.ret(x - 3, y - a - 5, l + 6, 7, C[0]); f.ret(x - 3, y - a + 1, l + 6, 2, C[2]); f.por((xx > x + l - 7) & (xx < x + l) & (yy > y - a + 3) & (yy < y + 14), C[3])
+        f.por(m & (ruido(int(x) + 8, 12, 16) > .74) & (yy < y - a * .4), hx('6a7c4a')); 
+    f.poli([(224, 184), (224, 122), (240, 108), (262, 104), (284, 110), (298, 124), (298, 184)], hx('2a1e30')); f.poli([(216, 184), (216, 118), (238, 98), (262, 94), (288, 100), (306, 120), (306, 184), (298, 184), (298, 124), (284, 110), (262, 104), (240, 108), (224, 122), (224, 184)], C[0])
+    m = yy > 180 + (linha1(6, 70) - .5) * 6; f.por(m, hx('b08a68')); u = ruido(7, 30, 6); f.por(m & (u > .6), hx('c8a47c')); f.por(m & (u < .32), hx('94705a')); pedras(f, 186, 26, 'e0c69c b89878 7c6058', 1, 7); ervas(f, 184, 60, '7c8c4c 5c7044', 1)
+    for x, a in ((60, 96), (380, 40), (606, 88)):         # colunas
+        f.ret(x - 9, 194 - a, 18, a, C[0]); f.ret(x + 2, 194 - a, 7, a, C[2]); 
+        for q in (-5, -1, 3): f.ret(x + q, 194 - a, 1.2, a, C[1])
+        f.ret(x - 13, 192, 26, 6, C[1]); 
+        if a > 50: f.ret(x - 14, 190 - a, 28, 6, C[0]); f.ret(x - 14, 195 - a, 28, 2, C[3])
+    p = Folha(); arvore(p, 20, 232, 120, '8c9a5c 66794a 445638'); m = yy > 214 + (linha1(12, 40) - .5) * 10; p.por(m, hx('5e4a4c')); ervas(p, 208, 70, '4c5c3c 38482f', 4, 11); return f, p
+
+
+def deserto():
+    f = Folha(); ceu(f, '4a5a94 7a78a4 b48ca0 e4a88c f6cc8c fce8b0', 146); f.disco(500, 88, 24, hx('fff4d0'))
+    for x, a, w in ((330, 84, 108), (210, 46, 58), (440, 38, 48)): f.poli([(x - w, 154), (x, 154 - a), (x + w, 154)], hx('d8a86c')); m = f.poli([(x + w * .12, 154), (x, 154 - a), (x + w, 154)], hx('a87458')); f.por(m & ((yy).astype(int) % 6 == 0), hx('94644e')); m = f.poli([(x - w, 154), (x, 154 - a), (x + w * .12, 154)]); f.por(m & ((yy).astype(int) % 6 == 0), hx('c8945e'))
+    h = colinas(f, 152, 7, 'f8dc98 e8bc78 d0a066', 4, 150); h2 = 170 + 14 * np.sin(np.arange(W) * .012 + 1); m = yy > h2[None, :]; f.por(m, hx('f0c884')); f.por(m & (yy > (h2 + 8 + 12 * np.sin(np.arange(W) * .012 + 2.1))[None, :]), hx('dcac6c')); u = ruido(8, 46, 3); f.por(m & (u > .68), hx('fae0a4'))
+    for x, y in ((116, 188), (560, 190)):      # estátuas meio enterradas
+        C = pal('ecc890 c89c68 946c50 5c4038'); f.poli([(x - 24, y), (x - 26, y - 40), (x - 18, y - 74), (x + 2, y - 82), (x + 20, y - 72), (x + 27, y - 40), (x + 24, y)], C[1]); f.poli([(x + 4, y), (x + 6, y - 80), (x + 20, y - 72), (x + 27, y - 40), (x + 24, y)], C[2]); f.poli([(x - 13, y - 22), (x - 14, y - 58), (x, y - 66), (x + 13, y - 58), (x + 12, y - 22), (x, y - 14)], C[0]); f.poli([(x + 2, y - 15), (x + 2, y - 65), (x + 13, y - 58), (x + 12, y - 22)], C[1]); f.ret(x - 9, y - 48, 6, 3, C[3]); f.ret(x + 4, y - 48, 6, 3, C[3]); f.ret(x - 2, y - 44, 3, 10, C[2]); f.ret(x - 6, y - 28, 11, 2, C[3])
+        for q in range(6): f.ret(x - 25, y - 60 + q * 10, 10, 2, C[3]); f.ret(x + 15, y - 60 + q * 10, 11, 2, C[3])
+    f.poli([(262, 190), (270, 140), (396, 140), (404, 190)], hx('c89c68')); f.ret(262, 134, 142, 8, hx('ecc890')); f.ret(262, 141, 142, 2, hx('946c50')); f.poli([(304, 190), (308, 152), (358, 152), (362, 190)], hx('241820')); 
+    for q in range(8): f.ret(276 + q * 3, 150 + q % 3 * 8, 6, 3, hx('946c50')); f.ret(370 + q % 4 * 6, 148 + q * 4, 4, 3, hx('946c50'))
+    m = yy > 188 + 4 * np.sin(xx * .03); f.por(m, hx('e8bc78')); f.por(m & (ruido(12, 40, 4) > .62), hx('f6d494')); f.por(m & (ruido(13, 40, 4) > .72), hx('cc985e')); pedras(f, 194, 10, 'ecc890 c89c68 946c50', 5, 5)
+    p = Folha(); m = yy > 212 + 8 * np.sin(xx * .014 + 3); p.por(m, hx('b47c50')); p.por(m & (ruido(15, 40, 4) > .6), hx('c89060')); return f, p
+
+
+def templo():
+    f = Folha(); ceu(f, '6a8cb0 8cacc4 b0c8d0 d4dcd4 f0e8d0', 150); serra(f, [(120, 96, 80), (240, 70, 70), (430, 104, 90), (560, 80, 90)], 160, '9cb4c0 84a0b0 7090a4', None, 5)
+    for y, q in ((118, .56), (138, .50)): f.por((ruido(int(y), 80, 9) > q) & (abs(yy - y) < 9), hx('e4ecec'))
+    colinas(f, 156, 6, '8cac84 6c9074 547864', 3)
+    def telhado(x, y, l, a, c='3c6474 2c4c60 1c3448'): C = pal(c); P = [(x - l, y + 4), (x - l - 8, y - 4), (x - l * .62, y - a * .5), (x - l * .5, y - a), (x + l * .5, y - a), (x + l * .62, y - a * .5), (x + l + 8, y - 4), (x + l, y + 4)]; m = f.poli(P, C[1]); f.por(m & ((xx - x).astype(int) % 6 == 0), C[2]); f.por(m & (yy < y - a + 2), hx('ecc04c')); f.por(m & (yy > y + 1), C[2]); f.risca(m)
+    f.ret(236, 176, 172, 12, hx('b8b4a4')); f.ret(236, 176, 172, 2, hx('dcd8c8')); f.ret(248, 168, 148, 9, hx('a09c90'))
+    f.ret(258, 128, 128, 42, hx('e8dcc0')); 
+    for x in (258, 288, 318, 348, 380): f.ret(x, 124, 7, 46, hx('b8382c')); f.ret(x + 4, 124, 3, 46, hx('84241e'))
+    f.ret(304, 136, 40, 34, hx('2a1c24')); telhado(322, 128, 84, 26); f.ret(286, 84, 72, 20, hx('e8dcc0')); [f.ret(x, 82, 5, 24, hx('b8382c')) for x in (286, 318, 353)]; telhado(322, 86, 56, 24)
+    m = yy > 184 + (linha1(6, 80) - .5) * 5; f.por(m, hx('a8a894')); u = ruido(9, 34, 7); f.por(m & (u > .6), hx('c0bca4')); f.por(m & (u < .3), hx('8c907e'))
+    for x in range(240, 420, 22): f.fio(x, 186, x - (330 - x) * .5, 224, .7, hx('8c907e'))
+    for x in (176, 470):                 # os pedestais
+        f.ret(x - 28, 178, 56, 16, hx('b8b4a4')); f.ret(x - 28, 178, 56, 3, hx('dcd8c8')); f.ret(x + 10, 181, 18, 13, hx('8c887c')); f.ret(x - 33, 193, 66, 7, hx('a09c90')); f.ret(x - 33, 193, 66, 1.5, hx('dcd8c8'))
+    for x, a in ((60, 104), (566, 112)): arvore(f, x, 190, a, 'fcd4dc f0a4b8 c47090', '6b4a40 4a302c')
+    ervas(f, 186, 40, '7c9c6c 5c8058', 2); p = Folha(); arvore(p, 616, 236, 150, 'f8c0cc e08ca4 a85878', '4a302c 34201f'); m = yy > 216 + (linha1(15, 40) - .5) * 8; p.por(m, hx('4c6854')); ervas(p, 210, 60, '5c8058 3c5848', 6, 10); return f, p
+
+
+def falesia():
+    f = Folha(); ceu(f, '4c84c4 6ca4d8 94c4e4 bcdcec e4f0ec', 150); 
+    for i, (x, y, l) in enumerate(((90, 40, 150), (330, 28, 120), (560, 54, 170), (430, 96, 120), (200, 100, 130))): nuvem(f, x, y, l, 'b4cce0 e0ecf4 ffffff', i)
+    f.por(yy > 146, hx('5c90b0')); f.por((yy > 146) & (ruido(5, 34, 2) > .7), hx('9cc4d8')); f.por((yy > 146) & (yy < 148), hx('cce4ec'))
+    x = 470; C = pal('d4ccb8 b4aa98 88807c'); f.poli([(400, 150), (420, 132), (530, 130), (556, 150)], hx('6c8c5c'))     # castelo longe
+    for q, a, l in ((-34, 34, 12), (-12, 46, 14), (10, 38, 24), (36, 30, 12)): f.ret(x + q, 134 - a, l, a, C[0]); f.ret(x + q + l * .6, 134 - a, l * .4, a, C[1]); [f.ret(x + q + k * 4, 131 - a, 2.4, 3, C[0]) for k in range(int(l / 4))]
+    f.poli([(x - 15, 88), (x - 5, 70), (x + 5, 88)], hx('4370cc')); f.ret(x - 24, 112, 60, 22, C[1])
+    R = pal('ecdcc0 ccb898 a08c78 746460'); m = xx < 330 + (linha1(2, 18)[None, :] * 0) + (ruido(3, 60, 26) - .5) * 60 - (yy - 60) * .35; m &= yy > 76 + (linha1(4, 60) - .5)[None, :] * 14; f.por(m, R[1]); u = ruido(6, 14, 34); f.por(m & (u > .60), R[0]); f.por(m & (u < .36), R[2]); f.por(m & (u < .22), R[3]); g = 76 + (linha1(4, 60) - .5) * 14; f.por(m & (yy < (g + 9 + 5 * np.sin(np.arange(W) * .5))[None, :]), hx('7ca45c')); f.por(m & (yy < (g + 3)[None, :]), hx('a4c874'))
+    m = (yy > 184 + (linha1(7, 70) - .5) * 8); f.por(m, hx('7ca45c')); f.por(m & (ruido(8, 30, 6) > .62), hx('94b868')); f.por(m & (ruido(8, 30, 6) < .3), hx('648c50')); f.por(m & (yy < 187 + (linha1(7, 70) - .5) * 8), hx('b4d480')); pedras(f, 190, 14, 'ecdcc0 b8a48c 84746c', 2, 7); ervas(f, 186, 110, 'b4d480 5c8048 e8e07c', 3)
+    x, y = 420, 190                       # o ninho
+    r = np.random.default_rng(4)
+    for k in range(70): a = r.random() * math.pi; f.fio(x + math.cos(a) * 40, y - 2 + r.random() * 8 - 4, x - math.cos(a + r.random()) * 30, y - 6 + r.random() * 10, .9, [hx('8a6238'), hx('b48a50'), hx('5c3e28')][k % 3])
+    p = Folha(); m = yy > 214 + (linha1(17, 40) - .5) * 10; p.por(m, hx('4c7044')); ervas(p, 208, 110, '4c7044 385a38 648c50', 8, 12); return f, p
+
+
+def oficina():
+    f = Folha(); ceu(f, '5c6c98 8c84a4 c49ca0 ecbc98 fce0b0', 140); nuvem(f, 480, 44, 150, 'b48c9c dcb0a4 fcdcb8', 3)
+    r = np.random.default_rng(6)
+    for i in range(17):                 # a cidade do outro lado do canal
+        x = i * 40 - 12 + r.integers(-5, 5); a = 40 + r.integers(0, 34); c = [('d49a7c b07864 7c5450', 'a8543c 84402f 5a2a26'), ('dcc09c b8987c 84685c', '8a5040 6a3a34 48282a'), ('b8a4a0 948084 6a5c66', '94503c 743c32 502a28')][i % 3]; casa(f, x, 158, 34, a, c[0], c[1], 'ffd88c' if i % 4 == 0 else None, t=10)
+    f.ret(300, 40, 20, 118, hx('dcc09c')); f.ret(312, 40, 8, 118, hx('b8987c')); f.poli([(297, 41), (323, 41), (310, 12)], hx('4c8c84')); f.poli([(310, 41), (323, 41), (310, 12)], hx('34686c')); f.disco(310, 60, 7, hx('f8ecd0')); f.fio(310, 60, 310, 55, .7, hx('2a2430')); f.fio(310, 60, 314, 62, .7, hx('2a2430'))
+    m = yy > 156; f.por(m, hx('4c8490')); u = ruido(7, 40, 2.4); f.por(m & (u > .58), hx('74a8a8')); f.por(m & (u > .76), hx('f0cca0')); f.por(m & (u < .28), hx('386878')); 
+    x, y = 520, 170; f.poli([(x - 60, y - 12), (x + 50, y - 12), (x + 62, y - 20), (x + 48, y + 2), (x - 44, y + 2)], hx('241c28')); f.ret(x - 60, y - 13, 108, 2, hx('c9983a')); f.fio(x - 10, y - 12, x - 10, y - 52, 1, hx('5a3a26'))
+    m = yy > 182; f.por(m, hx('b8a48c')); f.por(m & ((yy).astype(int) % 11 == 0), hx('94806c')); f.por(m & (((xx + (yy.astype(int) // 11) * 13).astype(int) % 26) == 0), hx('94806c')); f.por(m & (ruido(9, 26, 11) > .66), hx('ccb89c')); f.ret(0, 180, W, 3, hx('dccab0')); f.ret(0, 183, W, 1.5, hx('74645c'))
+    f.ret(30, 98, 130, 88, hx('6a4a34')); f.ret(34, 102, 122, 84, hx('34242a'))           # a oficina aberta
+    f.poli([(16, 102), (174, 102), (158, 76), (32, 76)], hx('94503c')); m = f.poli([(16, 102), (174, 102), (158, 76), (32, 76)]); f.por(m & (yy.astype(int) % 5 == 0), hx('6a3a34')); f.por(m & (yy < 79), hx('c0745a'))
+    f.disco(74, 170, 24, hx('5c3a34')); f.disco(74, 172, 16, hx('e85a1c')); f.disco(74, 174, 11, hx('ffa030')); f.disco(74, 176, 6, hx('ffe28a')); f.ret(48, 178, 54, 8, hx('5c3a34'))
+    for x, a in ((112, 14), (130, 20), (146, 12)): f.poli([(x - a * .6, 120), (x + a * .6, 120), (x + a * .45, 120 - a), (x - a * .45, 120 - a)], hx('c98f2c')); f.ret(x - a * .7, 119, a * 1.4, 3, hx('ecc04c')); f.fio(x, 120 - a, x, 100, .6, hx('8a7a64'))
+    p = Folha(); p.ret(0, 0, 16, H, hx('241820')); p.ret(16, 0, 3, H, hx('4a302c')); p.ret(0, 0, W, 9, hx('241820')); p.ret(0, 9, W, 2, hx('4a302c')); 
+    for x, l in ((560, 30), (596, 40)): p.ret(x, 224 - l, l, l, hx('4a302c')); p.ret(x + 2, 226 - l, l - 4, l, hx('6a4a34')); p.fio(x + 2, 226 - l, x + l - 2, 224, 1.4, hx('4a302c'))
+    return f, p
+
+
+def torre():
+    f = Folha(); ceu(f, '0c0c28 14143c 201f54 302e6c 4a4688 7468a0', 160); estrelas(f, 170, 140, 5); f.disco(510, 52, 25, hx('f0ecd8')); f.disco(503, 47, 23, hx('fffbe8')); [f.disco(x, y, q, hx('dcd4c0')) for x, y, q in ((514, 58, 4), (498, 42, 3), (506, 66, 2.4))]; nuvem(f, 420, 74, 150, '302e6c 4a4688 7468a0', 3); nuvem(f, 90, 92, 150, '302e6c 4a4688 7468a0', 6)
+    serra(f, [(60, 60, 90), (200, 50, 90), (560, 66, 110), (440, 46, 80)], 172, '38366c 2a2858 1c1c44', None, 8); colinas(f, 166, 5, '4c5c74 34445c 263448', 4)
+    C = pal('a49cb4 7c7494 544e74 34305a'); x, y = 322, 184     # a torre torta
+    P = [(x - 32, y), (x - 26, y - 60), (x - 34, y - 100), (x - 22, y - 142), (x + 26, y - 146), (x + 30, y - 100), (x + 22, y - 60), (x + 30, y)]; m = f.poli(P, C[1]); f.por(m & (xx > x + 6), C[2]); f.por(m & (xx < x - 15), C[0]); u = ruido(3, 9, 6); f.por(m & (yy.astype(int) % 8 == 0) & (u > .4), C[3]); f.risca(m)
+    m = f.poli([(x - 34, y - 140), (x + 36, y - 146), (x + 14, y - 178), (x - 6, y - 184)], hx('4a2c74')); f.por(m & (xx > x + 4), hx('341c58')); f.por(m & (xx < x - 12), hx('7450a4')); f.risca(m); m = f.poli([(x + 24, y - 96), (x + 50, y - 98), (x + 50, y - 72), (x + 26, y - 70)], C[1]); f.por(m & (xx > x + 40), C[2]); f.risca(m); m = f.poli([(x + 20, y - 96), (x + 55, y - 98), (x + 38, y - 122)], hx('4a2c74')); f.risca(m)
+    for a, b in ((-12, -124), (6, -84), (-10, -48), (34, -88)): f.ret(x + a, y + b, 7, 11, hx('ffd070')); f.ret(x + a + 1, y + b + 1, 3, 5, hx('fff4c0')); f.ret(x + a - 1, y + b - 1, 9, 1.4, C[3])
+    f.ret(x - 9, y - 22, 18, 22, hx('2a1c30'))
+    for a, b, q in ((120, 96, 16), (190, 60, 10), (232, 112, 9), (452, 108, 14), (500, 128, 9), (400, 58, 8)): m = f.poli([(a - q, b), (a - q * .5, b - q * .45), (a + q * .6, b - q * .5), (a + q, b), (a + q * .3, b + q), (a - q * .3, b + q * .8)], C[1]); f.por(m & (yy > b + q * .2), C[2]); f.por(m & (yy < b - q * .2), hx('5c8c74')); f.risca(m)
+    m = yy > 184 + (linha1(6, 70) - .5) * 8; f.por(m, hx('34546c')); u = ruido(8, 28, 6); f.por(m & (u > .6), hx('44687c')); f.por(m & (u < .3), hx('284258')); ervas(f, 186, 90, '5c8c8c 284258', 3); f.poli([(312, 184), (332, 184), (380, 224), (290, 224)], hx('6c6884')); pedras(f, 188, 14, 'a49cb4 7c7494 544e74', 3, 6)
+    p = Folha(); m = yy > 214 + (linha1(18, 40) - .5) * 10; p.por(m, hx('141c38')); ervas(p, 206, 110, '1c2848 141c38', 5, 14); pinheiro(p, 28, 228, 130, '1c3048 142440 0c1430'); return f, p
+
+
+def campo():
+    f = Folha(); ceu(f, '2c3044 40445c 5c5c70 847880 b09488 d4ac8c', 146); 
+    for i, (x, y, l) in enumerate(((80, 34, 220), (300, 26, 240), (540, 40, 230), (200, 66, 180), (440, 74, 200))): nuvem(f, x, y, l, '34384c 4c5064 686878', i + 9)
+    colinas(f, 138, 10, '6c6c6c 54585c 444a52', 2, 120); f.disco(150, 126, 30); 
+    for x, a in ((40, 34), (70, 28), (592, 38), (622, 30)): arvore(f, x, 148, a, '5c6458 444e4a 30383c', '3a302e 28221f', 3)
+    m = yy > 150 + (linha1(6, 90) - .5) * 10; f.por(m, hx('6c6650')); u = ruido(8, 34, 7); f.por(m & (u > .6), hx('80785c')); f.por(m & (u < .34), hx('565442')); f.por(m & (ruido(9, 60, 8) > .74), hx('4a4038')); q = (ruido(10, 44, 6) > .78) & (yy > 170); f.por(q, hx('7c8490')); f.por(q & (ruido(11, 12, 2) > .6), hx('a8acb0'))
+    ervas(f, 160, 150, '8c8460 565442 484a3c', 3)
+    r = np.random.default_rng(12)
+    for k in range(34):                # lanças e espadas espetadas
+        x, y, a = r.integers(10, 630), r.integers(160, 206), r.random() * 50 - 25; l = 20 + r.random() * 18; q = math.radians(a); f.fio(x, y, x + math.sin(q) * l, y - math.cos(q) * l, 1, hx('5a4434'))
+        if k % 3: f.fio(x + math.sin(q) * (l - 1), y - math.cos(q) * (l - 1), x + math.sin(q) * (l + 5), y - math.cos(q) * (l + 5), 1.5, hx('bcc5cf'))
+    for k in range(22): x, y = r.integers(10, 630), r.integers(168, 214); m = f.disco(x, y, 6, hx('818d9b'), 3.6); f.por(m & (yy > y), hx('48566a')); f.disco(x, y, 2, hx('c98f2c'), 1.4); f.risca(m)
+    p = Folha(); m = yy > 212 + (linha1(21, 40) - .5) * 10; p.por(m, hx('2c2c2c')); ervas(p, 204, 130, '38382f 2c2c2c 484a3c', 7, 14); p.fio(40, 224, 62, 150, 1.8, hx('2a2220')); p.fio(600, 224, 586, 160, 1.8, hx('2a2220')); p.disco(120, 216, 18, hx('343a44'), 11); p.disco(120, 215, 5, hx('6a5a34'), 3.5); return f, p
+
+
+def aldeia():
+    f = Folha(); ceu(f, '6c98c4 90b8d4 b8d4dc dce4d4 f8ecc4', 140); nuvem(f, 130, 42, 150, 'b8ccd8 e4ecec ffffff', 1); nuvem(f, 470, 34, 170, 'b8ccd8 e4ecec ffffff', 5)
+    colinas(f, 116, 14, '9cb88c 84a47c 74946c', 3, 160); h = colinas(f, 138, 9, 'b4c874 94b060 7c9854', 4, 130)
+    for x, y, l, c in ((20, 146, 110, 'e8cc6c d0ac50'), (150, 142, 70, '94b060 6c8c4c'), (430, 142, 100, 'e8cc6c d0ac50'), (550, 146, 80, 'b4c874 7c9854')): C = pal(c); m = f.poli([(x, y + 16), (x + 14, y), (x + l + 10, y), (x + l + 24, y + 16)], C[0]); f.por(m & ((xx - (yy - y) * (x + l / 2 - xx) * -.006).astype(int) % 6 < 2), C[1])
+    m = yy > 162 + (linha1(6, 90) - .5) * 5; f.por(m, hx('8cb05c')); u = ruido(8, 30, 6); f.por(m & (u > .6), hx('a4c46c')); f.por(m & (u < .3), hx('74984e'))
+    for x, l, a, lz in ((70, 66, 34, None), (176, 58, 30, None), (392, 74, 38, None), (506, 60, 32, None)): casa(f, x, 178, l, a, luz=lz, fumo=True)
+    x, y = 300, 176; f.poli([(x - 16, y), (x - 12, y - 58), (x + 12, y - 58), (x + 16, y)], hx('d8c8a4')); f.poli([(x + 3, y), (x + 3, y - 58), (x + 12, y - 58), (x + 16, y)], hx('b09a78')); f.poli([(x - 15, y - 57), (x + 15, y - 57), (x, y - 76)], hx('8a4030')); f.ret(x - 5, y - 16, 10, 16, hx('4a2e20')); f.ret(x - 3, y - 40, 6, 8, hx('2a2430')); X, Y = x - 2, y - 56      # o moinho
+    for k in range(4): a = math.radians(24 + k * 90); f.fio(X, Y, X + math.cos(a) * 38, Y + math.sin(a) * 38, 1.1, hx('5a3a26')); q = a + .13; m = f.poli([(X + math.cos(a) * 9, Y + math.sin(a) * 9), (X + math.cos(a) * 38, Y + math.sin(a) * 38), (X + math.cos(a) * 38 - math.sin(a) * 8, Y + math.sin(a) * 38 + math.cos(a) * 8), (X + math.cos(a) * 9 - math.sin(a) * 8, Y + math.sin(a) * 9 + math.cos(a) * 8)], hx('f0e8d0')); f.risca(m, hx('8a7a64'))
+    f.disco(X, Y, 3, hx('5a3a26')); t = 186 + 5 * np.sin(np.arange(W) * .014); m = (yy > t[None, :]) & (yy < (t + 20)[None, :]); f.por(m, hx('d0b080')); u = ruido(12, 28, 5); f.por(m & (u > .62), hx('e4c898')); f.por(m & (u < .3), hx('b4946c')); 
+    arvore(f, 26, 184, 74, 'b4c874 84a850 547c40'); arvore(f, 604, 182, 82, 'b4c874 84a850 547c40'); ervas(f, 166, 90, 'c4d87c 5c8444 f0e88c', 3)
+    for x in range(330, 390, 9): f.ret(x, 176, 2, 9, hx('7e5230')); 
+    f.ret(328, 178, 62, 1.6, hx('a8763f')); f.ret(328, 182, 62, 1.6, hx('a8763f'))
+    p = Folha(); m = yy > 214 + (linha1(24, 40) - .5) * 9; p.por(m, hx('4c7038')); ervas(p, 206, 140, '4c7038 3c5c34 74984e e8dc74', 9, 13); return f, p
+
+
+def estrada():
+    f = Folha(); ceu(f, '4c5c98 7c78a8 b890a4 e8ac94 f8d098 fef0c4', 150); f.disco(330, 126, 26, hx('ffe8a8')); f.disco(330, 126, 20, hx('fffbe0')); nuvem(f, 120, 56, 180, 'a07c9c d09ca0 f8c8a4', 4); nuvem(f, 520, 46, 200, 'a07c9c d09ca0 f8c8a4', 7)
+    serra(f, [(60, 60, 110), (210, 44, 90), (470, 56, 110), (600, 70, 100)], 146, 'b08ca0 94789c 7c688c', None, 4); colinas(f, 138, 10, 'c8a878 a88c70 8c7864', 3, 130); colinas(f, 154, 8, 'b8b868 94985c 747c50', 8, 110)
+    m = yy > 170 + (linha1(6, 100) - .5) * 6; f.por(m, hx('84904e')); u = ruido(8, 30, 6); f.por(m & (u > .6), hx('a0a85c')); f.por(m & (u < .3), hx('6c7a46'))
+    for a, b in ((0, 0), (1, 1)): m = f.poli([(322, 146), (332, 146), (352, 164), (330, 180), (430, 224), (210, 224), (300, 184), (326, 164)] if a == 0 else [(326, 150), (330, 150), (344, 164), (322, 181), (390, 224), (300, 224), (306, 186), (334, 165)], hx('c8a474') if a == 0 else hx('e0c08c'))
+    x, y = 452, 188; f.ret(x, y - 46, 4, 46, hx('6b4a30')); f.ret(x + 2, y - 46, 2, 46, hx('4a3024'))
+    for k, (s, t) in enumerate(((1, -44), (-1, -32))): m = f.poli([(x + 2 - s * 6, y + t), (x + 2 + s * 24, y + t), (x + 2 + s * 30, y + t + 4.5), (x + 2 + s * 24, y + t + 9), (x + 2 - s * 6, y + t + 9)], hx('a8763f')); f.por(m & (yy > y + t + 6), hx('7e5230')); f.risca(m); f.ret(x + 2 + (s * 13 - 8 if s > 0 else -20), y + t + 4, 14, 1.2, hx('4a3024'))
+    arvore(f, 90, 190, 96, 'd8b45c a88c44 746438'); arvore(f, 570, 186, 78, 'd8b45c a88c44 746438'); pedras(f, 178, 16, 'dcc8a8 a89480 746864', 3, 5); ervas(f, 174, 130, 'c8c46c 5c6c3c e8d880', 3)
+    p = Folha(); m = yy > 214 + (linha1(27, 40) - .5) * 10; p.por(m, hx('4c5434')); ervas(p, 204, 140, '4c5434 3c442c 747c48', 9, 14); return f, p
+
+
+def fogueira():
+    f = Folha(); ceu(f, '080c20 0c1430 121e40 1a2a50 263a60', 170); estrelas(f, 200, 130, 9); serra(f, [(80, 50, 120), (280, 40, 110), (500, 54, 130)], 160, '20304c 182640 101c34', None, 3)
+    for x, a in ((20, 84), (50, 100), (86, 76), (120, 92), (156, 62), (470, 70), (506, 94), (540, 78), (578, 104), (616, 86)): pinheiro(f, x, 178, a, '1c3a44 142c38 0c1e2a')
+    g = np.hypot((xx - 320) / 190, (yy - 196) / 60); m = yy > 172 + (linha1(6, 90) - .5) * 6; C = pal('1a2430 26303a 3c3c38 5c4c38 846040')
+    for i, c in enumerate(C): f.por(m & (g + (ruido(8, 24, 6) - .5) * .5 < 1.5 - i * .32) if i else m, c)
+    for x, s, lz in ((196, 1, 1), (452, -1, 1)):         # tendas
+        P = [(x - 44, 188), (x, 134), (x + 44, 188)]; m = f.poli(P, hx('8c7458')); f.poli([(x, 134), (x + s * 44, 188), (x + s * 10, 188)], hx('c89c68')); f.poli([(x, 134), (x - s * 44, 188), (x - s * 12, 188)], hx('54464a')); f.poli([(x, 142), (x - 8, 188), (x + 9, 188)], hx('2a1c20')); f.risca(m)
+    for k in range(9): a = k / 9 * math.tau; x, y = 320 + math.cos(a) * 17, 200 + math.sin(a) * 6; f.disco(x, y, 4.2, hx('7c7468'), 3); f.por(f.disco(x, y, 4.2, None, 3) & (yy < y - .5), hx('b0a088'))
+    f.fio(308, 202, 332, 196, 2.4, hx('5a3a26')); f.fio(308, 196, 332, 202, 2.4, hx('7e5230')); ervas(f, 180, 50, '34443c 26303a', 3)
+    p = Folha(); m = yy > 214 + (linha1(28, 40) - .5) * 9; p.por(m, hx('0c121c')); ervas(p, 205, 130, '0c121c 141c26', 9, 13); return f, p
+
+
+L = dict(forja=forja, neve=neve, labirinto=labirinto, deserto=deserto, templo=templo, falesia=falesia, oficina=oficina, torre=torre, campo=campo, aldeia=aldeia, estrada=estrada, fogueira=fogueira)
+if __name__ == '__main__':
+    for n in (sys.argv[1:] or L): f, p = L[n](); f.guarda(n); p.guarda(n + '_f')

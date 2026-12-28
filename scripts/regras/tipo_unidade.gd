@@ -32,4 +32,5 @@ var flechas := 0             ## salvas que traz
 var perfura := 0.0           ## quanto do tiro passa pela armadura (bestas)
 var recarga := 0.0           ## segundos entre salvas
 var aura := 0.0              ## raio da presença do general
+var colosso := false          ## uma criatura, um canhão ou os magos (ver colossos.gd): um corpo só, os "homens" são a vida
 var descricao := ""

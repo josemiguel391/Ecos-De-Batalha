@@ -77,6 +77,12 @@ func _refazer(m: Mundo) -> void:
 			_corpo.add_child(_tabua(m))
 		if q.has("vet"):
 			v = _com_vet(q)
+		elif q.has("heroi"):
+			v = _com_heroi(q)
+		elif q.has("lugar"):
+			v = _com_lugar(q)
+		elif q.get("herdar", false):
+			v = _herdar(m, q)
 		elif int(q["cara"]) >= 0:
 			v = Ui.conversa(_corpo, int(q["cara"]), String(q["nome"]), String(q["fala"]), 560.0, Vector2(192, 224))
 		else:
@@ -94,6 +100,73 @@ func _com_vet(q: Dictionary) -> VBoxContainer:
 	l.add_child(v)
 	v.add_child(Ui.texto(String(q["nome"]), 23, Tema.CARMIM_TINTA, Tema.pixel))
 	v.add_child(Ui.par(String(q["fala"]), 18, Tema.OSSO, 560.0))
+	return v
+
+
+func _com_heroi(q: Dictionary) -> VBoxContainer:
+	var l := Ui.linha(16)
+	_corpo.add_child(l)
+	l.add_child(Ui.retrato(String(q["heroi"]), 4.0))
+	var v := Ui.coluna(6)
+	l.add_child(v)
+	v.add_child(Ui.texto(String(q["nome"]), 23, Tema.CARMIM_TINTA, Tema.pixel))
+	v.add_child(Ui.par(String(q["fala"]), 18, Tema.OSSO, 560.0))
+	return v
+
+
+## Um sítio em vez de uma cara.
+func _com_lugar(q: Dictionary) -> VBoxContainer:
+	var d := Quadro.new()
+	d.custom_minimum_size = Vector2(780, 246)
+	d.clip_contents = true
+	d.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	d.pintor = func(ci: Control) -> void:
+		pintar_lugar(ci, String(q["lugar"]), Rect2(0, 0, 780, 246), 2.0)
+	_corpo.add_child(d)
+	var v := Ui.coluna(6)
+	_corpo.add_child(v)
+	v.add_child(Ui.texto(String(q["nome"]), 23, Tema.CARMIM_TINTA, Tema.pixel))
+	v.add_child(Ui.par(String(q["fala"]), 18, Tema.OSSO, 772.0))
+	return v
+
+
+## Um dos sítios das cenas curtas, cortado para caber numa moldura.
+static func pintar_lugar(ci: CanvasItem, nome: String, r: Rect2, e: float, meio: float = 0.5, cor: Color = Color.WHITE) -> void:
+	var t := r.size / e
+	var o := Vector2(clampf(640.0 * meio - t.x / 2.0, 0.0, 640.0 - t.x), clampf(212.0 - t.y, 0.0, 224.0 - t.y)).round()
+	for s: String in ["", "_f"]:
+		ci.draw_texture_rect_region(Conto._im("lugares/" + nome + s), r, Rect2(o, t), cor)
+	ci.draw_rect(r.grow(-1), Color("2a1608"), false, 3.0)
+	ci.draw_rect(r.grow(-4), Color("c99532"), false, 2.0)
+
+
+## Quem pega na bandeira: uma ficha por cada um que pode.
+func _herdar(m: Mundo, q: Dictionary) -> VBoxContainer:
+	var v := Ui.coluna(8)
+	_corpo.add_child(v)
+	v.add_child(Ui.texto(String(q["nome"]), 28, Tema.CARMIM_TINTA, Tema.pixel))
+	v.add_child(Ui.par(String(q["fala"]), 18, Tema.OSSO, 900.0))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 8)
+	v.add_child(g)
+	for h: Dictionary in q["quem"]:
+		var cx := Ui.caixa("", 8.0, 6.0)
+		cx.custom_minimum_size = Vector2(452, 0)
+		g.add_child(cx)
+		var l := Ui.linha(12)
+		cx.add_child(l)
+		if h["t"] == "heroi":
+			l.add_child(Ui.retrato(String(h["k"]), 2.0))
+		else:
+			l.add_child(Rosto.quadro({"cara": h["cara"], "eq": {"elmo": 0, "corpo": 0, "arma": 0, "escudo": 0}, "fer": [], "suj": 0.0, "vivo": true}, Vector2(104, 120)))
+		var c := Ui.coluna(3)
+		l.add_child(c)
+		c.add_child(Ui.texto(Lingua.t(String(h["nome"])), 20, Tema.OSSO, Tema.pixel))
+		c.add_child(Ui.texto(Lingua.t("%s · %d anos") % [String(h["quem"]), int(h["idade"])] if h["t"] != "heroi" else String(h["quem"]), 14, Tema.CINZA))
+		c.add_child(Ui.par(String(h["traz"]), 15, Tema.CLARO, 300.0))
+		c.add_child(Ui.botao(Lingua.t("Dar-lhe a bandeira"), func() -> void: Vidas.passar(m, h, String(m.cena["como"]))))
 	return v
 
 

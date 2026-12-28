@@ -23,6 +23,7 @@ var cen_i := 0                    ## campo escolhido no menu
 var dif_i := 1                    ## dificuldade escolhida (0 Escudeiro, 1 Capitão, 2 Marechal)
 var estado := "menu"              ## "menu", "instrucoes", "batalha", "fim" ou "mapa"
 var _rng := RandomNumberGenerator.new()
+var conto: Conto                  ## as cenas curtas (scripts/jogo/conto.gd)
 var _fotos: Fotos                 ## só para quem desenvolve (ver scripts/testes/fotos.gd)
 
 
@@ -66,6 +67,8 @@ func _ready() -> void:
 	move_child(naval, mapa.get_index() + 1)
 	naval.fazer(self)
 	campo.batalha_acabou.connect(_ao_acabar)
+	conto = Conto.new(self)
+	add_child(conto)
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--fotos")
 	if i >= 0 and i + 1 < args.size():
@@ -184,8 +187,8 @@ func _ao_acabar(vencedor: int) -> void:
 
 # ---------- campanha: o mapa do mundo ----------
 
-func comecar_campanha() -> void:
-	mundo = Mundo.criar(_rng.randi() % 1000000, dif_i)
+func comecar_campanha(quem: Dictionary = {}) -> void:
+	mundo = Mundo.criar(_rng.randi() % 1000000, dif_i, quem)
 	ir_para_mapa()
 
 
@@ -236,6 +239,7 @@ var _desde_guardar := 0.0
 
 func _process(delta: float) -> void:
 	if estado == "mapa":
+		_ver_conto()
 		_desde_guardar += delta
 		if _desde_guardar > 25.0:
 			guardar_campanha()
@@ -251,6 +255,20 @@ func continuar_campanha() -> void:
 		comecar_campanha()
 	else:
 		ir_para_mapa()
+
+
+## A história de uma criatura, para ver quando se quiser.
+func abrir_conto(id: String) -> void:
+	conto.abrir(id)
+
+
+## Uma cena à espera de ser contada? Só quando não há batalha nem janela de batalha à frente.
+func _ver_conto() -> void:
+	if mundo == null or conto.aberto() or not mundo.gloria.has("conto") or not mundo.encontro.is_empty():
+		return
+	var c: Dictionary = mundo.gloria["conto"]
+	mundo.gloria.erase("conto")
+	conto.abrir(String(c["id"]), func() -> void: interface.painel_mapa.boas_vindas(), c.get("dados", {}))
 
 
 func ir_para_mapa() -> void:

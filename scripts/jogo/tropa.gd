@@ -374,6 +374,8 @@ func _acertar_numero() -> void:
 
 
 func _quantos() -> int:
+	if u.tipo.colosso:
+		return 1 if u.homens > 0 else 0
 	return ceili(u.homens / razao) if u.homens > 0 else 0
 
 

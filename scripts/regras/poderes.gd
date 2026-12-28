@@ -21,6 +21,11 @@ const P := {
 }
 
 
+## O que está escrito sobre um poder, seja de um companheiro ou dos magos.
+static func ficha(id: String) -> Dictionary:
+	return Magia.F[id] if Magia.e_um(id) else P[id]
+
+
 ## Os poderes que levas para a batalha: [{id, forte, vezes}]
 static func da_companhia(m: Mundo) -> Array:
 	var out := []
@@ -39,7 +44,9 @@ static func _reforco(b: Batalha, campo: String, f: float, dura: float) -> void:
 
 
 ## Devolve false se não havia em quem o usar (e nesse caso não se gasta).
-static func usar(b: Batalha, p: Dictionary, alvo: Unidade = null) -> bool:
+static func usar(b: Batalha, p: Dictionary, alvo: Unidade = null, onde: Vector2 = Vector2.INF) -> bool:
+	if Magia.e_um(String(p["id"])):
+		return Magia.usar(b, p, alvo, onde)
 	if int(p["vezes"]) <= 0 or not b.comecou or b.acabou:
 		return false
 	var forte: bool = p["forte"]

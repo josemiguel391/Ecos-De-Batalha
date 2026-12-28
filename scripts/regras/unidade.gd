@@ -123,6 +123,13 @@ var tochas := true            ## de noite: com tochas vê-se e é-se visto
 var oculta := false           ## de noite: o inimigo ainda não deu por ela
 var acesa_ate := -99.0        ## até quando se vê, por ter disparado ou lutado
 var sujo := 0.0               ## lama e sangue em cima (só se vê)
+var pisa := 2.0               ## colossos: segundos até ao próximo golpe grande
+var t_pisa := -99.0           ## quando foi o último
+var gota := 0.0               ## o que o veneno tirou (ou o troll curou) e ainda não chega a um homem
+var feitos := 0               ## feitiços que os magos do outro lado já gastaram
+var veneno := 0.0             ## segundos que o veneno do escorpião ainda dura
+var gelado := -1.0            ## até que momento está preso na geada
+var queima := 0.0             ## o que o chão a arder já lhe fez
 var a_dormir := 0.0           ## emboscada: segundos até acordar e pegar nas armas (-1 = só com o alarme)
 var a_luz := false            ## de noite: está ao pé de uma fogueira, ou de alguém com tochas
 var de_camisa := -1.0         ## até quando luta sem armadura, por ter sido acordada à pressa

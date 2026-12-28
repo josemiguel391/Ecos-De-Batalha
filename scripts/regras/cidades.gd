@@ -483,6 +483,9 @@ static func guarnicao(m: Mundo, i: int, parte: float = 1.0) -> Hoste:
 	h.ouro = 60 + n
 	h.unidades.append({"tipo": "general", "nome": m.nomes_de(povo, "general")[0], "homens": 12, "max": 12})
 	n -= 12
+	if p["tipo"] == "cidade" and Colossos.DE.has(povo) and n > 120 and parte > 0.9:
+		h.unidades.append(Colossos.spec(Colossos.DE[povo]))
+		n -= 40
 	var k := 0
 	while n > 5 and h.unidades.size() < 9:
 		var tp := String(tipos[k % tipos.size()])

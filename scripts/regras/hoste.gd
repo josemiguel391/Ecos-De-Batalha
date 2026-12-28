@@ -83,7 +83,8 @@ func forca() -> float:
 	return f
 
 
-const PESO := {"machados": 1.5, "falange": 1.25, "carros": 2.1, "retentores": 1.6, "besteiros": 1.05, "corsarios": 1.1, "arqcav": 1.5, "lanceiros": 1.0, "pesada": 1.45, "levas": 0.6, "arqueiros": 0.85, "cavalaria": 1.8, "general": 2.2}
+const PESO := {"machados": 1.5, "falange": 1.25, "carros": 2.1, "retentores": 1.6, "besteiros": 1.05, "corsarios": 1.1, "arqcav": 1.5, "lanceiros": 1.0, "pesada": 1.45, "levas": 0.6, "arqueiros": 0.85, "cavalaria": 1.8, "general": 2.2,
+	"golem": 4.2, "troll": 4.2, "minotauro": 4.2, "escorpiao": 4.2, "leao": 4.2, "grifo": 4.4, "canhao": 5.0, "magos": 6.0}
 
 
 ## Quantos homens cabem nos navios, e quanta carga leva a hoste (a pé, cada homem carrega pouco).
