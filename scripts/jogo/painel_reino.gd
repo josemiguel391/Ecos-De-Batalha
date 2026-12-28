@@ -1083,7 +1083,7 @@ func _comercio_(c: VBoxContainer, m: Mundo) -> void:
 	var l := Ui.linha(18)
 	c.add_child(l)
 	var q := Quadro.new()
-	q.custom_minimum_size = Vector2(620, 465)
+	q.custom_minimum_size = Vector2(620, 349)
 	q.clip_contents = true
 	q.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	q.pintor = func(ci: Control) -> void: _pintar_rotas(ci, m)

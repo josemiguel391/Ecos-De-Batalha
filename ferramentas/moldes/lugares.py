@@ -308,6 +308,70 @@ def fogueira():
     p = Folha(); m = yy > 214 + (linha1(28, 40) - .5) * 9; p.por(m, hx('0c121c')); ervas(p, 205, 130, '0c121c 141c26', 9, 13); return f, p
 
 
-L = dict(forja=forja, neve=neve, labirinto=labirinto, deserto=deserto, templo=templo, falesia=falesia, oficina=oficina, torre=torre, campo=campo, aldeia=aldeia, estrada=estrada, fogueira=fogueira)
+def penumbra():
+    f = Folha(); ceu(f, '0c1220 121c2c 1a2a3c 24394a 304a58 3c5a62', 170); f.disco(486, 60, 30, hx('9cb4b0')); f.disco(486, 60, 26, hx('dce4cc')); [f.disco(x, y, q, hx('bcc8b0')) for x, y, q in ((478, 52, 5), (494, 66, 4), (484, 72, 3))]; nuvem(f, 440, 74, 170, '1a2a3c 24394a 304a58', 3); nuvem(f, 120, 58, 200, '1a2a3c 24394a 304a58', 7)
+    def torta(x, y, a, s, c, folha=None):
+        P = [(x, y), (x + s * a * .05, y - a * .25), (x - s * a * .06, y - a * .5), (x + s * a * .06, y - a * .74), (x - s * a * .02, y - a)]; C = pal(c)
+        for q in range(len(P) - 1): f.fio(*P[q], *P[q + 1], a * (.055 - q * .011), C[0]); f.fio(P[q][0] - a * .015, P[q][1], P[q + 1][0] - a * .012, P[q + 1][1], a * (.026 - q * .005), C[1])
+        for (i, d, l) in ((1, 1, .34), (2, -1, .38), (2, 1, .22), (3, 1, .30), (3, -1, .22)): X, Y = P[i]; q1 = (X + d * a * l * .55, Y - a * l * .32); q2 = (X + d * a * l, Y - a * l * (.42 if i % 2 else .8)); f.fio(X, Y, *q1, a * .020, C[0]); f.fio(*q1, *q2, a * .012, C[0]); f.fio(*q2, q2[0] + d * a * .07, q2[1] - a * .09, .8, C[0])
+        f.poli([(x - a * .13, y + 3), (x - a * .03, y - a * .13), (x + a * .03, y - a * .13), (x + a * .14, y + 3)], C[0])
+    for k, x in enumerate(range(-10, 660, 38)): torta(x + (k * 17) % 13, 160, 78 + (k * 23) % 34, 1 if k % 2 else -1, '1c2c38 24384a')
+    for y, q in ((132, .50), (150, .44)): f.por((ruido(int(y), 90, 8) > q) & (abs(yy - y) < 7), hx('4a6870'))
+    m = yy > 162 + (linha1(6, 90) - .5) * 9; f.por(m, hx('26383a')); u = ruido(8, 30, 6); f.por(m & (u > .6), hx('304846')); f.por(m & (u < .32), hx('1c2a2e')); f.poli([(290, 164), (312, 164), (330, 184), (300, 200), (372, 224), (220, 224), (262, 196), (300, 180)], hx('4a4a44')); f.poli([(296, 164), (306, 164), (318, 184), (286, 200), (330, 224), (250, 224), (270, 198), (308, 181)], hx('5e5a50'))
+    for x, y, h, t_ in ((386, 184, 22, 0), (416, 190, 26, 1), (448, 184, 20, 0), (478, 192, 24, 1), (404, 206, 26, 0)):      # campas
+        m = f.poli([(x - 9, y), (x - 9, y - h * .7), (x - 5, y - h), (x + 5, y - h), (x + 9, y - h * .7), (x + 9, y)], hx('6c7478')) if not t_ else (f.poli([(x - 3, y), (x - 3, y - h), (x + 3, y - h), (x + 3, y)], hx('6c7478')) | f.poli([(x - 10, y - h * .72), (x - 10, y - h * .5), (x + 10, y - h * .5), (x + 10, y - h * .72)], hx('6c7478'))); f.por(m & (xx > x + 2), hx('485258')); f.por(m & (xx < x - 5), hx('8c9698')); f.risca(m); f.por(m & (ruido(int(x), 5) > .74), hx('3c5a4c'))
+    for x in range(372, 500, 11): f.ret(x, 166, 1.6, 15, hx('10161e')); f.poli([(x - 1.4, 167), (x + .8, 162), (x + 3, 167)], hx('10161e'))
+    f.ret(370, 170, 132, 1.4, hx('10161e')); torta(80, 192, 152, 1, '121820 24323e'); torta(566, 190, 164, -1, '121820 24323e'); torta(214, 182, 118, -1, '141c26 26343f')
+    for x, y in ((248, 100), (348, 132), (150, 96)):   # lanternas
+        for q, c in ((26, (.10)), (16, .16), (9, .30)): m = f.disco(x, y + 6, q); f.a[m, :3] = (f.a[m, :3] * (1 - c) + np.array([255, 200, 100]) * c).astype(np.uint8)
+        f.fio(x, y - 12, x, y, .8, hx('10161e')); m = f.poli([(x - 5, y), (x + 5, y), (x + 4, y + 12), (x - 4, y + 12)], hx('ffd766')); f.ret(x - 6, y - 1, 12, 2, hx('5a4020')); f.ret(x - 5, y + 11, 10, 2, hx('5a4020')); f.ret(x - 1.5, y + 3, 3, 6, hx('fffbe0')); f.risca(m)
+    f.ret(347, 120, 3, 66, hx('10161e')); ervas(f, 172, 110, '304846 1c2a2e 3c5a54', 5); 
+    for x, y, q in ((180, 200, 8), (196, 204, 6), (520, 202, 7)): m = f.disco(x, y, q, hx('c8662c'), q * .8); f.por(m & (xx > x + q * .3), hx('8c401c')); f.por(m & (abs(xx - x + q * .3) < 1), hx('8c401c')); f.ret(x - 1, y - q, 2, 3, hx('3c5a3c')); f.risca(m)
+    p = Folha(); m = yy > 212 + (linha1(24, 40) - .5) * 10; p.por(m, hx('0c1218')); ervas(p, 202, 140, '0c1218 141e24', 9, 14); g = Folha.poli; 
+    for x, s in ((8, 1), (634, -1)): p.poli([(x - 22, 224), (x - 8, 120), (x - 14, 0), (x + 14, 0), (x + 10, 120), (x + 24, 224)], hx('0a0e14')); p.poli([(x, 70), (x + s * 40, 34), (x + s * 74, 40), (x + s * 42, 44), (x + s * 6, 96)], hx('0a0e14'))
+    return f, p
+
+
+def cogumelos():
+    f = Folha(); ceu(f, '3c2c64 54407c 74589c 9c7cb8 c4a4cc e4c8dc', 150); nuvem(f, 480, 44, 190, '74589c 9c7cb8 c4a4cc', 4); nuvem(f, 140, 34, 160, '74589c 9c7cb8 c4a4cc', 8); colinas(f, 132, 12, '9c80b4 806498 6a5088', 4, 130)
+    def cog(x, y, a, w, cc, pintas='f8ecff', cara=False):
+        C = pal(cc); f.poli([(x - w * .20, y), (x - w * .11, y - a * .4), (x - w * .13, y - a * .72), (x + w * .13, y - a * .72), (x + w * .13, y - a * .4), (x + w * .24, y)], hx('e4d4dc')); f.poli([(x + w * .06, y), (x + w * .03, y - a * .4), (x + w * .04, y - a * .72), (x + w * .13, y - a * .72), (x + w * .13, y - a * .4), (x + w * .24, y)], hx('b8a0b8'))
+        Y = y - a * .66; h = a * .36; f.por(f.disco(x, Y, w * .52, None, a * .07), hx('6c4c7c')); 
+        for q in range(-6, 7): f.fio(x + q * w * .02, Y - 1, x + q * w * .078, Y + a * .052 * (1 - (q / 7)**2), .5, hx('4a3060'))
+        m = f.disco(x, Y, w * .54, None, h) & (yy < Y + a * .012); f.por(m, C[1]); f.por(m & ((xx - x + w * .1)**2 / (w * .5)**2 + (yy - Y + h * .12)**2 / h**2 > 1), C[0]); f.por(m & f.disco(x - w * .16, Y - h * .42, w * .26, None, h * .42), C[2]); f.por(m & f.disco(x - w * .22, Y - h * .56, w * .12, None, h * .20), C[3]); r = np.random.default_rng(int(x * 7 + a))
+        for _ in range(int(5 + w * .06)): u, v = (r.random() - .5) * w * .9, r.random() * h * .86; q = w * (.028 + r.random() * .036); f.por(f.disco(x + u, Y - v, q, None, q * .8) & m, hx(pintas))
+        f.risca(m)
+    R, B, V = '7c2454 b43c70 dc6c98 f8b0c8', '2c3480 4458b8 7090e0 b0ccf8', '4c2474 7440a4 a06ccc d4a8ec'
+    for x, a, w, c in ((36, 104, 74, V), (112, 70, 52, B), (186, 124, 92, R), (268, 60, 44, V), (384, 84, 60, B), (452, 140, 108, V), (536, 78, 58, R), (604, 118, 84, B)): cog(x, 162, a, w, c)
+    for y, q in ((146, .52),): f.por((ruido(int(y), 80, 7) > q) & (abs(yy - y) < 6), hx('c4a4cc'))
+    m = yy > 164 + (linha1(6, 90) - .5) * 8; f.por(m, hx('6c5488')); u = ruido(8, 30, 6); f.por(m & (u > .6), hx('84689c')); f.por(m & (u < .3), hx('584474')); f.por(m & (yy < 167 + (linha1(6, 90) - .5) * 8), hx('9c80b4'))
+    for x, y, a, w, c in ((76, 196, 34, 26, R), (98, 202, 22, 18, R), (330, 186, 26, 20, B), (346, 190, 18, 14, B), (560, 200, 40, 30, V), (586, 206, 24, 20, V), (500, 192, 20, 16, R)): cog(x, y, a, w, c)
+    x, y = 262, 190; cog(x, y, 62, 60, R); f.ret(x - 6, y - 17, 12, 17, hx('6a4430')); f.disco(x, y - 17, 6, hx('6a4430')); f.disco(x + 3, y - 9, 1, hx('ffd766')); f.disco(x - 1, y - 29, 3.4, hx('5a3a26')); f.disco(x - 1, y - 29, 2.3, hx('ffe28a')); f.ret(x + 12, y - 66, 6, 11, hx('7c6c74')); f.ret(x + 11, y - 67, 8, 2, hx('a090a0'))
+    ervas(f, 170, 120, '9c80b4 584474 70c0b0', 4); pedras(f, 180, 12, 'a898b8 80709c 5c4c78', 6, 5)
+    p = Folha(); m = yy > 213 + (linha1(28, 40) - .5) * 9; p.por(m, hx('3c2c58')); ervas(p, 204, 130, '3c2c58 503c70 5ca094', 9, 13); return f, p
+
+
+def coral():
+    f = Folha(); ceu(f, '3c78b4 5c9ccc 88c0dc b4dce4 e4ecd8 fce4c4', 140); f.disco(120, 60, 20, hx('fffbe0')); nuvem(f, 430, 40, 180, 'b4d0e0 e0ecf0 ffffff', 6); nuvem(f, 230, 70, 100, 'b4d0e0 e0ecf0 ffffff', 9)
+    f.por(yy > 126, hx('3c94a8')); f.por((yy > 126) & (ruido(5, 40, 2.4) > .62), hx('70c4c4')); f.por((yy > 150), hx('5cbcb8')); f.por((yy > 150) & (ruido(6, 34, 2.6) > .60), hx('a4e4d4')); f.por((yy > 126) & (yy < 128), hx('b4e4e4'))
+    def ramos(x, y, a, c):
+        C = pal(c); r = np.random.default_rng(int(x)); L_ = []
+        def rr(X, Y, g, l, w, n):
+            u, v = X + math.sin(g) * l, Y - math.cos(g) * l; L_.append((X, Y, u, v, w)); 
+            if n: rr(u, v, g - .45 - r.random() * .3, l * .8, w * .78, n - 1); rr(u, v, g + .4 + r.random() * .35, l * .76, w * .78, n - 1)
+        rr(x, y, 0, a * .27, a * .055, 3); m = np.zeros((H, W), bool)
+        for q in L_: b = f.a.copy(); f.fio(*q, C[1]); m |= (f.a != b).any(2)
+        for X, Y, u, v, w in L_: f.fio(X - w * .4, Y, u - w * .4, v, w * .35, C[2]); f.fio(X + w * .5, Y, u + w * .5, v, w * .32, C[0]); f.disco(u, v, w * 1.1, C[3])
+    for x, y, a, c in ((560, 160, 70, '3c3c94 6464cc 94a0f0 d0dcff'), (60, 158, 54, 'a04a1c e07a34 f8ac5c ffdca0')): ramos(x, y, a, c)
+    m = yy > 168 + 9 * np.sin(xx * .011 + 1) + (linha1(6, 60) - .5) * 5; f.por(m, hx('f0c4b0')); u = ruido(8, 34, 5); f.por(m & (u > .6), hx('fcdcc4')); f.por(m & (u < .3), hx('dca494')); f.por(m & (yy < 171 + 9 * np.sin(xx * .011 + 1) + (linha1(6, 60) - .5) * 5), hx('fff4e0'))
+    for x, y, a, c in ((150, 196, 104, '8c2c4c d4506c f4889c ffc4c8'), (500, 200, 118, 'a04a1c e07a34 f8ac5c ffdca0'), (584, 206, 70, '8c2c4c d4506c f4889c ffc4c8'), (30, 208, 80, '3c3c94 6464cc 94a0f0 d0dcff')): ramos(x, y, a, c)
+    x, y = 326, 198                     # a concha
+    m = f.poli([(x - 46, y), (x - 52, y - 24), (x - 34, y - 52), (x, y - 62), (x + 34, y - 52), (x + 52, y - 24), (x + 46, y)], hx('f4d4c4'))
+    for q in range(-5, 6): f.fio(x, y + 4, x + q * 10.5, y - 58 + abs(q) * 5.2, .9, hx('d08c84')); f.fio(x + 1.6, y + 4, x + q * 10.5 + 2, y - 56 + abs(q) * 5.2, .7, hx('fff0e4'))
+    f.por(m & (yy > y - 12), hx('a45c64')); f.risca(m); f.poli([(x - 48, y), (x - 40, y - 8), (x + 40, y - 8), (x + 48, y), (x + 34, y + 12), (x - 34, y + 12)], hx('e8b4a4')); f.disco(x + 6, y - 8, 6, hx('f4f0f8')); f.disco(x + 4, y - 10, 2, hx('ffffff')); pedras(f, 184, 14, 'fff0e4 e8b4a4 b07c78', 4, 5)
+    p = Folha(); m = yy > 214 + (linha1(30, 40) - .5) * 9; p.por(m, hx('c08c80')); p.por(m & (ruido(31, 20, 5) > .6), hx('d8a898')); return f, p
+
+
+L = dict(penumbra=penumbra, cogumelos=cogumelos, coral=coral, forja=forja, neve=neve, labirinto=labirinto, deserto=deserto, templo=templo, falesia=falesia, oficina=oficina, torre=torre, campo=campo, aldeia=aldeia, estrada=estrada, fogueira=fogueira)
 if __name__ == '__main__':
     for n in (sys.argv[1:] or L): f, p = L[n](); f.guarda(n); p.guarda(n + '_f')

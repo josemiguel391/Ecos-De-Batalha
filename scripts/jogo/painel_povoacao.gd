@@ -373,7 +373,7 @@ func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
 func _arvoredo(ci: Control, pl: Dictionary, rc: Rect2, f: float, rg: int, frente: bool) -> void:
 	var meio := ci.size / f / 2.0
 	var c := rc.get_center()
-	var copa: int = Mapa.COPAS[rg]
+	var copa: int = Mapa.copa_de(rg, jogo.mundo.pov[_i]["x"])
 	var atlas := Figuras.atlas as Texture2D if copa == 0 else Mapa.tex("copas_%d" % copa)
 	for gy in range(int((c.y - meio.y) / 26.0), int((c.y + meio.y) / 26.0) + 3):
 		for gx in range(int((c.x - meio.x) / 40.0) - 1, int((c.x + meio.x) / 40.0) + 2):

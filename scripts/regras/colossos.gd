@@ -3,11 +3,11 @@ extends RefCounted
 ## As criaturas grandes, os canhões de fogo e os magos. Cada um é uma unidade de um só corpo: os "homens" são a vida que lhe resta.
 ## O desenho está em imagens/colossos.png (uma linha por tipo, pela ordem de ORDEM; ver ferramentas/moldes/bichos.py).
 
-const ORDEM := ["golem", "troll", "minotauro", "escorpiao", "leao", "grifo", "canhao", "magos"]
+const ORDEM := ["golem", "troll", "minotauro", "escorpiao", "leao", "grifo", "canhao", "magos", "lobo", "cogumelo"]
 const DE := {1: "golem", 2: "troll", 3: "minotauro", 4: "escorpiao", 5: "leao", 6: "grifo", 7: "canhao", 8: "canhao"}
-const BICHOS := ["golem", "troll", "minotauro", "escorpiao", "leao", "grifo"]
-const VIDA := {"golem": 80, "troll": 70, "minotauro": 70, "escorpiao": 70, "leao": 75, "grifo": 60, "canhao": 40, "magos": 36}
-const CUSTO := {"golem": 900, "troll": 800, "minotauro": 850, "escorpiao": 850, "leao": 900, "grifo": 900, "canhao": 600, "magos": 700}
+const BICHOS := ["golem", "troll", "minotauro", "escorpiao", "leao", "grifo", "lobo", "cogumelo"]
+const VIDA := {"golem": 80, "troll": 70, "minotauro": 70, "escorpiao": 70, "leao": 75, "grifo": 60, "canhao": 40, "magos": 36, "lobo": 60, "cogumelo": 85}
+const CUSTO := {"golem": 900, "troll": 800, "minotauro": 850, "escorpiao": 850, "leao": 900, "grifo": 900, "canhao": 600, "magos": 700, "lobo": 900, "cogumelo": 900}
 const MEDO := 165.0                     ## até onde um bicho assusta
 const LEVA := 2                         ## quantos cabem na companhia
 const FAZ := {
@@ -19,6 +19,8 @@ const FAZ := {
 	"grifo": "Rápido. Passa por cima de rios e apanha arqueiros.",
 	"canhao": "Dispara bolas de fogo de muito longe. Protege-o: de perto não vale nada.",
 	"magos": "Dão-te três feitiços por batalha: fogo, gelo e raio.",
+	"lobo": "Rápido. Cura-se com cada dentada, e de noite bate mais forte.",
+	"cogumelo": "Aguenta tudo. Os esporos dele põem o inimigo a dormir em pé.",
 }
 
 
@@ -102,8 +104,13 @@ static func passo(b: Batalha, dt: float) -> void:
 				b._baixas(u, 1.0, Contacto.FRENTE, null, "veneno")
 		if not u.tipo.colosso or u.estado != Unidade.OK or u.a_dormir != 0.0:
 			continue
-		u.pisa -= dt
 		var ch := u.tipo.chave
+		if Especiais.E.has(ch):
+			if Especiais.ocupado(b, u):
+				Especiais.passo(b, u)
+				continue
+			Especiais.pensar(b, u)
+		u.pisa -= dt * (2.0 if u.furia_ate > b.tempo else 1.0)
 		if ch == "troll" and u.homens < u.homens_max:
 			u.gota += dt * 0.45
 			if u.gota >= 1.0:
@@ -160,7 +167,7 @@ static func _golpe(b: Batalha, u: Unidade) -> void:
 	if not u.em_combate:
 		u.pisa = minf(u.pisa, 0.0)
 		return
-	u.pisa = {"troll": 4.4, "golem": 4.2, "minotauro": 3.6, "grifo": 3.2, "leao": 3.8, "escorpiao": 3.8}.get(ch, 4.2) * b.rng.randf_range(0.85, 1.15)
+	u.pisa = {"troll": 4.4, "golem": 4.2, "minotauro": 3.6, "grifo": 3.2, "leao": 3.8, "escorpiao": 3.8, "lobo": 2.8, "cogumelo": 4.8}.get(ch, 4.2) * b.rng.randf_range(0.85, 1.15)
 	u.t_pisa = b.tempo
 	var raio := 78.0 if ch == "troll" else 58.0
 	var n := 0
@@ -168,10 +175,15 @@ static func _golpe(b: Batalha, u: Unidade) -> void:
 		if e2.lado == u.lado or e2.estado == Unidade.FORA or b.folga(u, e2) > raio * 0.45:
 			continue
 		n += 1
-		var q: float = b.rng.randf_range(3.0, 6.0) * {"minotauro": 1.25, "golem": 1.15, "grifo": 0.9, "escorpiao": 0.7}.get(ch, 0.9)
+		var q: float = b.rng.randf_range(3.0, 6.0) * {"minotauro": 1.25, "golem": 1.15, "grifo": 0.9, "escorpiao": 0.7, "lobo": 1.25 if b.noite > 0.4 else 0.85, "cogumelo": 0.8}.get(ch, 0.9)
 		b._baixas(e2, q * (0.8 if e2.tipo.colosso else 1.0), Contacto.FRENTE, u, "pisada")
 		if ch == "escorpiao":
 			e2.veneno = maxf(e2.veneno, 9.0)
+		elif ch == "lobo":
+			u.homens = mini(u.homens_max, u.homens + 2)
+		elif ch == "cogumelo":
+			e2.gelado = maxf(e2.gelado, b.tempo + 3.5)
+			e2.folego = maxf(0.0, e2.folego - 9.0)
 		if not e2.tipo.colosso:
 			b._abalo(e2, 7.0, Lingua.t("O bicho acertou-lhes"))
 			e2.desordem = maxf(e2.desordem, 2.2)

@@ -23,9 +23,9 @@ const TROPAS := {
 	8: [["corsarios"], ["corsarios"], ["corsarios", "besteiros"]],
 }
 const CUSTO := {"levas": 4, "lanceiros": 9, "arqueiros": 10, "pesada": 20, "cavalaria": 34, "machados": 17, "falange": 14, "carros": 42, "retentores": 21, "besteiros": 14, "corsarios": 11, "arqcav": 30, "general": 0,
-	"golem": 13, "troll": 13, "minotauro": 13, "escorpiao": 13, "leao": 13, "grifo": 16, "canhao": 16, "magos": 20}
+	"golem": 13, "troll": 13, "minotauro": 13, "escorpiao": 13, "leao": 13, "grifo": 16, "canhao": 16, "magos": 20, "lobo": 16, "cogumelo": 12}
 const SOLDO := {"levas": 0.4, "lanceiros": 0.8, "arqueiros": 0.8, "pesada": 1.4, "cavalaria": 2.0, "machados": 1.2, "falange": 1.0, "carros": 2.4, "retentores": 1.5, "besteiros": 1.1, "corsarios": 0.9, "arqcav": 2.0, "general": 0.0,
-	"golem": 0.4, "troll": 0.4, "minotauro": 0.4, "escorpiao": 0.4, "leao": 0.4, "grifo": 0.4, "canhao": 0.5, "magos": 0.7}
+	"golem": 0.4, "troll": 0.4, "minotauro": 0.4, "escorpiao": 0.4, "leao": 0.4, "grifo": 0.4, "canhao": 0.5, "magos": 0.7, "lobo": 0.4, "cogumelo": 0.3}
 
 
 ## O preço de um bem numa povoação, para comprar. Quanto mais compras, mais sobe; com os dias volta ao normal.

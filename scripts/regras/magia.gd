@@ -8,6 +8,7 @@ const F := {
 	"raio": {"nome": "Raio", "ic": "lightning-storm", "faz": "Acerta numa unidade e salta para as três mais perto.", "atraso": 0.0, "raio": 0.0, "cor": "cfd6ff"},
 }
 const BALA := {"raio": 26.0}            ## a bola do canhão de fogo
+const PEDRA := {"raio": 46.0}           ## o pedregulho do troll
 const ARDE := 6.0                       ## quanto tempo fica o fogo no chão
 
 
@@ -96,7 +97,7 @@ static func _longe(b: Batalha, u: Unidade, c: Vector2) -> float:
 static func passo(b: Batalha, dt: float) -> void:
 	for i in range(b.feiticos.size() - 1, -1, -1):
 		var f: Dictionary = b.feiticos[i]
-		var o: Dictionary = F.get(f["id"], BALA)
+		var o: Dictionary = F.get(f["id"], PEDRA if f["id"] == "pedra" else BALA)
 		var c := Vector2(f["x"], f["y"])
 		if not f["caiu"]:
 			if b.tempo < float(f["cai"]):
@@ -111,6 +112,11 @@ static func passo(b: Batalha, dt: float) -> void:
 					b._baixas(u, b.rng.randf_range(6.0, 11.0) * (1.0 if u.lado != int(f["lado"]) else 0.5), Contacto.FRENTE, b.unidades[int(f["de"])], "fogo")
 					b._abalo(u, 11.0, Lingua.t("Uma bola de fogo"))
 					u.desordem = maxf(u.desordem, 2.5)
+					continue
+				if f["id"] == "pedra":
+					b._baixas(u, b.rng.randf_range(9.0, 14.0) * (1.0 if u.lado != int(f["lado"]) else 0.5), Contacto.FRENTE, b.unidades[int(f["de"])], "pisada")
+					b._abalo(u, 18.0, Lingua.t("Caiu-lhes uma pedra em cima"))
+					u.desordem = maxf(u.desordem, 4.0)
 					continue
 				if f["id"] == "gelo":
 					if u.lado != int(f["lado"]):

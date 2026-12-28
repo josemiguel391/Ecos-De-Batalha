@@ -6,6 +6,9 @@ extends RefCounted
 const TERRA := [
 	[Color(1.02, 1.01, 0.97), 1.07, 1.05, 0.0], [Color(0.95, 0.99, 1.06), 0.94, 1.04, 0.0], [Color(1.05, 0.95, 0.90), 0.96, 1.09, 0.45], [Color(1.06, 1.00, 0.90), 1.05, 1.05, 1.0],
 	[Color(1.02, 1.00, 1.00), 1.11, 1.04, 0.0], [Color(1.04, 1.01, 0.94), 1.05, 1.05, 0.25], [Color(1.00, 1.03, 1.00), 1.14, 1.05, 0.0], [Color(1.04, 1.01, 0.93), 1.03, 1.05, 0.2],
+	# a Outra Margem
+	[Color(0.97, 1.02, 1.03), 1.08, 1.05, 0.0], [Color(0.95, 0.99, 1.06), 0.94, 1.04, 0.0], [Color(0.96, 0.98, 1.07), 1.05, 1.10, 0.0], [Color(1.01, 1.02, 1.04), 0.98, 1.06, 0.3],
+	[Color(1.03, 0.98, 1.06), 1.12, 1.04, 0.0], [Color(0.90, 0.99, 1.04), 0.82, 1.14, 0.0], [Color(0.99, 1.03, 1.01), 1.14, 1.05, 0.0], [Color(1.05, 1.00, 0.98), 1.12, 1.03, 0.3],
 ]
 const CEU := {"chuva": [0.84, 0.0], "trovoada": [0.74, 0.0], "neve": [0.88, 0.0], "nevao": [0.78, 0.0], "nevoeiro": [0.72, 0.0], "cinza": [0.80, 0.6], "areia": [0.90, 0.8]}
 
@@ -23,7 +26,7 @@ func _init(ecra: Sprite2D) -> void:
 
 func atualizar(terra: int, ceu: String, noite: float, delta: float, mar: bool = false, hora: float = 15.0) -> void:
 	Opcoes.ler()
-	var e: Array = TERRA[0 if mar else clampi(terra, 0, 7)]
+	var e: Array = TERRA[0 if mar else clampi(terra, 0, 15)]
 	var c: Array = CEU.get(ceu, [1.0, 1.0])
 	var k := 1.0 - exp(-2.5 * delta)
 	_ar = _ar.lerp(e[0], k)

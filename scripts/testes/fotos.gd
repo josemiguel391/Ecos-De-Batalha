@@ -42,12 +42,16 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _bonito()
 		"onze":
 			await _onze()
+		"margem":
+			await _margem()
 		"vidas":
 			await _vidas()
 		"contos":
 			await _contos()
 		"bichos":
 			await _bichos()
+		"especiais":
+			await _especiais()
 		"dez":
 			await _dez()
 		"vivo":
@@ -1605,6 +1609,49 @@ func _bonito() -> void:
 		await _foto("b_" + String(q2[0]))
 
 
+## A Outra Margem (0.12).
+func _margem() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var eu := m.jogador()
+	m.gloria["sem_guia"] = true
+	m.gloria["saudou"] = true
+	m.hora = 24.0 * 2 + 11.0
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	m._ver(0.0)
+	jogo.mapa._tex_exp = []
+	jogo.mapa.pausa = true
+	await _espera(0.4)
+	for q: Array in [["cogumelal", 22350.0, 4450.0], ["cogumelos2", 22900.0, 5100.0], ["penumbra", 23200.0, 9450.0], ["penumbra2", 22450.0, 9900.0], ["serenna", 21800.0, 5700.0], ["cinzas", 24100.0, 6900.0], ["selva", 23700.0, 11000.0], ["prata", 22500.0, 13200.0], ["coral", 20350.0, 8100.0], ["ossos", 23900.0, 1500.0]]:
+		eu.x = q[1]
+		eu.y = q[2]
+		prints(q[0], TerrenoMundo.regiao(eu.x, eu.y), m.tempo_em(eu.x, eu.y), TerrenoMundo.costa(eu.x, eu.y))
+		jogo.mapa.zoom = 2
+		jogo.mapa.centrar_na_hoste()
+		await _espera(2.6)
+		await _foto("m_" + String(q[0]))
+	m.cena = {"id": "covil", "p": "ini", "k": 9}
+	await _espera(0.8)
+	await _foto("m_covil_lobo")
+	m.cena = {"id": "covil", "p": "venceu", "k": 10}
+	await _espera(0.8)
+	await _foto("m_covil_cogumelo")
+	for id: String in ["lanterna", "porta", "concha"]:
+		m.cena = {"id": id, "p": "ini"}
+		await _espera(0.8)
+		await _foto("m_" + id)
+	m.cena = {}
+	jogo.mapa.ver_mundo(true)
+	await _espera(0.8)
+	await _foto("m_mundo")
+	jogo.mapa.ver_mundo(false)
+	jogo.interface.painel_mapa.reino.abrir("comercio")
+	await _espera(0.6)
+	await _foto("m_rotas")
+	jogo.interface.painel_mapa.reino.fechar()
+
+
 ## Todas as cenas curtas, plano a plano (0.12).
 func _contos() -> void:
 	jogo.comecar_campanha()
@@ -1687,6 +1734,56 @@ func _vidas() -> void:
 
 
 ## As criaturas, os canhões e os feitiços em batalha (0.12).
+func _especiais() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var eu := m.jogador()
+	jogo.mapa.pausa = true
+	m.hora = 24.0 * 6 + 12.0
+	m.gloria["sem_guia"] = true
+	for ch: String in Especiais.E:
+		eu.unidades = eu.unidades.filter(func(u: Dictionary) -> bool: return u["tipo"] == "general")
+		for tt: String in ["pesada", "lanceiros"]:
+			eu.unidades.append({"tipo": tt, "nome": Tipos.de(tt).nome, "homens": 80, "max": 90})
+		eu.unidades.append(Colossos.spec(ch))
+		var h := m.nova_hoste(1, "Hoste", eu.x + 40.0, eu.y, [["general", 0, 18], ["pesada", 0, 80], ["lanceiros", 0, 90], ["arqueiros", 0, 60]])
+		m.encontro = {"a": eu.id, "b": h.id, "quem": 1, "mar": false}
+		var c := Cenarios.de_encontro(m, eu, h, 1, 90)
+		c["ceu"] = "limpo"
+		c["noite"] = 1.0 if ch == "lobo" else 0.0
+		await _lutar(c, 0.6)
+		var b := jogo.campo.b
+		var u := Especiais.de_quem(b, "esp_" + ch)
+		var al: Unidade = null
+		for x in b.vivas:
+			if x.lado == 1 and x.tipo.chave == ("arqueiros" if ch == "grifo" else "pesada"):
+				al = x
+		var longe: float = {"troll": 260.0, "minotauro": 190.0, "escorpiao": 230.0, "grifo": 260.0}.get(ch, 74.0)
+		u.x = al.x - longe * 0.8
+		u.y = al.y + longe * 0.6
+		u.esp_prox = 0.0
+		jogo.campo.centrar_em(al if longe > 100.0 else u)
+		jogo.campo.zoom = 2
+		await _espera(0.5)
+		prints(ch, Especiais.usar(b, "esp_" + ch, al, Vector2.INF))
+		var o: Dictionary = Especiais.E[ch]
+		await _espera(float(o["prep"]) * 0.75)
+		await _foto("e_%s_1" % ch)
+		if float(o["vai"]) > 0.0:
+			await _espera(float(o["prep"]) * 0.25 + float(o["vai"]) * 0.5)
+			await _foto("e_%s_2" % ch)
+			await _espera(float(o["vai"]) * 0.5 + 0.2)
+		else:
+			await _espera(float(o["prep"]) * 0.25 + ({"cogumelo": 1.6, "leao": 0.6, "lobo": 0.6, "troll": 0.4}.get(ch, 0.35) as float))
+			if ch == "troll":
+				await _foto("e_%s_2" % ch)
+				await _espera(0.75)
+		await _foto("e_%s_3" % ch)
+		prints(ch, "matou", u.mortes)
+		m.hostes.erase(h)
+		m.encontro = {}
+
+
 func _bichos() -> void:
 	jogo.comecar_campanha()
 	var m := jogo.mundo

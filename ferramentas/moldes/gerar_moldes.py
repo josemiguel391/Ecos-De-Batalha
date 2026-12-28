@@ -225,7 +225,7 @@ def relogio():
 def tinta():
     """o mundo desenhado a tinta, para o mapa pequeno e para a vista do mundo inteiro"""
     global W,H
-    v=Image.open(os.path.join(RAIZ,'imagens','vista.png')).convert('RGB'); w,h=720,540; a=np.array(v.resize((w,h),Image.LANCZOS),float); b=a[...,2]-a[...,0]; g=a.mean(2); r=a[...,0]-a[...,1]
+    v=Image.open(os.path.join(RAIZ,'imagens','vista.png')).convert('RGB'); w,h=960,540; a=np.array(v.resize((w,h),Image.LANCZOS),float); b=a[...,2]-a[...,0]; g=a.mean(2); r=a[...,0]-a[...,1]
     mar=(nd.gaussian_filter(b,.8)>16)&(a[...,2]>70)&(nd.gaussian_filter(a[...,0],.8)<118); mar=nd.binary_opening(mar,iterations=1); terra=~mar; Y,X=np.mgrid[0:h,0:w]; rn=np.random.default_rng(3)
     def n(e,s): q=np.random.default_rng(s).random((int(h/e)+3,int(w/e)+3)); return nd.zoom(q,(h/(q.shape[0]-1),w/(q.shape[1]-1)),order=3)[:h,:w]
     P=np.stack(R['papel']); B2=np.tile(BAY,(h//4+1,w//4+1))[:h,:w]; t=4.7+(n(60,1)-.5)*1.6+(n(14,2)-.5)*.9; d=np.minimum(np.minimum(X,w-1-X),np.minimum(Y,h-1-Y)); t-=np.clip(1-d/26,0,1)**1.5*2.2; t-=np.where(mar,.45,0); im=P[np.clip(np.floor(t+B2*.45+.5),0,6).astype(int)]
@@ -253,7 +253,7 @@ def tinta():
         x,y=rn.integers(6,w-6),rn.integers(6,h-6)
         if f_v[y,x]>.75 and not ocup[y-2:y+3,x-2:x+3].any(): ocup[y-1:y+3,x-2:x+3]=1; im[y-1,x-1:x+2]=hx('6b7a40'); im[y-2,x]=hx('6b7a40'); im[y,x]=hx('4a2c18')
     cst=nd.binary_dilation(terra)&mar; tin(cst,'3a2110',1)
-    Image.fromarray(np.clip(im,0,255).astype(np.uint8)).resize((w*2,h*2),Image.NEAREST).save(os.path.join(RAIZ,'imagens','ui','mapa_tinta.png')); m=Image.fromarray(np.clip(im,0,255).astype(np.uint8)).resize((288,216),Image.LANCZOS); q=np.array(m,float); t=np.array(Image.fromarray((cst*255).astype(np.uint8)).resize((288,216),Image.BOX),float)/255; q=q*(1-np.clip(t*1.6,0,.85)[...,None])+hx('3a2110')*np.clip(t*1.6,0,.85)[...,None]; Image.fromarray(q.astype(np.uint8)).save(os.path.join(RAIZ,'imagens','ui','mapa_tinta_p.png'))
+    Image.fromarray(np.clip(im,0,255).astype(np.uint8)).resize((w*2,h*2),Image.NEAREST).save(os.path.join(RAIZ,'imagens','ui','mapa_tinta.png')); m=Image.fromarray(np.clip(im,0,255).astype(np.uint8)).resize((384,216),Image.LANCZOS); q=np.array(m,float); t=np.array(Image.fromarray((cst*255).astype(np.uint8)).resize((384,216),Image.BOX),float)/255; q=q*(1-np.clip(t*1.6,0,.85)[...,None])+hx('3a2110')*np.clip(t*1.6,0,.85)[...,None]; Image.fromarray(q.astype(np.uint8)).save(os.path.join(RAIZ,'imagens','ui','mapa_tinta_p.png'))
 def tudo():
     for e in('cronica','vitral','salao'):
         grande(e); fino(e); [placa(e,s) for s in('normal','hover','escolhido','desligado','principal')]; [cartao(e,s) for s in('','sim','nao','alerta')]

@@ -33,7 +33,7 @@ const ATAQUE := 3
 const LARG := COLUNAS * CL
 const LADO_BASE := 40              ## as células do lado 1 começam 40 variantes (20 linhas) depois das do lado 0
 const ALT_CELULAS := FOLHA_LINHAS * 2 * CA
-const ALT := ALT_CELULAS + 480
+const ALT := ALT_CELULAS + 560
 
 # O corpo de um peão tem 13 pixels de largo e 24 de alto (cabeça 8, tronco 10, pernas 6); o canto fica aqui.
 # O elmo e as armas podem sair para fora desta caixa.
@@ -274,7 +274,7 @@ static func preparar() -> void:
 	dados.resize(LARG * ALT * 4)
 	_img = Image.create_from_data(LARG, ALT, false, Image.FORMAT_RGBA8, dados)
 	_aderecos()
-	for c in range(1, 6):
+	for c in range(1, 11):
 		var im := (load("res://imagens/copas_%d.png" % c) as Texture2D).get_image()
 		if im.is_compressed():
 			im.decompress()

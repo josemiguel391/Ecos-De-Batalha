@@ -4,6 +4,7 @@ extends ColorRect
 
 const TIPOS := ["limpo", "chuva", "trovoada", "neve", "nevao", "areia", "cinza", "nevoeiro"]
 
+var cheio := 1.0                      ## para o tempo se ver mais leve do que é (a neblina da Mata da Penumbra)
 var _agora := "limpo"
 var _f := 0.0
 var _t := 0.0
@@ -34,5 +35,5 @@ func atualizar(tempo: String, zoom: float, canto: Vector2, delta: float, ja: boo
 	m.set_shader_parameter("ponto", zoom)
 	m.set_shader_parameter("desvio", canto.floor())
 	m.set_shader_parameter("tempo", fmod(_t, 600.0))
-	m.set_shader_parameter("forca", _f)
+	m.set_shader_parameter("forca", _f * cheio)
 	m.set_shader_parameter("tipo", TIPOS.find(_agora))

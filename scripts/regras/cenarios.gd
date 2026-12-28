@@ -343,13 +343,13 @@ static func de_encontro(m: Mundo, eu: Hoste, eles: Hoste, atacante: int, semente
 	if not aperto.is_empty():
 		nome = Lingua.t(String(aperto["nome"]))
 	var cen := {
-		"id": "mapa_%d" % semente, "terra": terra, "ceu": m.tempo_em(cx, cy), "noite": m.noite_agora(), "reinos": [0, eles.lado], "nome": nome, "lugar": String(m.pov[perto]["nome"]) if perto >= 0 else "",
+		"id": "mapa_%d" % semente, "terra": terra, "alem": TerrenoMundo.alem(cx), "ceu": m.tempo_em(cx, cy), "noite": maxf(m.noite_agora(), 0.46 if Mundo.na_penumbra(cx, cy) else 0.0), "reinos": [0, eles.lado], "nome": nome, "lugar": String(m.pov[perto]["nome"]) if perto >= 0 else "",
 		"tipo": tipo, "resumo": "", "intro": "", "dica": "",
 		"tamanho": Vector2(1800, 950), "lados": [{"nome": "Tu", "hoste": "A tua companhia"}, {"nome": Mundo.REINOS[eles.lado]["curto"], "hoste": eles.nome}],
 		"ia": {"postura": "atacar" if atacante == 1 or eles.forca() > eu.forca() * 1.1 else "defender"}, "ia_montra": "atacar",
 		"terreno": terreno,
 		"exercitos": [_dispor(eu, 0, r), _dispor(eles, 1, r)],
-		"efeitos": efeitos(m), "poderes": Magia.da_companhia(eu) + Poderes.da_companhia(m),
+		"efeitos": efeitos(m), "poderes": Magia.da_companhia(eu) + Especiais.da_companhia(eu) + Poderes.da_companhia(m),
 	}
 	if m.encontro.has("assalto"):
 		_muralhas(m, cen, int(m.encontro["assalto"]), r)

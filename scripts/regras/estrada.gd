@@ -24,6 +24,9 @@ const C := {
 	"vida_recruta": {"cara": 15, "nome": "Um recrutador", "longe": "Uma mesa no meio da estrada e uma fila de ninguém.", "boneco": ["lanceiros", 1], "vida": "mercenario"},
 	"vida_velho": {"cara": 2, "nome": "Um soldado do outro lado", "longe": "Um homem sozinho ao pé de um lume, com uma túnica que conheces.", "boneco": ["pesada", 1], "vida": "mercenario"},
 	"vida_campo": {"cara": 13, "nome": "Um campo cheio de lanças tortas", "longe": "Um campo cheio de lanças tortas. Conheces este sítio.", "boneco": ["levas", 6], "vida": "mercenario"},
+	"lanterna": {"cara": -1, "nome": "Uma lanterna", "longe": "Uma lanterna a andar sozinha entre as árvores.", "boneco": ["levas", 6], "bioma": 5, "lugar": "penumbra"},
+	"porta": {"cara": -1, "nome": "Uma porta num cogumelo", "longe": "Um cogumelo com uma porta e uma chaminé a deitar fumo.", "boneco": ["levas", 6], "bioma": 4, "lugar": "cogumelos"},
+	"concha": {"cara": -1, "nome": "Uma concha", "longe": "Uma concha do tamanho de uma carroça.", "boneco": ["levas", 6], "bioma": 7, "lugar": "coral"},
 	"ferreiro": {"cara": 7, "nome": "Mestre Bigorna", "longe": "Um ferreiro com a forja às costas de um burro.", "boneco": ["levas", 5]},
 }
 
@@ -86,6 +89,12 @@ static func hora(m: Mundo, eu: Hoste) -> void:
 		if id in feitos or (id == "cao" and m.gloria.has("cao")) or (id == "ossos" and m.dia() < 5):
 			continue
 		if C[id].has("vida") and (not Vidas.tem(m, C[id]["vida"]) or int(m.pessoa["cap"]) < 1 or id in (m.gloria.get("vividas", []) as Array)):
+			continue
+		if C[id].has("bioma"):
+			# estes só acontecem na sua terra, e aí vêm à frente dos outros
+			if TerrenoMundo.alem(eu.x) and TerrenoMundo.regiao(eu.x, eu.y) == int(C[id]["bioma"]):
+				op = [id]
+				break
 			continue
 		op.append(id)
 	if op.is_empty():
@@ -159,6 +168,8 @@ static func cena(m: Mundo) -> Dictionary:
 		return Torneio.cena(m)
 	if id.begins_with("rival"):
 		return Rival.cena(m)
+	if id == "covil":
+		return Covis.cena(m)
 	if id.begins_with("vida_"):
 		return Vidas.cena(m)
 	if c["p"] == "duelo":
@@ -167,12 +178,50 @@ static func cena(m: Mundo) -> Dictionary:
 	if C.has(id):
 		q["cara"] = C[id]["cara"]
 		q["nome"] = m.L(C[id]["nome"])
+		if C[id].has("lugar"):
+			q["lugar"] = C[id]["lugar"]
 	if c["p"] == "fim":
 		q["fala"] = c["txt"]
 		q["op"] = [_op(m.L("Seguir caminho"), func() -> void: m.cena = {})]
 		return q
 	var o: Array = q["op"]
 	match id:
+		"lanterna":
+			q["fala"] = m.L("Anda à tua frente, sem ninguém a segurá-la. Quando paras, ela pára.")
+			o.append(_op(m.L("Segui-la."), func() -> void:
+				if m.rng.randf() < 0.6:
+					_ouro(m, 180)
+					_fim(m, m.L("Leva-te a uma campa sem nome. Há lá 180 de ouro e um bilhete: «Obrigado por teres vindo.»"))
+				else:
+					_animo(m, -4.0)
+					_fim(m, m.L("Anda em círculos contigo até de manhã. De vez em quando ouves alguém a rir-se, muito baixinho."))))
+			o.append(_op(m.L("Apagá-la."), func() -> void:
+				_animo(m, -3.0)
+				_fim(m, m.L("Fica tudo escuro. Depois acendem-se vinte."))))
+			o.append(_op(m.L("Seguir pelo caminho."), func() -> void: _fim(m, m.L("A lanterna fica parada a ver-te ir. Parece triste, se é que uma lanterna pode parecer triste."))))
+		"porta":
+			q["fala"] = m.L("A porta dá-te pelo joelho. Lá dentro ouve-se alguém a arrumar pratos à pressa.")
+			o.append(_op(m.L("Bater à porta."), func() -> void:
+				_animo(m, 8.0)
+				_fim(m, m.L("Abre-se um postigo e dão-te uma sopa do tamanho de um dedal. É a melhor sopa que já comeste."))))
+			o.append(_op(m.L("Espreitar pela chaminé."), func() -> void:
+				_todos(m, 2.0)
+				_fim(m, m.L("Levas com um balde de água. É um balde pequeno, mas bem apontado. A companhia ri-se até à noite."))))
+			o.append(_op(m.L("Deixar uma moeda à porta."), func() -> void:
+				_ouro(m, -20)
+				_todos(m, 4.0)
+				_fim(m, m.L("De manhã, as botas de toda a gente estão engraxadas. As do teu cavalo também, e o teu cavalo não tinha botas.")), eu.ouro >= 20, "-20"))
+		"concha":
+			q["fala"] = m.L("Encostas o ouvido. Não se ouve o mar. Ouve-se alguém a perguntar quem é.")
+			o.append(_op(m.L("Dizer o teu nome."), func() -> void:
+				_ouro(m, 200)
+				_fim(m, m.L("«Não conheço», diz a concha, e fecha-se. Antes disso cospe uma pérola que vale 200 de ouro.")), true, "+200"))
+			o.append(_op(m.L("Perguntar quem está aí dentro."), func() -> void:
+				_animo(m, 4.0)
+				_fim(m, m.L("«Eu perguntei primeiro.» Ficam nisto meia hora. Ninguém ganha."))))
+			o.append(_op(m.L("Tentar levá-la."), func() -> void:
+				_todos(m, 1.0)
+				_fim(m, m.L("São precisos doze homens e nem assim. Lá de dentro alguém diz «um, dois, três» para ajudar."))))
 		"duelo":
 			q["fala"] = m.L("Alto! Jurei não deixar passar ninguém sem um duelo. Já cá estou há três dias e ainda não veio ninguém. Por favor.")
 			o.append(_op(m.L("Desembainhar a espada."), func() -> void: desafiar(m, "cavaleiro", 15, m.L(C["duelo"]["nome"]), 0.0)))

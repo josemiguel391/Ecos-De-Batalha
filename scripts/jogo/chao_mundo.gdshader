@@ -5,7 +5,7 @@ render_mode unshaded;
 
 uniform vec2 origem;                       // canto deste pedaço, em pixels de arte
 uniform vec2 tamanho = vec2(1024.0, 512.0);
-uniform vec2 mundo = vec2(19200.0, 14400.0);
+uniform vec2 mundo = vec2(25600.0, 14400.0);
 uniform float ky = 0.5;
 uniform sampler2D terra_liso : filter_linear, repeat_disable;
 uniform sampler2D terra_duro : filter_nearest, repeat_disable;
@@ -93,6 +93,7 @@ void fragment() {
 	if (aqui == 2 || terra == 2) {
 		terra = int(texture(terra_duro, (w + torto * 0.16) / mundo).g * 255.0 / 15.0 + 0.5) % 8;      // a terra queimada acaba direita, nas serras
 	}
+	int alem = w.x > 19300.0 ? 1 : 0;
 	bool mata = texture(terra_duro, (w + (vec2(n2, ruido(w / 24.0 + 70.0)) - 0.5) * 34.0) / mundo).g * 255.0 / 15.0 > 7.5;
 	vec3 re = texture(relevo, w / mundo).rgb;
 	float luz = (re.r - 0.502) * 2.0;
@@ -102,9 +103,9 @@ void fragment() {
 	bool rocha = re.b + (n3 - 0.5) * 0.34 + (n2 - 0.5) * 0.20 + (d - 0.5) * 0.12 > 0.56;
 	float seco = ruido(w / 80.0 + 36.0) + (n3 - 0.5) * 0.10;
 	bool palha = terra == 0 && !mata && seco + (d - 0.5) * 0.10 > 0.66;
-	vec3 cor = mata ? tom_mata(nivel) : (palha ? tom_palha(nivel) : tom_chao(terra, nivel));
+	vec3 cor = mata ? tom_mata2(alem, terra, nivel) : (palha ? tom_palha2(alem, nivel) : tom_chao2(alem, terra, nivel));
 	if (mata && terra > 0) {
-		cor = mix(cor, tom_chao(terra, max(nivel - 1, 0)), (terra == 4 || terra == 6) ? 0.3 : (terra == 2 ? 0.94 : 0.62));
+		cor = mix(cor, tom_chao2(alem, terra, max(nivel - 1, 0)), (terra == 4 || terra == 6) ? 0.3 : (terra == 2 ? 0.94 : 0.62));
 	}
 	if (rocha && !mata) {
 		// bancadas de pedra: riscas que seguem a encosta
@@ -112,15 +113,15 @@ void fragment() {
 		cor = tom_rocha(terra, clamp(nivel + (ris > 0.68 ? 1 : (ris < 0.30 ? -1 : 0)), 0, 4));
 	} else if (terra == 3 && !mata) {
 		float du = sin(w.x * 0.021 + w.y * 0.062 + (n1 - 0.5) * 9.0);
-		cor = tom_chao(3, clamp(nivel + (du > 0.88 ? 1 : (du < -0.84 ? -1 : 0)), 0, 4));
+		cor = tom_chao2(alem, 3, clamp(nivel + (du > 0.88 ? 1 : (du < -0.84 ? -1 : 0)), 0, 4));
 	} else if (terra == 2 && !mata) {
 		if (h21(pa + vec2(5.0, 71.0)) > 0.9975) {
-			cor = vec3(0.900, 0.360, 0.130);
+			cor = alem == 1 ? vec3(0.420, 0.780, 0.960) : vec3(0.900, 0.360, 0.130);
 		}
 		float fe = abs(ruido(w / 70.0 + 31.0) - 0.5);
 		float on = ruido(w / 260.0 + 77.0);
 		if (on > 0.60 && fe < 0.022) {
-			cor = fe < 0.009 ? vec3(0.960, 0.520, 0.170) : vec3(0.560, 0.190, 0.110);
+			cor = alem == 1 ? (fe < 0.009 ? vec3(0.560, 0.900, 0.980) : vec3(0.180, 0.360, 0.620)) : (fe < 0.009 ? vec3(0.960, 0.520, 0.170) : vec3(0.560, 0.190, 0.110));
 		} else if (on > 0.58 && fe < 0.050) {
 			cor *= 0.70;
 		}
@@ -143,10 +144,10 @@ void fragment() {
 			bool ponta = (l == vec2(0.0, -2.0)) || (l == vec2(-1.0, -1.0)) || (l == vec2(1.0, -1.0));
 			bool pe_tufo = (l == vec2(0.0, 0.0)) || (l == vec2(0.0, -1.0));
 			if (sorte > 0.8) {
-				if (ponta) cor = palha ? tom_palha(min(nivel + 2, 4)) : tom_chao(terra, min(nivel + 2, 4));
-				if (pe_tufo) cor = palha ? tom_palha(min(nivel + 1, 4)) : tom_chao(terra, min(nivel + 1, 4));
+				if (ponta) cor = palha ? tom_palha2(alem, min(nivel + 2, 4)) : tom_chao2(alem, terra, min(nivel + 2, 4));
+				if (pe_tufo) cor = palha ? tom_palha2(alem, min(nivel + 1, 4)) : tom_chao2(alem, terra, min(nivel + 1, 4));
 			} else if (ponta || l == vec2(0.0, 0.0)) {
-				cor = palha ? tom_palha(max(nivel - 1, 0)) : tom_chao(terra, max(nivel - 1, 0));
+				cor = palha ? tom_palha2(alem, max(nivel - 1, 0)) : tom_chao2(alem, terra, max(nivel - 1, 0));
 			}
 		}
 		vec2 canteiro = floor(pa / 46.0);
@@ -175,15 +176,15 @@ void fragment() {
 		}
 		if ((terra == 5 || terra == 7) && zona_s > 0.66) {
 			float gr = min(abs(ruido(w / 15.0 + 12.0) - 0.5), abs(ruido(w / 19.0 + 71.0) - 0.5));
-			if (gr < 0.018) cor = tom_chao(terra, 0);
+			if (gr < 0.018) cor = tom_chao2(alem, terra, 0);
 		}
 		if (terra == 1) {
 			float so = sin(w.x * 0.05 + w.y * 0.11 + n1 * 8.0);
-			if (so > 0.93 && n2 > 0.4) cor = tom_chao(1, 4);
-			else if (so < -0.95 && n2 > 0.45) cor = tom_chao(1, 1);
+			if (so > 0.93 && n2 > 0.4) cor = tom_chao2(alem, 1, 4);
+			else if (so < -0.95 && n2 > 0.45) cor = tom_chao2(alem, 1, 1);
 		}
 		if (terra == 2 && zona_s > 0.55 && n3 > 0.78) cor = mix(cor, vec3(0.62, 0.58, 0.56), 0.35);
-		if ((terra == 0 || terra == 4 || terra == 6) && zona_s < 0.30 && n3 > 0.62 + (d - 0.5) * 0.2) cor = tom_chao(terra, max(nivel - 1, 0)) * vec3(0.94, 1.03, 0.98);
+		if ((terra == 0 || terra == 4 || terra == 6) && zona_s < 0.30 && n3 > 0.62 + (d - 0.5) * 0.2) cor = tom_chao2(alem, terra, max(nivel - 1, 0)) * vec3(0.94, 1.03, 0.98);
 	}
 
 	// ribeiros: fios de água que descem das serras

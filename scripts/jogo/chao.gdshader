@@ -47,6 +47,7 @@ uniform int n_estrada = 0;
 uniform vec2 estrada[400];                // várias estradas: um ponto com x < -9000 separa uma da outra
 uniform float estrada_larg = 12.0;
 
+uniform int alem = 0;                       // 1: a Outra Margem, com outras cores
 uniform int terra_do_campo = 0;             // 0 erva 1 neve 2 cinza 3 areia 4 jardim 5 terra seca 6 trópico 7 estepe
 
 uniform float molhado = 0.0;                // chove: chão escuro e poças
@@ -215,14 +216,14 @@ void fragment() {
 	if (acamp > 0.0) {
 		borda *= 0.3;
 	}
-	vec3 cor = mata ? tom_mata(nivel) : (palha ? tom_palha(nivel) : tom_chao(terra, nivel));
+	vec3 cor = mata ? tom_mata2(alem, terra, nivel) : (palha ? tom_palha2(alem, nivel) : tom_chao2(alem, terra, nivel));
 	if (mata && terra > 0) {
-		cor = mix(cor, tom_chao(terra, max(nivel - 1, 0)), terra == 4 ? 0.3 : 0.62);
+		cor = mix(cor, tom_chao2(alem, terra, max(nivel - 1, 0)), terra == 4 ? 0.3 : 0.62);
 	}
 	if (terra == 3 && !mata) {
 		// dunas: cristas compridas a brilhar do lado do sol
 		float du = sin(w.x * 0.021 + w.y * 0.062 + (n1 - 0.5) * 9.0);
-		cor = tom_chao(3, clamp(nivel + (du > 0.86 ? 1 : (du < -0.80 ? -1 : 0)), 0, 4));
+		cor = tom_chao2(alem, 3, clamp(nivel + (du > 0.86 ? 1 : (du < -0.80 ? -1 : 0)), 0, 4));
 	}
 	if (terra == 2 && !mata && h21(pa + vec2(5.0, 71.0)) > 0.9975) {
 		cor = vec3(0.900, 0.360, 0.130);
@@ -253,7 +254,7 @@ void fragment() {
 			cor = vec3(0.447, 0.427, 0.396);
 		}
 	} else if (aqui > este) {
-		cor = mata ? tom_mata(max(nivel - 2, 0)) : tom_chao(terra, max(nivel - 2, 0));
+		cor = mata ? tom_mata2(alem, terra, max(nivel - 2, 0)) : tom_chao2(alem, terra, max(nivel - 2, 0));
 	} else
 	// tufos de erva, pedrinhas e flores
 	if (!mata && !lavrado) {
@@ -268,11 +269,11 @@ void fragment() {
 			bool pe_tufo = (l == vec2(0.0, 0.0)) || (l == vec2(0.0, -1.0));
 			if (sorte > 0.8) {
 				// tufo claro
-				if (ponta) cor = palha ? tom_palha(min(nivel + 2, 4)) : tom_chao(terra, min(nivel + 2, 4));
-				if (pe_tufo) cor = palha ? tom_palha(min(nivel + 1, 4)) : tom_chao(terra, min(nivel + 1, 4));
+				if (ponta) cor = palha ? tom_palha2(alem, min(nivel + 2, 4)) : tom_chao2(alem, terra, min(nivel + 2, 4));
+				if (pe_tufo) cor = palha ? tom_palha2(alem, min(nivel + 1, 4)) : tom_chao2(alem, terra, min(nivel + 1, 4));
 			} else if (ponta || l == vec2(0.0, 0.0)) {
 				// tufo escuro, mais discreto
-				cor = palha ? tom_palha(max(nivel - 1, 0)) : tom_chao(terra, max(nivel - 1, 0));
+				cor = palha ? tom_palha2(alem, max(nivel - 1, 0)) : tom_chao2(alem, terra, max(nivel - 1, 0));
 			}
 		}
 		// flores aos molhos: cada molho tem uma só cor
@@ -290,7 +291,7 @@ void fragment() {
 	} else {
 		float t3 = h21(pa + vec2(91.0, 5.0));
 		if (t3 > 0.985) {
-			cor = tom_mata(min(nivel + 1, 4));
+			cor = tom_mata2(alem, terra, min(nivel + 1, 4));
 		}
 	}
 
@@ -339,7 +340,7 @@ void fragment() {
 				cor = vec3(0.737, 0.706, 0.639);
 			}
 		} else if (de < meia + 2.5 && !mata) {
-			cor = terra == 0 ? tom_palha(clamp(nivel, 1, 3)) : tom_chao(terra, clamp(nivel - 1, 1, 3));
+			cor = terra == 0 ? tom_palha2(alem, clamp(nivel, 1, 3)) : tom_chao2(alem, terra, clamp(nivel - 1, 1, 3));
 		}
 	}
 

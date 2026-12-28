@@ -145,6 +145,18 @@ const TABELA := {
 		"ataque": 8.0, "defesa": 8.0, "armadura": 0.1, "carga": 2.0, "firmeza": 0.6, "disciplina": 0.8,
 		"descricao": "Atiram faíscas de longe e dão-te três feitiços por batalha: meteoro, geada e raio.",
 	},
+	"lobo": {
+		"nome": "Lobisomem", "papel": "linha", "homens": 60, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 22.0, "corrida": 46.0, "viragem": 2.6,
+		"ataque": 34.0, "defesa": 15.0, "armadura": 0.25, "carga": 30.0, "firmeza": 0.5, "disciplina": 0.5, "impetuoso": true,
+		"descricao": "Mata da Penumbra. Cura-se com cada dentada e de noite bate mais forte.",
+	},
+	"cogumelo": {
+		"nome": "Cogumelo ancião", "papel": "linha", "homens": 85, "por_figura": 12.0, "fileiras": 2, "esp_x": 18.0, "esp_y": 18.0, "colosso": true, "moral": 100.0,
+		"passo": 11.0, "corrida": 18.0, "viragem": 1.4,
+		"ataque": 24.0, "defesa": 26.0, "armadura": 0.55, "carga": 16.0, "firmeza": 0.4, "disciplina": 0.9,
+		"descricao": "Bosque Lilás. Muito duro. Os esporos deixam o inimigo a dormir em pé.",
+	},
 }
 
 static var _feitos := {}

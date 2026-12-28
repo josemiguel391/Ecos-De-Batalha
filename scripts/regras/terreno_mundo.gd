@@ -6,9 +6,9 @@ extends Terreno
 
 const P := 8.0
 const C := 40.0
-const NX := 480
+const NX := 640
 const NY := 360
-const LX := 2400
+const LX := 3200
 const LY := 1800
 
 ## Marcas de cada quadrado
@@ -19,6 +19,9 @@ const PONTE := 8
 const SERRA := 16
 const MONTE := 32
 const PRAIA := 64
+
+## Daqui para nascente é a Outra Margem: outra erva, outras árvores, outros bichos.
+const ALEM := 19300.0
 
 static var _img: Image
 static var _a: PackedByteArray           ## mundo.png, 3 bytes por ponto
@@ -69,6 +72,10 @@ static func marcas(x: float, y: float) -> int:
 
 static func massa(x: float, y: float) -> int:
 	return _g[quadrado(x, y) + 1]
+
+
+static func alem(x: float) -> bool:
+	return x > ALEM
 
 
 ## Quanto custa andar por aqui (1 = estrada; mais é mais lento). 0 = não se passa a pé.

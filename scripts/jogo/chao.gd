@@ -220,15 +220,15 @@ static func _que_arvore(r: RandomNumberGenerator, orla: bool) -> String:
 
 
 ## Troca as árvores comuns pelas que crescem naquela terra.
-static func arvores_da_terra(lista: Array[Dictionary], terra: int) -> void:
-	var copa: int = [0, 4, 5, 3, 2, 1, 3, 0][terra]
+static func arvores_da_terra(lista: Array[Dictionary], terra: int, alem: bool = false) -> void:
+	var copa: int = (Mapa.COPAS_ALEM if alem else Mapa.COPAS)[terra]
 	if copa == 0:
 		return
 	for a in lista:
 		var p := String(a["peca"])
 		if p.begins_with("arvore") or p.begins_with("pinheiro") or p.begins_with("betula") or p.begins_with("outono") or p.begins_with("choupo") or (p.begins_with("moita") and terra in [1, 2, 3]):
 			var n := absi(int(float(a["x"]) * 3.0 + float(a["y"]) * 7.0))
-			if terra in [1, 2, 3, 6] or n % 7 != 0:
+			if alem or terra in [1, 2, 3, 6] or n % 7 != 0:
 				a["peca"] = "copa_%d_%d" % [copa, n % 3]
 
 

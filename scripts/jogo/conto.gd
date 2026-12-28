@@ -29,17 +29,25 @@ const C := {
 		{"onde": "deserto", "txt": "Uns ladrões acordaram-no. Nenhum voltou a casa.", "cam": [100, 110], "ar": "areia", "treme": 1.2, "quem": [["b", "escorpiao", 320, 206, "ataca", {"esp": true}], ["t", 4, "levas", 214, 210, "foge", {"esp": true, "vai": -28.0}], ["t", 4, "levas", 196, 214, "corpo", {}], ["t", 4, "arqueiros", 150, 212, "foge", {"esp": true, "vai": -30.0}]]},
 		{"onde": "deserto", "txt": "Os sacerdotes puseram-lhe ouro na carapaça. Agora anda atrás deles para todo o lado.", "cam": [120, 170], "ar": "areia", "quem": [["b", "escorpiao", 260, 206, "anda", {"vai": 16.0}], ["t", 4, "retentores", 372, 210, "anda", {"vai": 16.0}], ["t", 4, "general", 418, 208, "anda", {"vai": 16.0}]]}]},
 	"leao": {"nome": "Leão de jade", "p": [
-		{"onde": "templo", "txt": "Era uma estátua à porta de um templo da Harmonia Eterna.", "cam": [60, 60], "ar": "petalas", "quem": [["b", "leao", 172, 180, "quieto", {"cor": "8fa79c"}], ["b", "leao", 474, 180, "quieto", {"cor": "8fa79c", "esp": true}], ["t", 5, "levas", 300, 206, "costas", {}]]},
+		{"onde": "templo", "txt": "Era uma estátua à porta de um templo da Harmonia Eterna.", "cam": [60, 60], "ar": "petalas", "quem": [["b", "leao", 172, 180, "estatua", {}], ["b", "leao", 474, 180, "estatua", {"esp": true}], ["t", 5, "levas", 300, 206, "costas", {}]]},
 		{"onde": "templo", "txt": "Numa noite de cerco, os monges pediram-lhe ajuda. Ninguém esperava resposta.", "cam": [70, 50], "ar": "petalas", "treme": 1.6, "clarao": 0.35, "escuro": 0.42, "quem": [["b", "leao", 172, 180, "ataca", {}], ["t", 5, "levas", 268, 206, "foge", {"vai": 20.0}], ["t", 1, "pesada", 372, 208, "foge", {"vai": 26.0}], ["t", 1, "pesada", 400, 212, "foge", {"vai": 28.0}]]},
-		{"onde": "templo", "txt": "De manhã os inimigos tinham ido embora e um dos pedestais estava vazio.", "cam": [60, 120], "ar": "petalas", "quem": [["b", "leao", 260, 204, "anda", {"vai": 15.0}], ["b", "leao", 474, 180, "quieto", {"cor": "8fa79c", "esp": true}], ["t", 5, "levas", 214, 208, "brada", {}]]}]},
+		{"onde": "templo", "txt": "De manhã os inimigos tinham ido embora e um dos pedestais estava vazio.", "cam": [60, 120], "ar": "petalas", "quem": [["b", "leao", 260, 204, "anda", {"vai": 15.0}], ["b", "leao", 474, 180, "estatua", {"esp": true}], ["t", 5, "levas", 214, 208, "brada", {}]]}]},
 	"grifo": {"nome": "Grifo", "p": [
 		{"onde": "falesia", "txt": "Fez ninho nas falésias de Aldermar e roubava as ovelhas dos cavaleiros.", "cam": [170, 150], "ar": "vento", "quem": [["b", "grifo", 408, 192, "parado", {"esp": true}], ["t", 6, "cavalaria", 230, 206, "parado", {}]]},
-		{"onde": "falesia", "txt": "Um escudeiro subiu até lá para o matar. O ovo estava a abrir-se.", "cam": [200, 200], "ar": "vento", "quem": [["t", 6, "levas", 366, 204, "parado", {}]]},
+		{"onde": "falesia", "txt": "Um escudeiro subiu até lá para o matar. O ovo estava a abrir-se.", "cam": [200, 200], "ar": "vento", "ovo": [420, 186], "quem": [["t", 6, "levas", 366, 204, "parado", {}]]},
 		{"onde": "falesia", "txt": "Criou-o com as ovelhas do rei. O rei ainda não sabe.", "cam": [170, 120], "ar": "vento", "quem": [["b", "grifo", 330, 200, "ataca", {}], ["t", 6, "levas", 262, 208, "brada", {}]]}]},
 	"canhao": {"nome": "Canhão de fogo", "p": [
 		{"onde": "oficina", "txt": "Em Serenna, um fundidor de sinos ouviu falar de pólvora.", "cam": [10, 30], "ar": "faiscas", "quem": [["t", 7, "levas", 120, 206, "golpe", {}], ["t", 7, "besteiros", 176, 210, "parado", {"esp": true}]]},
 		{"onde": "oficina", "txt": "Deitou um sino, pôs-lhe uma cabeça de dragão e acendeu o rastilho.", "cam": [60, 110], "quem": [["b", "canhao", 220, 208, "dispara", {}], ["t", 7, "besteiros", 140, 210, "foge", {"esp": true, "vai": -14.0}]], "treme": 0.8, "treme_em": 2.3},
 		{"onde": "oficina", "txt": "A torre em frente já não tem relógio. Encomendaram-lhe mais doze.", "cam": [130, 130], "ar": "fumo", "quem": [["b", "canhao", 220, 208, "parado", {}], ["t", 7, "general", 380, 212, "parado", {"esp": true}]], "buraco": true}]},
+	"lobo": {"nome": "Lobisomem", "p": [
+		{"onde": "penumbra", "txt": "Era o guarda-lanternas da Mata da Penumbra. Acendia quarenta todas as noites.", "cam": [60, 100], "ar": "pirilampos", "quem": [["t", 6, "levas", 236, 206, "anda", {"vai": 9.0}]]},
+		{"onde": "penumbra", "txt": "Numa noite de lua cheia faltou azeite e apagaram-se todas menos uma.", "cam": [160, 200], "escuro": 0.45, "treme": 0.9, "treme_em": 2.4, "quem": [["b", "lobo", 430, 208, "uiva", {}]]},
+		{"onde": "penumbra", "txt": "De manhã estavam as quarenta acesas outra vez. Ele é que já não cabia em casa.", "cam": [110, 60], "ar": "pirilampos", "quem": [["b", "lobo", 330, 206, "anda", {"esp": true, "vai": -14.0}]]}]},
+	"cogumelo": {"nome": "Cogumelo ancião", "p": [
+		{"onde": "cogumelos", "txt": "Nasceu há trezentos anos debaixo de uma árvore. A árvore já morreu.", "cam": [130, 160], "ar": "esporos", "quem": [["b", "cogumelo", 370, 206, "parado", {}]]},
+		{"onde": "cogumelos", "txt": "Um dia, uns lenhadores sentaram-se à sombra dele para almoçar. Ele espirrou.", "cam": [150, 150], "ar": "esporos", "treme": 0.8, "treme_em": 2.0, "quem": [["b", "cogumelo", 330, 204, "ataca", {}], ["t", 5, "levas", 420, 210, "cansado", {"esp": true}], ["t", 5, "machados", 448, 206, "cansado", {"esp": true}]]},
+		{"onde": "cogumelos", "txt": "Acordaram três dias depois. Ele tinha-lhes guardado o almoço.", "cam": [150, 170], "ar": "esporos", "quem": [["b", "cogumelo", 340, 204, "parado", {}], ["t", 5, "levas", 424, 210, "corpo", {}], ["t", 5, "machados", 462, 208, "brada", {"esp": true}]]}]},
 	"magos": {"nome": "Círculo de magos", "p": [
 		{"onde": "torre", "txt": "Três aprendizes foram expulsos da mesma torre na mesma noite.", "cam": [100, 120], "ar": "pirilampos", "quem": [["b", "magos", 420, 206, "anda", {"vai": 9.0}]]},
 		{"onde": "torre", "txt": "Um pegou fogo à biblioteca e outro congelou o poço. O terceiro estava só a ver.", "cam": [120, 120], "ar": "faiscas", "arde": [310, 86], "quem": [["b", "magos", 436, 208, "parado", {"esp": true}]]},
@@ -208,6 +216,20 @@ func _pintar() -> void:
 			var fa := fposmod(_t * (0.9 + k % 4 * 0.2) + k * 0.37, 1.0)
 			var tm := roundf(7.0 * (1.0 - fa) + 1.0)
 			ci.draw_rect(Rect2((o + Vector2(sin(k * 4.1 + _t * 2.0) * 9.0, -fa * 30.0)).round(), Vector2(tm, tm)), [Color("ffe28a"), Color("f59a2e"), Color("d9481f"), Color("5a3a3a")][mini(3, int(fa * 4.0))])
+	if p.has("ovo"):
+		var oo := Vector2(p["ovo"][0], p["ovo"][1])
+		var ab := clampf((_t - 1.6) * 2.0, 0.0, 1.0)
+		for f0: Array in [[10.0, 13.0, "1c2438"], [9.0, 12.0, "b8c8dc"], [7.0, 10.0, "e8f0f8"]]:
+			for yy in range(-int(f0[1]), int(f0[1]) + 1):
+				var mw := roundf(float(f0[0]) * sqrt(maxf(0.0, 1.0 - pow(yy / float(f0[1]), 2.0))))
+				ci.draw_rect(Rect2(oo.x - mw + (-1.0 if f0[2] == "e8f0f8" else 0.0), oo.y + yy, mw * 2.0, 1), Color(String(f0[2])))
+		if ab > 0.0:
+			for q5 in 5:
+				ci.draw_rect(Rect2(oo + Vector2(-8 + q5 * 4, [-3, -6, -2, -6, -3][q5]), Vector2(4, 2)), Color("1c2438"))
+			ci.draw_rect(Rect2(oo + Vector2(-5, -6.0 - 9.0 * ab), Vector2(11, 9)), Color("1c2438"))
+			ci.draw_rect(Rect2(oo + Vector2(-4, -5.0 - 9.0 * ab), Vector2(9, 8)), Color("f4f8ff"))
+			ci.draw_rect(Rect2(oo + Vector2(4, -2.0 - 9.0 * ab), Vector2(5, 3)), Color("e09a2c"))
+			ci.draw_rect(Rect2(oo + Vector2(1, -4.0 - 9.0 * ab), Vector2(2, 2)), Color("1c2438"))
 	if p["onde"] == "fogueira":
 		_fogueira(ci, Vector2(320, 198))
 	var quem: Array = (p.get("quem", []) as Array).duplicate()
@@ -272,12 +294,14 @@ func _criatura(ci: CanvasItem, q: Array) -> void:
 			k = 6 if _t < 1.6 else (7 if _t < 2.3 else (8 if _t < 2.75 else (9 if _t < 3.4 else 0)))
 		"morto":
 			k = 11
+		"uiva":
+			k = 0 if _t < 1.6 else (10 if _t < 2.4 else 7)
 		"ergue":
 			k = 11 if _t < 0.7 else (10 if _t < 1.2 else (0 if _t < 2.0 else (7 if _t < 3.4 else int(_t * 1.6) & 1)))
 	var cor := Color(String(mais["cor"])) if mais.has("cor") else Color.WHITE
 	var esp: bool = mais.get("esp", false)
 	ci.draw_rect(Rect2(roundf(x) - 34.0, y - 2.0, 68, 5), Color(0.02, 0.02, 0.06, 0.32))
-	ci.draw_texture_rect_region(_im("colossos"), Rect2(roundf(x) - (116.0 if esp else 92.0), y - 148.0, -208.0 if esp else 208.0, 160.0), Rect2(k * 208, Colossos.linha(String(q[1])) * 160, 208, 160), cor)
+	ci.draw_texture_rect_region(_im("colossos"), Rect2(roundf(x) - (116.0 if esp else 92.0), y - 148.0, -208.0 if esp else 208.0, 160.0), Rect2(k * 208, (Colossos.ORDEM.size() if faz == "estatua" else Colossos.linha(String(q[1]))) * 160, 208, 160), cor)
 
 
 func _tropa(ci: CanvasItem, q: Array) -> void:
@@ -330,7 +354,7 @@ func _fogueira(ci: CanvasItem, o: Vector2) -> void:
 
 # ---------- o que anda no ar ----------
 
-const AR := {"neve": [70, "f4faff"], "nevao": [240, "f4faff"], "faiscas": [34, "ffb040"], "petalas": [36, "f8b4c4"], "areia": [60, "f6d494"], "po": [40, "d8bc94"], "vento": [16, "ffffff"], "pirilampos": [22, "d8ff8c"], "chuva": [190, "a8bccc"], "fumo": [26, "8a8088"]}
+const AR := {"neve": [70, "f4faff"], "nevao": [240, "f4faff"], "faiscas": [34, "ffb040"], "petalas": [36, "f8b4c4"], "areia": [60, "f6d494"], "po": [40, "d8bc94"], "vento": [16, "ffffff"], "pirilampos": [22, "d8ff8c"], "chuva": [190, "a8bccc"], "fumo": [26, "8a8088"], "esporos": [54, "f0d8ff"]}
 
 
 func _mexer_graos(p: Dictionary, delta: float) -> void:
@@ -358,6 +382,8 @@ func _mexer_graos(p: Dictionary, delta: float) -> void:
 				v = Vector2(sin(s) * 12.0, -9.0)
 			"vento":
 				v = Vector2(130.0 + g["g"] * 30.0, sin(_t + s) * 6.0)
+			"esporos":
+				v = Vector2(sin(_t * 0.8 + s) * 9.0, -7.0 - g["g"] * 3.0)
 			"pirilampos":
 				v = Vector2(sin(_t * 0.9 + s) * 10.0, cos(_t * 0.7 + s * 2.0) * 7.0)
 			"chuva":

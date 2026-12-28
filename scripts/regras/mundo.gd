@@ -41,6 +41,7 @@ const LUGARES := [
 	{"nome": "Mar dos Enforcados", "x": 9240.0, "y": 14340.0}, {"nome": "Mar da Aurora", "x": 18000.0, "y": 8520.0}, {"nome": "Golfo dos Grous", "x": 16920.0, "y": 4680.0},
 	{"nome": "Mar do Norte", "x": 9240.0, "y": 1560.0}, {"nome": "Vale do Corvo", "x": 3600.0, "y": 8760.0}, {"nome": "Estepe dos Cavalos", "x": 14640.0, "y": 6360.0},
 	{"nome": "Mar de Dunas", "x": 13920.0, "y": 11160.0}, {"nome": "Vale do Lótus", "x": 13800.0, "y": 4200.0}, {"nome": "Terra Queimada", "x": 6840.0, "y": 5400.0},
+	{"nome": "Mar do Caminho", "x": 19700.0, "y": 5700.0}, {"nome": "Mar do Fim", "x": 19300.0, "y": 12200.0}, {"nome": "Bosque Lilás", "x": 22700.0, "y": 4300.0}, {"nome": "Cinzas Frias", "x": 23900.0, "y": 7300.0}, {"nome": "Selva Funda", "x": 23700.0, "y": 11300.0}, {"nome": "Mata da Penumbra", "x": 22900.0, "y": 9560.0}, {"nome": "Ilhas de Coral", "x": 20300.0, "y": 8100.0},
 ]
 
 ## As rotas de comércio com nome. As caravanas e os navios andam por elas para lá e para cá.
@@ -57,6 +58,8 @@ const ROTAS := [
 	{"nome": "Rota dos Mármores", "mar": true, "lado": 3, "bem": "vinho", "por": ["Thalassa", "Costa Branca", "Porto Mirtos", "Serenna", "Cinzal"]},
 	{"nome": "Rota das Dunas", "mar": true, "lado": 7, "bem": "especiarias", "por": ["Serenna", "Porto Lanterna", "Tamareira", "Areal", "Duna Alta"]},
 	{"nome": "Rota do Oriente", "mar": true, "lado": 5, "bem": "seda", "por": ["Tsurugi", "Pescara", "Serenna", "Porto Lanterna"]},
+	{"nome": "Rota da Outra Margem", "mar": true, "lado": 5, "bem": "seda", "por": ["Tsurugi", "Porto dos Grous", "Nova Serenna", "Porto do Meio"]},
+	{"nome": "Rota da Prata", "mar": true, "lado": 7, "bem": "especiarias", "por": ["Porto do Meio", "Porto Serpente", "Areias de Prata", "Ilhéu do Farol", "Duna Alta"]},
 ]
 
 const VISAO := {"hoste": 430.0, "batedor": 560.0, "cidade": 620.0, "vila": 500.0, "aldeia": 330.0}
@@ -278,9 +281,9 @@ static func criar(sem: int, dificuldade: int = 1, quem: Dictionary = {}) -> Mund
 	for i in ROTAS.size():
 		for _k in 2 if i < 9 else 1:
 			m._novo_mercador(i)
-	for _k in 16:
+	for _k in 21:
 		m._novo_bando()
-	for _k in 6:
+	for _k in 8:
 		m._nova_frota()
 	m._ver(0.0)
 	Cidades.contas_do_comercio(m)
@@ -322,7 +325,7 @@ func para_dic() -> Dictionary:
 
 ## Refaz o mundo a partir do que foi guardado. Devolve null se o ficheiro não servir.
 static func de_dic(d: Dictionary) -> Mundo:
-	if int(d.get("versao", 0)) not in [5, 6, 7, 8, 9, 10, 11] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() != POVOACOES.size():
+	if int(d.get("versao", 0)) not in [5, 6, 7, 8, 9, 10, 11] or not d.has_all(["hostes", "pov", "rng", "batedores"]) or (d["pov"] as Array).size() > POVOACOES.size():
 		return null
 	if int(d["versao"]) == 11 and not d.has_all(_GUARDAR):
 		return null
@@ -338,9 +341,18 @@ static func de_dic(d: Dictionary) -> Mundo:
 		m.batedores.append(b)
 	for h: Dictionary in d["hostes"]:
 		m.hostes.append(Hoste.de_dic(h))
-	for i in m.pov.size():
+	# campanhas de antes da Outra Margem: o que já lá estava volta como estava, e a terra nova nasce por descobrir
+	for i in (d["pov"] as Array).size():
 		for k2: String in _POV:
 			m.pov[i][k2] = d["pov"][i][k2]
+	if m.explorado.size() != NX * NY:
+		var velho := m.explorado
+		var nx0 := velho.size() / NY
+		m.explorado = PackedByteArray()
+		m.explorado.resize(NX * NY)
+		for y in NY:
+			for x in mini(nx0, NX):
+				m.explorado[y * NX + x] = velho[y * nx0 + x]
 	for f in Cidades.minhas(m):
 		m._fixar(f)
 	Cidades.contas_do_comercio(m)
@@ -787,7 +799,14 @@ func encharcado(x: float, y: float) -> float:
 	return q
 
 
+## A Mata da Penumbra: a floresta assombrada da Outra Margem.
+static func na_penumbra(x: float, y: float) -> bool:
+	return TerrenoMundo.alem(x) and TerrenoMundo.regiao(x, y) == 5 and TerrenoMundo.costa(x, y) > -40.0
+
+
 func tempo_em(x: float, y: float) -> String:
+	if na_penumbra(x, y):
+		return "chuva" if sin(hora * VIDA * 0.09 + semente) > 0.86 else "nevoeiro"
 	var s := semente % 997 * 0.13
 	var t := hora * VIDA
 	var v := sin(x / 2100.0 - t * 0.071 + s) + sin(y / 1700.0 + t * 0.043 + s * 1.7) + sin((x + y) / 3300.0 - t * 0.029 + s * 0.6)
@@ -1071,6 +1090,7 @@ func _passo(dt: float) -> void:
 			Trabalhos.hora(self, eu0)
 			Estrada.hora(self, eu0)
 			Vidas.hora(self, eu0)
+			Covis.hora(self, eu0)
 			Veteranos.hora(self, eu0)
 			Torneio.hora(self, eu0)
 		_ef_vista = Saber.ef(self, "vista")
@@ -1775,6 +1795,10 @@ func depois_da_batalha(vencedor: int) -> void:
 		if Dragao.e_covil(self, eles):
 			hostes.erase(eles)
 			Dragao.depois(self, true, vida_dragao)
+			_limpar(eu)
+			return
+		if Covis.venceu(self, eles):
+			hostes.erase(eles)
 			_limpar(eu)
 			return
 		if Missoes.venceu(self, eles):

@@ -910,6 +910,8 @@ func _medalha_poder(p: Dictionary, k: int) -> Button:
 	var o := Poderes.ficha(id)
 	if Magia.e_um(id):
 		return _medalha_feitico(p, o, k)
+	if Especiais.e_um(id):
+		return _medalha_bicho(id, o, k)
 	var b := Ui._vazio("%s · F%d\n%s\n%s" % [Lingua.t(String(Herois.H[id]["nome"])), k + 1, Lingua.t(String(o["nome"])), Lingua.t(String(o["faz"]))], Vector2(68, 74))
 	b.pressed.connect(func() -> void: usar_poder(k))
 	var md := Ui.medalha(id)
@@ -954,6 +956,39 @@ func _medalha_feitico(p: Dictionary, o: Dictionary, k: int) -> Button:
 	return b
 
 
+## Onde está a cabeça de cada monstro no primeiro quadro dele.
+const CARAS := {"golem": Rect2(92, 2, 52, 52), "troll": Rect2(96, 34, 58, 58), "minotauro": Rect2(100, 0, 62, 62), "escorpiao": Rect2(98, 78, 66, 66), "leao": Rect2(92, 20, 78, 78), "grifo": Rect2(112, 26, 60, 60), "lobo": Rect2(96, 4, 62, 62), "cogumelo": Rect2(46, 38, 96, 96)}
+
+
+## O ataque especial de um monstro: a cara dele, com o tempo que falta para poder outra vez.
+func _medalha_bicho(id: String, o: Dictionary, k: int) -> Button:
+	var b := Ui._vazio("%s · F%d\n%s\n%s" % [Lingua.t(String(o["nome"])), k + 1, Lingua.t(String(o["faz"])), Lingua.t("Põe o rato em cima do inimigo e carrega na tecla. Pode repetir-se.")], Vector2(68, 74))
+	b.pressed.connect(func() -> void: usar_poder(k))
+	var q: Quadro = b.get_meta("q")
+	q.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var cor := Color(String(o["cor"]))
+	var ch := id.trim_prefix("esp_")
+	q.pintor = func(ci: Control) -> void:
+		var u := Especiais.de_quem(campo.b, id) if campo.b != null else null
+		var morto := u == null or u.estado != Unidade.OK
+		var falta := 1.0 if morto else Especiais.descanso(campo.b, u)
+		var ja := not morto and falta <= 0.0
+		var r := Rect2(5, 11, 58, 58)
+		var pulsa := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0)
+		ci.draw_rect(r.grow(3.0), Color("120e14"))
+		ci.draw_rect(r.grow(2.0), cor.lerp(Color.WHITE, pulsa * 0.5) if ja else Color("5a4a3a"))
+		ci.draw_rect(r, cor.darkened(0.74))
+		ci.draw_texture_rect_region(Mapa.tex("colossos"), r, Rect2(Vector2(0, Colossos.linha(ch) * 160) + (CARAS[ch] as Rect2).position, (CARAS[ch] as Rect2).size), Color(0.42, 0.42, 0.48) if not ja else (Color(1.15, 1.15, 1.1) if b.is_hovered() else Color.WHITE))
+		if not morto and falta > 0.0:
+			ci.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * falta)), Color(0.03, 0.03, 0.07, 0.55))
+			var s := str(ceili(u.esp_prox - campo.b.tempo))
+			ci.draw_string_outline(Tema.texto_forte, Vector2(5, 48), s, HORIZONTAL_ALIGNMENT_CENTER, 58, 22, 6, Color("120a08"))
+			ci.draw_string(Tema.texto_forte, Vector2(5, 48), s, HORIZONTAL_ALIGNMENT_CENTER, 58, 22, Color("fff0cc"))
+		ci.draw_string_outline(Tema.texto_forte, Vector2(2, 14), _tecla(k), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color("120a08"))
+		ci.draw_string(Tema.texto_forte, Vector2(2, 14), _tecla(k), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("fff0cc"))
+	return b
+
+
 func usar_poder(k: int) -> void:
 	var b := campo.b
 	if k >= b.poderes.size() or int(b.poderes[k]["vezes"]) <= 0:
@@ -964,10 +999,16 @@ func usar_poder(k: int) -> void:
 	var alvo: Unidade = b.unidades[campo.hover] if campo.hover >= 0 else null
 	var id := String(b.poderes[k]["id"])
 	if Poderes.usar(b, b.poderes[k], alvo, campo.ecra_para_mundo(campo.get_viewport().get_mouse_position())):
+		if Especiais.e_um(id):
+			_registar_ordem("%s: %s" % [Lingua.t(Tipos.de(id.trim_prefix("esp_")).nome), Lingua.t(String(Especiais.ficha(id)["nome"]))])
+			return
 		if Magia.e_um(id):
 			_registar_ordem("%s: %s" % [Lingua.t("Magos"), Lingua.t(String(Magia.F[id]["nome"]))])
 			return
 		_registar_ordem("%s: %s" % [Lingua.t(String(Herois.H[id]["nome"])), Lingua.t(String(Poderes.P[id]["nome"]))])
+	elif Especiais.e_um(id):
+		var ub := Especiais.de_quem(b, id)
+		_avisar(Lingua.t("Já não pode lutar.") if ub == null or ub.estado != Unidade.OK else (Lingua.t("Ainda está a descansar.") if not Especiais.pronto(b, ub) else Lingua.t("Não há ninguém ao alcance.")))
 	else:
 		_avisar(Lingua.t("Agora não há em quem o usar."))
 
@@ -1005,7 +1046,7 @@ func _process(delta: float) -> void:
 		var u := b.unidades[campo.hover]
 		if u.estado != Unidade.FORA:
 			mostra_dica = true
-			var txt := Lingua.t("%s · %d homens · %s") % [u.nome, u.homens, b.palavra_moral(u)]
+			var txt := Lingua.t("%s · %d homens · %s") % [u.nome, u.homens, b.palavra_moral(u)] if not u.tipo.colosso else Lingua.t("%s · vida: %d de %d") % [u.nome, u.homens, u.homens_max]
 			if u.lado == 1:
 				txt = Lingua.t("%s · cerca de %d · %s") % [u.nome, roundi(u.homens / 10.0) * 10, b.palavra_moral(u)]
 			_dica_txt.text = txt

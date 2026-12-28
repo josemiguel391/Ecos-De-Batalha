@@ -1513,7 +1513,7 @@ func _corpo_a_corpo(dt: float) -> void:
 
 ## Tira homens a uma unidade e a moral que isso lhe custa. "causa": "corpo", "carga" ou "flechas".
 func _baixas(u: Unidade, quantas: float, zona: int, autor: Unidade, causa: String) -> void:
-	if quantas <= 0.0 or u.estado == Unidade.FORA:
+	if quantas <= 0.0 or u.estado == Unidade.FORA or u.fora_ate > tempo:
 		return
 	u.baixas_acum += quantas
 	if u.estado == Unidade.OK:

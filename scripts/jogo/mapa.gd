@@ -541,11 +541,18 @@ static func _acaso(x: int, y: int, s: int) -> float:
 
 
 const COPAS := [0, 4, 5, 3, 2, 1, 3, 0]
+const COPAS_ALEM := [7, 4, 8, 8, 6, 9, 7, 10]      ## na Outra Margem
+
+
+static func copa_de(rg: int, x: float) -> int:
+	return COPAS_ALEM[rg] if TerrenoMundo.alem(x) else COPAS[rg]
 
 
 ## O que se encontra pelo chão de cada região (índices de miudezas em pecas.c).
 const MIUDOS := [[0, 0, 1, 2, 3, 4, 4, 17, 18, 19, 20, 21, 22], [5, 6, 6, 6, 2, 9, 22], [7, 7, 8, 8, 9, 12], [10, 10, 11, 12, 9, 13, 4, 18], [0, 1, 14, 15, 15, 16, 4, 3],
 	[13, 13, 0, 4, 22, 17, 21, 20], [16, 16, 0, 1, 4, 2], [13, 13, 4, 12, 22, 23, 19, 9]]
+## O que há pelo chão na Outra Margem. O Bosque Lilás e as ilhas têm mais do que os outros.
+const MIUDOS_ALEM := [[0, 1, 2, 3, 14, 15, 16, 22], [5, 6, 6, 6, 2, 9, 22], [7, 7, 8, 9, 12, 2], [10, 11, 12, 9, 22, 23, 19], [14, 15, 15, 15, 16, 16, 4], [2, 9, 12, 14, 22, 23, 7], [16, 16, 0, 1, 4, 2], [23, 23, 22, 19, 9, 20, 13]]
 
 
 var _campos_aqui: Array[Vector4] = []      ## os campos perto do pedaço que se está a pintar
@@ -608,6 +615,11 @@ func _pintar_sombras(ci: CanvasItem, f: Dictionary) -> void:
 func _coisas_de(f: Dictionary) -> Array:
 	if not f.get("feitas", false):
 		f["coisas"] = _juntar_coisas(f["k"])
+		var lts: Array[Vector2] = []
+		for c: Dictionary in f["coisas"]:
+			if c.get("copa", 0) == 9 and c["col"] == 1:
+				lts.append(_p(c["x"], c.get("yy", c["y"])) + Vector2(-14, -25))
+		f["lanternas"] = lts
 		f["feitas"] = true
 	return f["coisas"]
 
@@ -639,7 +651,7 @@ func _juntar_coisas(k: Vector2i) -> Array[Dictionary]:
 				continue                 # uma clareira aberta à enxada
 			if s > (0.90 if mata else 0.014):
 				if s > 0.955 and s < 0.985 and not mata:
-					var mi: Array = MIUDOS[TerrenoMundo.regiao(x, y)]
+					var mi: Array = (MIUDOS_ALEM if TerrenoMundo.alem(x) else MIUDOS)[TerrenoMundo.regiao(x, y)]
 					var qual := int(mi[int(_acaso(gx, gy, 8) * (mi.size() - 0.01))])
 					if TerrenoMundo.costa(x, y) > 34.0 and TerrenoMundo.rio_em(x, y) < -16 and TerrenoMundo.marcas(x, y) & (TerrenoMundo.ESTRADA | TerrenoMundo.SERRA) == 0 and m.povoacao_em(x, y, 110.0) < 0 and not _num_campo(x, y):
 						coisas.append({"y": y, "x": x, "yy": y, "pc": Pecas.MIUDOS + qual})
@@ -650,13 +662,21 @@ func _juntar_coisas(k: Vector2i) -> Array[Dictionary]:
 			if not mata and (TerrenoMundo.costa(x, y) < 40.0 or TerrenoMundo.rio_em(x, y) > -20 or TerrenoMundo.marcas(x, y) & (TerrenoMundo.ESTRADA | TerrenoMundo.SERRA) or m.povoacao_em(x, y, 150.0) >= 0 or _num_campo(x, y)):
 				continue
 			var rg := TerrenoMundo.regiao(x, y)
-			var copa: int = COPAS[rg]
-			if rg == 4 and sin(x / 410.0 + 1.3) + sin(y / 330.0 + 0.7) + sin((x + y) / 270.0) < 0.1:
+			var copa := copa_de(rg, x)
+			var la := TerrenoMundo.alem(x)
+			if la and rg == 4 and _acaso(gx, gy, 10) < 0.22:
+				copa = 7
+			elif la and rg == 0 and _acaso(gx, gy, 10) < 0.10:
+				copa = 6
+			elif not la and rg == 4 and sin(x / 410.0 + 1.3) + sin(y / 330.0 + 0.7) + sin((x + y) / 270.0) < 0.1:
 				copa = 0
-			if _inv > 0 and rg in [0, 4, 5, 7] and _acaso(gx, gy, 9) < _inv * 0.27:
+			if _inv > 0 and not la and rg in [0, 4, 5, 7] and _acaso(gx, gy, 9) < _inv * 0.27:
 				coisas.append({"y": y, "x": x, "copa": 4, "col": int(_acaso(gx, gy, 6) * 2.99)})
 			elif copa > 0 and (rg in [1, 2, 3, 6] or _acaso(gx, gy, 4) < 0.85):
-				coisas.append({"y": y, "x": x, "copa": copa, "col": int(_acaso(gx, gy, 6) * 2.99)})
+				var cl := int(_acaso(gx, gy, 6) * 2.99)
+				if copa == 9:
+					cl = 1 if _acaso(gx, gy, 6) < 0.09 else (0 if _acaso(gx, gy, 6) < 0.55 else 2)      # só algumas têm lanterna
+				coisas.append({"y": y, "x": x, "copa": copa, "col": cl})
 			else:
 				var q := _acaso(gx, gy, 7)
 				var n := int(_acaso(gx, gy, 6) * 2.99)
@@ -695,8 +715,9 @@ func _juntar_coisas(k: Vector2i) -> Array[Dictionary]:
 		var rgc := TerrenoMundo.regiao(p["x"], p["y"])
 		for v: Vector2 in pl["arv"]:
 			var t := {"y": float(p["y"]) + v.y, "x": float(p["x"]) + v.x}
-			if COPAS[rgc] > 0:
-				t["copa"] = COPAS[rgc]
+			var cpc := copa_de(rgc, p["x"])
+			if cpc > 0:
+				t["copa"] = cpc
 				t["col"] = int(_acaso(int(v.x), int(v.y), 6) * 2.99)
 			else:
 				t["peca"] = "arvore_%d" % int(_acaso(int(v.x), int(v.y), 6) * 5.99)
@@ -971,11 +992,14 @@ func _process(delta: float) -> void:
 		_bruma_mundo.size = qm.size
 	# com o tempo a correr depressa, o dia e a noite notam-se menos, para o ecrã não andar a piscar
 	_forca_noite = lerpf(_forca_noite, 0.35 if velocidade > 4.0 and not pausa else (0.7 if velocidade > 2.0 else 0.85), 1.0 - exp(-3.0 * delta))
-	_mundo.modulate = Color.WHITE.lerp(cor_da_hora(m.hora_do_dia()), _forca_noite)
+	# na Mata da Penumbra nunca chega a ser dia
+	_penumbra = move_toward(_penumbra, 1.0 if not mundo_todo and Mundo.na_penumbra(centro.x, centro.y / KY) else 0.0, delta * 0.7)
+	_mundo.modulate = Color.WHITE.lerp(cor_da_hora(m.hora_do_dia()), _forca_noite).lerp(Color(0.50, 0.60, 0.74), _penumbra * 0.75)
 	var faz := ceu_forcado if ceu_forcado != "" else m.tempo_em(centro.x, centro.y / KY)
+	_ceu.cheio = 1.0 - 0.70 * _penumbra
 	_ceu.atualizar("limpo" if mundo_todo else faz, zoom, _tl, delta)
 	_luzes.position = _mundo.position
-	var no := noite(m.hora_do_dia()) * _forca_noite
+	var no := maxf(noite(m.hora_do_dia()) * _forca_noite, _penumbra * 0.62)
 	_agua.visible = Opcoes.efeitos
 	var ma := _agua.material as ShaderMaterial
 	ma.set_shader_parameter("t", _t)
@@ -985,7 +1009,9 @@ func _process(delta: float) -> void:
 	_neve = move_toward(_neve, Vida.inverno(m), delta * 0.2)
 	ma.set_shader_parameter("erupcao", _lava)
 	_inv = roundi(_neve * 3.0)
-	_olhar.atualizar(TerrenoMundo.regiao(centro.x, centro.y / KY), faz, no, delta, TerrenoMundo.costa(centro.x, centro.y / KY) < -60.0, m.hora_do_dia())
+	_olhar.atualizar(TerrenoMundo.regiao(centro.x, centro.y / KY) + (8 if TerrenoMundo.alem(centro.x) else 0), faz, no, delta, TerrenoMundo.costa(centro.x, centro.y / KY) < -60.0, m.hora_do_dia())
+	if _penumbra > 0.0:
+		_olhar.mt.set_shader_parameter("brilho", lerpf(lerpf(0.34, 0.95, no), 0.34, _penumbra))
 	_agua_no_chao = move_toward(_agua_no_chao, 1.0 if faz in ["chuva", "trovoada"] else 0.0, delta * (0.10 if faz in ["chuva", "trovoada"] else 0.03))
 	if absf(_agua_no_chao * 2.0 - _molha) > 0.75:
 		_molha = roundi(_agua_no_chao * 2.0)
@@ -996,13 +1022,15 @@ func _process(delta: float) -> void:
 	_sobre.queue_redraw()
 
 
-const MINI := Vector2i(224, 168)
+const MINI := Vector2i(256, 144)
 var _korvath := -1
 var ceu_forcado := ""                    ## só para as fotografias: que tempo mostrar
 var painel: PainelMapa                   ## para saber onde ficam as histórias em curso
 var _treme := 0.0                        ## segundos de terramoto que faltam
 var _sismo_visto := -INF
 var _lava := 0.0
+var _esporos := 0.0
+var _penumbra := 0.0                      ## 1 quando se está na mata onde nunca é dia
 var _neve := 0.0
 var _agua_no_chao := 0.0                  ## chove há quanto: enche as poças
 var _molha := 0                           ## quanto está pintado no chão, de 0 a 2
@@ -1045,7 +1073,7 @@ func _pintar_nuvens(ci: CanvasItem) -> void:
 func _pintar_luzes(ci: CanvasItem) -> void:
 	if m == null:
 		return
-	var n := noite(m.hora_do_dia()) * _forca_noite
+	var n := maxf(noite(m.hora_do_dia()) * _forca_noite, _penumbra * 0.75)
 	for bo in _bombas:
 		_clarao(ci, bo["p"], 11.0, 0.8)
 	if _lava > 0.02 and not _vista_longe_do_monte():
@@ -1088,9 +1116,42 @@ func _pintar_luzes(ci: CanvasItem) -> void:
 					_clarao(ci, a7 + Vector2(0, -150), 120.0, 0.12 * n)
 				elif sr["m"] == "vulcao":
 					_clarao(ci, a7 + Vector2(0, -95), 100.0, 0.5 * n * (0.85 + 0.15 * sin(_t * 3.0)))
+	# as lanternas penduradas nas árvores da Mata da Penumbra, e os pirilampos
+	if _penumbra > 0.02:
+		for f: Dictionary in _fornos:
+			for la: Vector2 in f.get("lanternas", []):
+				if vis.has_point(la):
+					_clarao(ci, la, 34.0, 0.34 * _penumbra * (0.88 + 0.12 * sin(_t * 6.0 + la.x)))
+					_clarao(ci, la, 7.0, 0.42 * _penumbra)
+		for i8 in 26:
+			var pb := _bolha(i8, 7.0, 0.32)
+			var fo := maxf(0.0, sin(_t * (0.9 + 0.1 * (i8 % 5)) + i8 * 1.7))
+			ci.draw_texture_rect(_halo, Rect2((pb - Vector2(6, 6)).round(), Vector2(12, 12)), false, Color(0.55, 1.0, 0.45, 0.55 * fo * _penumbra))
 	for h in m.hostes:
 		if h.a_vista:
 			_clarao(ci, _p(h.x, h.y) + Vector2(0, -6), 34.0, 0.34 * n * (0.9 + 0.1 * sin(_t * 9.0 + h.id)))
+
+
+## Uma coisinha a pairar no ar, sempre à volta do que se está a ver.
+func _bolha(i: int, sobe: float, vira: float) -> Vector2:
+	var sx := _acaso(i, 3, 40) * 700.0 + sin(_t * vira + i * 2.1) * 26.0
+	var sy := _acaso(i, 7, 41) * 460.0 - _t * sobe * (0.6 + 0.6 * _acaso(i, 5, 42)) + sin(_t * vira * 1.7 + i) * 9.0
+	return _canto + Vector2(fposmod(sx - _canto.x, maxf(_vis_tam.x, 1.0)), fposmod(sy - _canto.y, maxf(_vis_tam.y, 1.0)))
+
+
+## Os esporos do Bosque Lilás e as pétalas das ilhas de coral.
+func _pintar_ar(ci: CanvasItem) -> void:
+	if not TerrenoMundo.alem(centro.x) or mundo_todo:
+		return
+	var rg := TerrenoMundo.regiao(centro.x, centro.y / KY)
+	_esporos = move_toward(_esporos, 1.0 if rg == 4 else 0.0, 0.01)
+	if _esporos <= 0.01:
+		return
+	for i in 70:
+		var p := _bolha(i, 5.0, 0.5).round()
+		var g := 2.0 if i % 5 == 0 else 1.0
+		var br := 0.45 + 0.4 * sin(_t * 1.4 + i * 1.3)
+		ci.draw_rect(Rect2(p, Vector2(g, g)), Color([Color("f4d8ff"), Color("d6ff9c"), Color("ffc8ec")][i % 3], br * _esporos))
 
 
 func _vista_longe_do_monte() -> bool:
@@ -1404,6 +1465,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		if not hv.a_vista and hv.visto_h > -900.0 and m.hora - hv.visto_h < 72.0:
 			var pv := _p(hv.visto.x, hv.visto.y).round()
 			ci.draw_texture_rect_region(atlas, Rect2(pv.x - 24, pv.y - 5, 48, 12), Figuras.pecas["anel_c"]["r"], Color(1.0, 0.55, 0.45, 0.35))
+	_pintar_covis(ci)
 	# o que anda, de trás para a frente; o que passa por trás de uma serra ou da capital fica tapado
 	var ordem: Array[Dictionary] = []
 	for h in m.hostes:
@@ -1476,6 +1538,7 @@ func _pintar_vivos(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(pa, Vector2(1, 1)), cb)
 		ci.draw_rect(Rect2(pa + Vector2(-2, -1 if bate == 0 else (0 if bate == 1 else 1)), Vector2(2, 1)), cb)
 		ci.draw_rect(Rect2(pa + Vector2(1, -1 if bate == 0 else (0 if bate == 1 else 1)), Vector2(2, 1)), cb)
+	_pintar_ar(ci)
 	_pintar_dragao(ci)
 	# fumo das aldeias saqueadas
 	for f in _fumos:
@@ -1585,6 +1648,23 @@ func _pintar_moinho(ci: CanvasItem, w: Vector2) -> void:
 				for l in range(1, 4):
 					ci.draw_rect(Rect2((eixo + u * r + v * l).round(), Vector2.ONE), Color("f3ead2") if r % 4 != 0 else Color("b48c5d"))
 	ci.draw_rect(Rect2(eixo - Vector2(1, 1), Vector2(2, 2)), Color("2c1f21"))
+
+
+## As criaturas nos covis: vêem-se de longe, quando já se passou por ali.
+func _pintar_covis(ci: CanvasItem) -> void:
+	for k in Covis.C.size():
+		var o := Covis.onde(m, k)
+		var p := _p(o.x, o.y)
+		if not Covis.vivo(m, k) or not Rect2(_canto, _vis_tam).grow(90.0).has_point(p) or not m.conhecido(o.x, o.y):
+			continue
+		var e := 0.46
+		var esp := m.jogador() != null and m.jogador().x < o.x
+		var qd := (int(_t * 1.5) + k) & 1
+		ci.draw_texture_rect_region(Figuras.atlas, Rect2(p.x - 22, p.y - 5, 44, 11), Figuras.pecas["sombra_c"]["r"], Color(0, 0, 0, 0.45))
+		for q in 3:
+			ci.draw_rect(Rect2((p + Vector2([-30, 26, 34][q], [2, 6, -1][q])).round(), Vector2(5, 1)), Color("e8dcc0"))
+			ci.draw_rect(Rect2((p + Vector2([-29, 27, 35][q], [1, 5, -2][q])).round(), Vector2(1, 3)), Color("e8dcc0"))
+		ci.draw_texture_rect_region(tex("colossos"), Rect2(p.x - (116.0 if esp else 92.0) * e, p.y - 148.0 * e, (-208.0 if esp else 208.0) * e, 160.0 * e), Rect2(qd * 208, Colossos.linha(Covis.C[k]["b"]) * 160, 208, 160))
 
 
 func _pintar_hoste(ci: CanvasItem, atlas: Texture2D, h: Hoste) -> void:

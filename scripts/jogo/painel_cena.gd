@@ -79,6 +79,8 @@ func _refazer(m: Mundo) -> void:
 			v = _com_vet(q)
 		elif q.has("heroi"):
 			v = _com_heroi(q)
+		elif q.has("bicho"):
+			v = _com_bicho(m, q)
 		elif q.has("lugar"):
 			v = _com_lugar(q)
 		elif q.get("herdar", false):
@@ -111,6 +113,32 @@ func _com_heroi(q: Dictionary) -> VBoxContainer:
 	l.add_child(v)
 	v.add_child(Ui.texto(String(q["nome"]), 23, Tema.CARMIM_TINTA, Tema.pixel))
 	v.add_child(Ui.par(String(q["fala"]), 18, Tema.OSSO, 560.0))
+	return v
+
+
+## Uma criatura no covil dela.
+const LUGAR_DE := {"golem": "forja", "troll": "neve", "minotauro": "labirinto", "escorpiao": "deserto", "leao": "templo", "grifo": "falesia", "lobo": "penumbra", "cogumelo": "cogumelos"}
+
+
+func _com_bicho(m: Mundo, q: Dictionary) -> VBoxContainer:
+	var b := String(q["bicho"])
+	var d := Quadro.new()
+	d.custom_minimum_size = Vector2(780, 300)
+	d.clip_contents = true
+	d.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var deitado: bool = m.cena["p"] == "venceu"
+	d.pintor = func(ci: Control) -> void:
+		var lg: String = LUGAR_DE[b]
+		pintar_lugar(ci, lg, Rect2(0, 0, 780, 300), 2.0, 0.5)
+		var qd := 11 if deitado else int(Time.get_ticks_msec() / 620.0) & 1
+		ci.draw_rect(Rect2(320, 268, 150, 9), Color(0.02, 0.02, 0.06, 0.35))
+		ci.draw_texture_rect_region(Conto._im("colossos"), Rect2(390 - 184, 274 - 296, 416, 320), Rect2(qd * 208, Colossos.linha(b) * 160, 208, 160))
+	_corpo.add_child(d)
+	_mexe = d
+	var v := Ui.coluna(6)
+	_corpo.add_child(v)
+	v.add_child(Ui.texto(String(q["nome"]), 23, Tema.CARMIM_TINTA, Tema.pixel))
+	v.add_child(Ui.par(String(q["fala"]), 18, Tema.OSSO, 772.0))
 	return v
 
 
