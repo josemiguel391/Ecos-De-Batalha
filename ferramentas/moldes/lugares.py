@@ -372,6 +372,145 @@ def coral():
     p = Folha(); m = yy > 214 + (linha1(30, 40) - .5) * 9; p.por(m, hx('c08c80')); p.por(m & (ruido(31, 20, 5) > .6), hx('d8a898')); return f, p
 
 
-L = dict(penumbra=penumbra, cogumelos=cogumelos, coral=coral, forja=forja, neve=neve, labirinto=labirinto, deserto=deserto, templo=templo, falesia=falesia, oficina=oficina, torre=torre, campo=campo, aldeia=aldeia, estrada=estrada, fogueira=fogueira)
+def salao():
+    """A sala do trono: colunas, vitrais e um tapete comprido."""
+    f = Folha(); f.por(yy >= 0, hx('3c3448')); u = ruido(3, 34, 12); f.por(u > .62, hx('463c54')); f.por(u < .28, hx('342c40'))
+    for y in range(10, 160, 16):
+        f.ret(0, y, W, 1, hx('2c2438'))
+        for x in range((y // 16 % 2) * 18, W, 36): f.ret(x, y, 1, 16, hx('2c2438'))
+    for x, c in ((92, '3c6cb0 6ca0dc c8e4fc'), (204, 'a03c44 dc6c5c fcc8a0'), (436, '3c8460 6cbc84 d0f4c4'), (548, '8c5ca8 b88cd0 ecd0fc')):     # vitrais
+        C = pal(c); m = f.poli([(x - 21, 128), (x - 21, 58), (x - 12, 38), (x, 28), (x + 12, 38), (x + 21, 58), (x + 21, 128)], hx('1c1624')); m = f.poli([(x - 17, 124), (x - 17, 60), (x - 9, 43), (x, 34), (x + 9, 43), (x + 17, 60), (x + 17, 124)], C[1]); v = ((xx - x + 200) // 9 + (yy // 11)).astype(int) % 3
+        for k in range(3): f.por(m & (v == k), C[k])
+        f.por(m & (((xx - x + 200) % 9 < 1) | (yy % 11 < 1)), hx('1c1624')); f.disco(x, 72, 9, hx('f4cc5c')); f.disco(x, 72, 6, C[0]); f.risca(m, hx('6c5c74'))
+        b = f.poli([(x - 17, 124), (x + 17, 124), (x + 66, 224), (x + 10, 224)]); f.a[b, :3] = (f.a[b, :3] * .86 + np.array(C[2]) * .14).astype(np.uint8)
+    f.por(yy > 160, hx('5c5060')); f.por((yy > 160) & (((xx + yy * .9) // 26).astype(int) + ((yy - 160) // 13).astype(int) & 1 == 0), hx('6c6070')); f.por((yy > 160) & (yy < 162), hx('887c8c'))
+    f.poli([(276, 160), (364, 160), (430, 224), (210, 224)], hx('8c2430')); f.poli([(284, 160), (356, 160), (416, 224), (224, 224)], hx('b03440')); 
+    for a, b in (((279, 160), (215, 224)), ((361, 160), (425, 224))): f.fio(*a, *b, 1.1, hx('e4b44c'))
+    for q, (w, y) in enumerate(((66, 168), (56, 160), (46, 152))): f.ret(320 - w, y, w * 2, 9, hx(['6c6070', '7c7080', '8c8090'][q])); f.ret(320 - w, y, w * 2, 2, hx('b0a4b0'))
+    m = f.poli([(292, 152), (292, 82), (302, 68), (320, 56), (338, 68), (348, 82), (348, 152)], hx('a8742c')); f.por(m & (xx > 334), hx('7c4c20')); f.poli([(299, 128), (299, 86), (308, 76), (320, 68), (332, 76), (341, 86), (341, 128)], hx('8c2430')); f.risca(m); f.disco(320, 60, 5, hx('fce08c'))      # o trono
+    for x in (288, 340): f.ret(x, 116, 12, 36, hx('c89038')); f.ret(x + 8, 116, 4, 36, hx('8c5824')); f.disco(x + 6, 114, 6, hx('fce08c'))
+    f.ret(298, 128, 44, 10, hx('c8505c'))
+    for x in (22, 148, 262, 378, 492, 610):              # colunas e estandartes
+        f.ret(x - 11, 0, 22, 162, hx('80748c')); f.ret(x - 11, 0, 5, 162, hx('a498ac')); f.ret(x + 5, 0, 6, 162, hx('584c64')); f.ret(x - 15, 152, 30, 12, hx('94889c')); f.ret(x - 15, 162, 30, 2, hx('443a50')); f.ret(x - 15, 12, 30, 8, hx('94889c'))
+    for x, c in ((148, '2c4c94 4c78c8'), (492, '2c4c94 4c78c8')): C = pal(c); m = f.poli([(x - 9, 24), (x + 9, 24), (x + 9, 86), (x, 76), (x - 9, 86)], C[1]); f.por(m & (xx > x + 3), C[0]); f.disco(x, 46, 5, hx('f4cc5c')); f.risca(m)
+    p = Folha(); [p.ret(x, 0, 30, H, hx('1c1626')) or p.ret(x + (24 if x < 300 else 0), 0, 6, H, hx('302840')) for x in (-6, 618)]; return f, p
+
+
+def mercado():
+    """Um cais com tendas, caixotes e navios ao fundo."""
+    f = Folha(); ceu(f, '4c78b0 7ca8cc b0d0d8 e8dcc0 fcd8a8', 130); nuvem(f, 150, 46, 170, 'c0ccd4 e8ece4 fffcf0', 3); nuvem(f, 470, 34, 210, 'c0ccd4 e8ece4 fffcf0', 5); f.por(yy > 118, hx('3c80a0')); f.por((yy > 118) & (ruido(5, 40, 2.4) > .60), hx('6cb0c0'))
+    for x, s, c in ((90, 1., 'e4dcc4'), (300, .8, 'dc9c7c'), (560, 1.1, 'e4dcc4')):         # navios
+        m = f.poli([(x - 46 * s, 116), (x + 48 * s, 116), (x + 36 * s, 134), (x - 34 * s, 134)], hx('6c4630')); f.ret(x - 44 * s, 118, 88 * s, 3, hx('94643c')); f.risca(m)
+        for d, h in ((-16, 74), (18, 60)): f.fio(x + d * s, 116, x + d * s, 116 - h * s, 1.2, hx('4c3424')); m = f.poli([(x + d * s - 13 * s, 116 - h * s * .9), (x + d * s + 13 * s, 116 - h * s * .9), (x + d * s + 17 * s, 116 - h * s * .3), (x + d * s - 9 * s, 116 - h * s * .3)], hx(c)); f.por(m & (xx > x + d * s + 7 * s), hx('b0947c')); f.risca(m)
+    f.por(yy > 146, hx('94785c')); 
+    for y in range(146, 224, 11):
+        f.ret(0, y, W, 1.4, hx('5c4434'))
+        for x in range((y * 7) % 60, W, 92): f.ret(x, y, 1.4, 11, hx('5c4434'))
+    f.por((yy > 146) & (ruido(9, 60, 4) > .64), hx('a88c6c')); f.ret(0, 145, W, 2.4, hx('c4a884'))
+    def tenda(x, l, c):
+        C = pal(c); [f.ret(x + d, 104, 3, 78, hx('6c4630')) for d in (-l / 2, l / 2 - 3)]; f.ret(x - l / 2 + 4, 116, l - 8, 48, hx('4c3828')); m = f.ret(x - l / 2 - 2, 152, l + 4, 30, hx('8c603c')); f.ret(x - l / 2 - 2, 152, l + 4, 4, hx('bc8c58')); f.ret(x - l / 2 - 2, 180, l + 4, 2, hx('4c3424'))
+        for k in range(8): X = x - l / 2 - 8 + k * (l + 16) / 8; w = (l + 16) / 8; m = f.poli([(X + 5 - k, 84), (X + w + 4 - k, 84), (X + w, 112), (X + w / 2, 118), (X, 112)], C[k % 2]); 
+        f.fio(x - l / 2 - 8, 112, x + l / 2 + 8, 112, .6, hx('4c2c24'))
+    tenda(170, 96, 'c84444 f4e4c4'); tenda(420, 104, '3c7c74 f4e4c4')
+    for x0, cs in ((130, 'e08c2c f0b048'), (152, '8cb044 b4d468'), (176, 'c83c3c ec6c58'), (198, '7c4c94 a878bc'), (376, 'e4d4ac fcf4d8'), (400, 'c87c3c e4a45c'), (426, 'c83c3c ec6c58'), (450, 'e4c04c fce488')):
+        C = pal(cs)
+        for k in range(9): f.disco(x0 + (k % 5) * 4, 151 - (k // 5) * 4, 2.8, C[k % 2])
+    for x, y, q in ((60, 188, 24), (84, 190, 18), (68, 165, 17), (292, 182, 18), (520, 186, 26), (548, 190, 18), (526, 161, 18)):
+        m = (xx > x - q / 2) & (xx < x + q / 2) & (yy > y - q) & (yy < y); f.por(m, hx('a87c4c')); f.por(m & (xx > x + q * .28), hx('80583a')); f.por(m & (yy < y - q + 3), hx('cca46c')); f.fio(x - q / 2 + 2, y - 2, x + q / 2 - 3, y - q + 4, 1, hx('6c4630')); f.risca(m)
+    for x, y in ((232, 188), (250, 192), (600, 192)): m = f.disco(x, y - 12, 9, hx('94643c'), 13); f.por(m & (xx > x + 3), hx('6c4630')); f.ret(x - 9, y - 18, 18, 2, hx('4c4850')); f.ret(x - 9, y - 8, 18, 2, hx('4c4850')); f.risca(m)
+    p = Folha(); m = yy > 215; p.por(m, hx('2c1e1c')); p.ret(0, 214, W, 2, hx('5c4030')); [p.ret(x, 176, 9, 48, hx('2c1e1c')) or p.ret(x - 2, 172, 13, 5, hx('3c2a24')) for x in (24, 610)]
+    for q in range(400): t = q / 399; X = 30 + t * 582; p.disco(X, 182 + 26 * (1 - (2 * t - 1)**2), 1.6, hx('4c3828'))
+    return f, p
+
+
+def biblioteca():
+    """Dentro da torre: livros até ao teto e a porta do fundo."""
+    f = Folha(); f.por(yy >= 0, hx('2c2438')); f.por(ruido(3, 30, 14) > .6, hx('342c44')); r = np.random.default_rng(5)
+    for X in (12, 138, 408, 532):
+        f.ret(X - 5, 4, 112, 164, hx('4c3024')); f.ret(X - 5, 4, 4, 164, hx('7c5234')); f.ret(X, 8, 102, 156, hx('1c1420'))
+        for y in range(34, 168, 26):
+            x = X + 1
+            while x < X + 97:
+                w = r.integers(3, 8); h = r.integers(14, 23)
+                if r.random() < .9: c = hx(['8c3438', '3c5c8c', '4c7c54', 'a87c3c', '6c4c84', 'b0a080', '3c4454'][r.integers(7)]); f.ret(x, y - h, w, h, c); f.ret(x, y - h, 1, h, tuple(min(255, int(k * 1.35)) for k in c)); f.ret(x + 1, y - h + 4, w - 1, 2, hx('e4c06c'))
+                x += w + 1
+            f.ret(X - 2, y, 106, 4, hx('7c5234')); f.ret(X - 2, y + 3, 106, 1, hx('3c241c'))
+    m = f.poli([(286, 164), (286, 70), (298, 48), (320, 38), (342, 48), (354, 70), (354, 164)], hx('6c6478')); f.risca(m); f.poli([(294, 164), (294, 74), (304, 55), (320, 47), (336, 55), (346, 74), (346, 164)], hx('141020')); m = f.poli([(296, 164), (296, 76), (306, 58), (320, 50), (334, 58), (344, 76), (344, 164)], hx('5c3a2c'))       # a porta
+    for x in range(304, 344, 9): f.por(m & (abs(xx - x) < .8), hx('3c241c'))
+    for y in (84, 134): f.por(m & (abs(yy - y) < 3), hx('4c4c58')); 
+    f.disco(337, 112, 3, hx('e4c06c')); f.por(m & (xx > 319) & (xx < 321), hx('b478f0')); f.por((yy > 161) & (yy < 164) & (xx > 296) & (xx < 344), hx('b478f0'))
+    f.por(yy > 164, hx('54402f')); 
+    for y in range(164, 224, 10): f.ret(0, y, W, 1.2, hx('34261e'))
+    f.por((yy > 164) & (ruido(9, 60, 4) > .62), hx('665040')); f.ret(0, 164, W, 2, hx('80664c')); f.por(f.disco(320, 200, 92, None, 15), hx('54306c')); f.por(f.disco(320, 200, 84, None, 12.5), hx('70448c')); f.por(f.disco(320, 200, 60, None, 8), hx('54306c'))
+    for x, y in ((262, 118), (380, 118), (128, 60), (524, 60)):       # velas
+        for q, c in ((30, .10), (17, .16), (9, .26)): m = f.disco(x, y - 6, q); f.a[m, :3] = (f.a[m, :3] * (1 - c) + np.array([255, 200, 110]) * c).astype(np.uint8)
+        f.ret(x - 6, y + 6, 12, 2, hx('a87c3c')); f.ret(x - 2, y - 2, 4, 8, hx('f0e4c4')); f.disco(x, y - 5, 2, hx('ffb03c'), 3.4); f.disco(x, y - 4, 1, hx('fff4c0'), 2)
+    for x, n in ((232, 5), (250, 3), (404, 6)):
+        for k in range(n): c = hx(['8c3438', '3c5c8c', 'a87c3c', '4c7c54'][(k + x) % 4]); f.ret(x - 11 + (k * 5) % 4, 184 - k * 5, 21, 4.6, c); f.ret(x - 11 + (k * 5) % 4, 183 - k * 5, 21, 1.2, hx('f0e4c4'))
+    p = Folha(); p.por(yy > 216, hx('140e18')); [p.ret(x, 0, 24, H, hx('140e18')) for x in (-4, 620)]; return f, p
+
+
+def adereco(nome):
+    """Coisas soltas que entram em cena: 72x56, com o chão em y=52."""
+    f = Folha()
+    if nome == 'mula':
+        for x, k in ((20, 0), (44, 0), (25, 1), (50, 1)): f.ret(x, 34, 4, 17, hx(['4c3830', '7c6050'][k])); f.ret(x - .5, 49, 5, 3, hx('241c20'))
+        m = f.disco(36, 30, 20, hx('8c7060'), 10); m |= f.poli([(48, 32), (52, 20), (60, 10), (66, 14), (58, 32)], hx('8c7060')); f.por(m & (yy > 33), hx('64493e')); m |= f.poli([(56, 8), (68, 14), (71, 20), (66, 23), (56, 18)], hx('9c8070')); f.ret(66, 18, 5, 4, hx('d4c0ac')); [f.poli([(x, 11), (x - 2, 0), (x + 4, 9)], hx('7c6050')) for x in (56, 60)]; f.disco(63, 14, 1, hx('16101a')); f.fio(16, 26, 11, 40, 1.2, hx('4c3830'))
+        for x, y, w, h, c in ((22, 16, 14, 18, 'c89c58'), (36, 18, 12, 16, 'a84c3c'), (26, 8, 18, 10, '4c7c84')): f.ret(x, y, w, h, hx(c)); f.ret(x, y, w, 2, hx('f0dcb0')); f.ret(x + w / 2 - 1, y, 2, h, hx('4c3424'))
+        f.risca(f.a[..., 3] > 0)
+    else:
+        f.ret(14, 28, 44, 5, hx('c89c64')); f.ret(14, 32, 44, 2, hx('80583a')); [f.ret(x, 33, 3, 18, hx('80583a')) for x in (18, 51)]; f.ret(28, 24, 14, 4, hx('f4ecd4')); f.ret(47, 20, 3, 8, hx('8c3438'))
+        for x, s in ((3, 1), (66, -1)): f.ret(x - 1 if s > 0 else x + 1, 22, 3, 29, hx('6c4630')); f.ret(x - 1 if s > 0 else x - 7, 37, 10, 3, hx('94643c')); f.ret(x + 7 if s > 0 else x - 7, 38, 2.5, 13, hx('6c4630'))
+        f.risca(f.a[..., 3] > 0)
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'imagens', 'lugares'); Image.fromarray(f.a[:56, :72]).save(os.path.join(d, 'x_%s.png' % nome))
+
+
+GENTE = dict(
+    rei=dict(r='6c1c30 a8304c d85c6c', manto='c89838 f0cc5c', cab='d8d0c4', pele=0, coroa=1, barba='d8d0c4', saia=1),
+    rainha=dict(r='2c4c3c 44785c 6ca884', manto=None, cab='5c2c24', pele=0, coroa=1, saia=1),
+    lavadeira=dict(r='5c6c88 8c9cb4 bcc8d4', manto=None, cab='7c4c30', pele=0, lenco='d4c8b4', saia=1, cesto=1),
+    bastardo=dict(r='2c3c5c 44608c 6c8cb4', manto='4c2c34 7c4048', cab='7c4c30', pele=0, espada=1),
+    mercador=dict(r='7c5c2c a88444 d0b06c', manto=None, cab='2c2024', pele=1, chapeu='8c3c34 b45c4c', barba='2c2024', mochila=1),
+    aprendiz=dict(r='3c2c5c 5c4488 8468b4', manto=None, cab='b46434', pele=0, bico='3c2c5c 5c4488', saia=1, livro=1),
+    diplomata=dict(r='1c4c50 2c7474 58a49c', manto=None, cab='3c3038', pele=2, pena='1c3438 2c5054', gola=1, saia=1, papel=1),
+    noivo=dict(r='7c2430 b03844 dc6c6c', manto='e0c890 f8ecc4', cab='3c2820', pele=0),
+    noiva=dict(r='a8b0bc dce0e4 ffffff', manto=None, cab='d4a850', pele=0, veu=1, saia=1, flores=1))
+PELE = ['b87c5c e4ac84', '8c5c40 b88058', '6c4434 94644c']
+
+
+def pessoa(nome):
+    """Uma figura das cenas, virada para a direita: parada e dois passos. Três quadros de 72x64, pés em y=60."""
+    o = GENTE[nome]; todos = []
+    for q in range(3):
+        f = Folha(); A, B, C = pal(o['r']); s, S = pal(PELE[o['pele']]); d = [0, 4, -4][q]; b = -(q > 0); X = 36
+        if o.get('manto'): M = pal(o['manto']); f.poli([(X - 5, 31 + b), (X - 8 - abs(d) * .5, 56 + b), (X + 2, 57 + b), (X + 3, 31 + b)], M[0]); f.poli([(X - 5, 31 + b), (X - 8 - abs(d) * .5, 56 + b), (X - 5, 57 + b), (X - 1, 31 + b)], M[1])
+        if o.get('mochila'): f.ret(X - 15, 27 + b, 11, 18, hx('6c4c34')); f.ret(X - 15, 27 + b, 11, 3, hx('9c7450')); f.ret(X - 16, 22 + b, 13, 6, hx('4c7c84')); f.fio(X - 13, 46 + b, X - 13, 50 + b, 1, hx('c8a060'))
+        f.ret(X - 4 - d, 48, 4, 10, A); f.ret(X + 1 + d, 48, 4, 10, B); f.ret(X - 4 - d, 57, 6, 3, hx('2c1e1c')); f.ret(X + 1 + d, 57, 6, 3, hx('4c342c'))
+        if o.get('saia'): f.poli([(X - 5, 42 + b), (X + 5, 42 + b), (X + 8 + abs(d) * .4, 57), (X - 8 - abs(d) * .4, 57)], B); f.poli([(X - 5, 42 + b), (X - 1, 42 + b), (X - 3, 57), (X - 8 - abs(d) * .4, 57)], A); f.poli([(X + 2, 42 + b), (X + 4, 42 + b), (X + 6, 57), (X + 3, 57)], C); f.ret(X - 8 - abs(d) * .4, 55, 16 + abs(d) * .8, 2, hx('e4c06c') if nome in ('rei', 'rainha') else A)
+        f.poli([(X - 6, 29 + b), (X + 6, 29 + b), (X + 6, 46 + b), (X - 6, 46 + b)], B); f.ret(X - 6, 29 + b, 4, 17, A); f.ret(X + 3, 31 + b, 2, 12, C); f.ret(X - 6, 42 + b, 12, 2.4, hx('4c3020')); f.ret(X + 1, 42 + b, 3, 2.4, hx('f0cc5c'))
+        if o.get('gola'): f.ret(X - 5, 28 + b, 11, 3, hx('f4ecd8'))
+        f.fio(X - 1, 32 + b, X + 3 - d * .7, 43 + b, 2.3, A); f.disco(X + 3.5 - d * .7, 44 + b, 2, S)
+        h = 20 + b; f.por(f.disco(X + 1, h, 8.6), S); f.por(f.disco(X + 1, h, 8.6) & (xx < X - 3), s); f.disco(X + 10, h + 2, 2, S)      # cabeça e nariz
+        m = f.disco(X, h - 2, 9.4) & ((yy < h - 3) | (xx < X - 3)); K = hx(o['cab']); f.por(m, K); f.por(m & (yy < h - 7) & (xx < X + 3), tuple(min(255, int(k * 1.3)) for k in K))
+        f.ret(X + 5, h - 1, 2, 3, hx('16121c'))
+        if o.get('barba'): f.poli([(X - 1, h + 4), (X + 9, h + 4), (X + 7, h + 12), (X + 2, h + 11)], hx(o['barba'])); f.ret(X + 5, h + 5, 3, 1, hx('7c4038'))
+        else: f.ret(X + 5, h + 5, 3, 1, hx('8c4c44'))
+        if o.get('coroa'): f.poli([(X - 8, h - 7), (X - 9, h - 15), (X - 4, h - 11), (X, h - 17), (X + 4, h - 11), (X + 9, h - 15), (X + 8, h - 7)], hx('f0cc5c')); f.ret(X - 8, h - 8, 16, 2, hx('a87c30')); f.ret(X - 1, h - 11, 2, 2, hx('c83c4c'))
+        if o.get('lenco'): f.por(f.disco(X, h - 3, 9.8) & ((yy < h - 4) | (xx < X - 4)), hx(o['lenco'])); f.poli([(X - 9, h), (X - 14, h + 7), (X - 6, h + 5)], hx(o['lenco']))
+        if o.get('chapeu'): c = pal(o['chapeu']); f.disco(X + 1, h - 7, 14, c[0], 2.6); f.por(f.disco(X, h - 8, 8, None, 8) & (yy < h - 7), c[1]); f.ret(X - 8, h - 10, 16, 2, hx('f0cc5c'))
+        if o.get('bico'): c = pal(o['bico']); f.disco(X + 1, h - 6, 13, c[0], 2.6); f.poli([(X - 8, h - 7), (X + 9, h - 7), (X + 2, h - 14), (X - 7, h - 20), (X - 4, h - 13)], c[1]); f.ret(X - 6, h - 9, 13, 2, hx('f0cc5c'))
+        if o.get('pena'): c = pal(o['pena']); f.poli([(X - 11, h - 5), (X - 8, h - 13), (X + 5, h - 14), (X + 13, h - 6)], c[1]); f.ret(X - 10, h - 7, 22, 2, c[0]); f.poli([(X - 6, h - 10), (X - 18, h - 15), (X - 17, h - 9), (X - 7, h - 7)], hx('f4ecd8'))
+        if o.get('veu'): f.poli([(X - 2, h - 11), (X - 11, h - 5), (X - 14, h + 24), (X - 5, h + 20), (X - 4, h - 2)], hx('f4f4f8')); f.poli([(X - 11, h - 5), (X - 14, h + 24), (X - 11, h + 23), (X - 8, h - 5)], hx('c4ccd8'))
+        if o.get('cesto'): f.poli([(X + 3, 39 + b), (X + 19, 39 + b), (X + 16, 47 + b), (X + 6, 47 + b)], hx('b08448')); f.ret(X + 3, 38 + b, 16, 2, hx('d8b070')); [f.disco(X + x, 36 + b, 3.4, hx(c)) for x, c in ((7, 'f4f0e4'), (12, 'c0d0e0'), (16, 'f4f0e4'))]
+        if o.get('livro'): f.ret(X + 3, 37 + b, 9, 8, hx('8c3438')); f.ret(X + 4, 36 + b, 8, 2, hx('f4ecd4'))
+        if o.get('papel'): f.ret(X + 4, 38 + b, 10, 4, hx('f4ecd4')); f.ret(X + 8, 38 + b, 2, 4, hx('b43c44'))
+        if o.get('flores'): [f.disco(X + x, y + b, 2.4, hx(c)) for x, y, c in ((7, 38, 'dc5c7c'), (11, 37, 'fcdc6c'), (9, 41, 'f4a0b4'))]; f.fio(X + 8, 42 + b, X + 6, 46 + b, .8, hx('4c8c54'))
+        if o.get('espada'): f.fio(X - 3, 42 + b, X - 13, 55 + b, 1.2, hx('54484c')); f.fio(X - 1, 40 + b, X - 4, 43 + b, 1.1, hx('e4c06c'))
+        f.risca(f.a[..., 3] > 0); todos.append(f.a[:64, :72])
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'imagens', 'lugares'); Image.fromarray(np.concatenate(todos, 1)).save(os.path.join(d, 'g_%s.png' % nome))
+
+
+L = dict(salao=salao, mercado=mercado, biblioteca=biblioteca, penumbra=penumbra, cogumelos=cogumelos, coral=coral, forja=forja, neve=neve, labirinto=labirinto, deserto=deserto, templo=templo, falesia=falesia, oficina=oficina, torre=torre, campo=campo, aldeia=aldeia, estrada=estrada, fogueira=fogueira)
 if __name__ == '__main__':
     for n in (sys.argv[1:] or L): f, p = L[n](); f.guarda(n); p.guarda(n + '_f')
+    adereco('mula'); adereco('mesa'); [pessoa(n) for n in GENTE]

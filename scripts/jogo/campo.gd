@@ -1471,6 +1471,7 @@ func _ler_eventos() -> void:
 				var oe: Dictionary = Especiais.E[e["id"]]
 				_dizer(ex, ey - 230.0, Lingua.t(String(oe["nome"])) + "!", "bom" if meu else "mau")
 				var prep := float(e["falta"])
+				som.emit("x_" + String(e["id"]), ex, ey, 1.0)
 				match String(e["id"]):
 					"minotauro", "escorpiao":
 						som.emit("rugido" if e["id"] == "minotauro" else "carga", ex, ey, 0.8)

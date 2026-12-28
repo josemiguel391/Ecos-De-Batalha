@@ -44,16 +44,15 @@ func _vidas() -> void:
 func _cartao(id: String) -> Button:
 	var o: Dictionary = Vidas.V[id]
 	var aberta: bool = o["aberta"]
-	var b := Ui._vazio("" if aberta else Lingua.t("Ainda não está feita."), Vector2(340, 236))
-	b.disabled = not aberta
+	var b := Ui._vazio("" if aberta else Lingua.t("Ainda não se pode jogar, mas já podes ver como começa."), Vector2(340, 236))
 	var q: Quadro = b.get_meta("q")
 	var f := Tema.texto
 	q.pintor = func(ci: Control) -> void:
-		var viva := aberta and b.is_hovered()
+		var viva := b.is_hovered()
 		ci.draw_rect(Rect2(0, 0, 340, 236), Color("2a1608"))
 		ci.draw_rect(Rect2(2, 2, 336, 232), Color("ffd766") if viva else (Color("c99532") if aberta else Color("7a6648")))
 		ci.draw_rect(Rect2(5, 5, 330, 226), Color("f4e2b4") if aberta else Color("cdb98e"))
-		PainelCena.pintar_lugar(ci, String(o["arte"]), Rect2(8, 8, 324, 128), 1.0, 0.5, Color.WHITE if aberta else Color(0.62, 0.58, 0.56))
+		PainelCena.pintar_lugar(ci, String(o["arte"]), Rect2(8, 8, 324, 128), 1.0, 0.5, Color.WHITE if aberta or b.is_hovered() else Color(0.62, 0.58, 0.56))
 		if id == "mercenario":
 			ci.draw_texture_rect_region(Conto._im("luta/6_levas"), Rect2(96, 42, 128, 104), Rect2(0 * 128 + 72 % 18 * 128, 4 * 104, 128, 104))
 			ci.draw_texture_rect_region(Conto._im("luta/6_pesada"), Rect2(128, 40, 128, 104), Rect2(72 % 18 * 128, 4 * 104, 128, 104))
@@ -65,7 +64,12 @@ func _cartao(id: String) -> Button:
 		if not aberta:
 			ci.draw_string_outline(Tema.texto_forte, Vector2(18, 30), Lingua.t("Mais tarde"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color("1a100a"))
 			ci.draw_string(Tema.texto_forte, Vector2(18, 30), Lingua.t("Mais tarde"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffe9b8"))
+			ci.draw_string_outline(Tema.texto_forte, Vector2(18, 128), Lingua.t("Ver como começa"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color("1a100a"))
+			ci.draw_string(Tema.texto_forte, Vector2(18, 128), Lingua.t("Ver como começa"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffd766"))
 	b.pressed.connect(func() -> void:
+		if not aberta:
+			jogo.conto.abrir(id)
+			return
 		if id == "livre":
 			_jan.queue_free()
 			jogo.comecar_campanha()

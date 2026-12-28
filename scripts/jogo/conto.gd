@@ -4,6 +4,8 @@ extends CanvasLayer
 ## Contam de onde vem cada criatura e como começa e acaba cada vida. Espaço ou clique passa à frente; Esc salta tudo.
 ##
 ## Cada história é uma lista de planos: {onde, txt, cam: [de, até], quem: [...], ar, treme, ...}
+## Também entram coisas: ["o", "mula" ou "mesa", x, y, o que faz, {vai}].
+## "som" junta sons a um plano: [[quando, nome, volume, altura, repete de quanto em quanto]].
 ## Quem entra: ["b", criatura, x, y, o que faz, {esp, vai, cor}] ou ["t", reino, tropa, x, y, o que faz, {esp, vai, v}].
 ## "x" conta-se nos 640 pontos do sítio, "y" é o chão. "vai" é quantos pontos anda por segundo. O reino pode ser "meu" ou "deles".
 
@@ -55,6 +57,14 @@ const C := {
 }
 
 var jogo: Jogo
+## Personagens das cenas (imagens/lugares/g_NOME.png, feitas em ferramentas/moldes/lugares.py).
+const FIGURAS := ["rei", "rainha", "lavadeira", "bastardo", "mercador", "aprendiz", "diplomata", "noivo", "noiva"]
+
+## O que se ouve em cada sítio, e com que tempo.
+const OUVE := {"forja": ["c_forja"], "neve": ["c_neve"], "labirinto": ["c_vento"], "deserto": ["c_deserto"], "templo": ["c_campo"], "falesia": ["c_mar"], "oficina": ["c_fogo"], "torre": ["c_noite"], "campo": ["c_vento"], "aldeia": ["c_campo"], "estrada": ["c_campo"], "fogueira": ["c_fogo", "c_noite"], "penumbra": ["c_noite"], "cogumelos": ["c_encanto"], "coral": ["c_mar"], "salao": ["c_sala"], "mercado": ["c_mar"], "biblioteca": ["c_sala"]}
+const COM_VOZ := ["golem", "troll", "minotauro", "escorpiao", "leao", "grifo", "lobo", "cogumelo"]
+
+var _sons: Array = []                  ## o que ainda falta tocar neste plano: [quando, nome, volume, altura, de quanto em quanto tempo]
 var _tela: Control
 var _planos: Array = []
 var _k := 0
@@ -108,6 +118,75 @@ func _entrar() -> void:
 	var p: Dictionary = _planos[_k]
 	if p.has("treme") and not p.has("treme_em"):
 		jogo.som.tocar("estrondo", 0.8)
+	_preparar_sons(p)
+
+
+## Os sons de um plano saem do que lá está: o sítio, o tempo, quem anda e o que cada um faz. "som" acrescenta outros.
+func _preparar_sons(p: Dictionary) -> void:
+	var ar: Array = (OUVE.get(String(p["onde"]), []) as Array).duplicate()
+	if String(p.get("ar", "")) == "chuva":
+		ar.append("c_chuva")
+	if p.has("arde"):
+		ar.append("c_fogo")
+	jogo.som.cena(ar)
+	_sons.clear()
+	if p.get("porta", false):
+		_sons.append([0.5, "x_porta", 0.9, 1.0, 0.0])
+		_sons.append([float(p["treme_em"]), "x_magia", 0.9, 0.8, 0.0])
+	var falou := false
+	var passos := 0
+	for q: Array in p.get("quem", []):
+		var faz := String(q[5] if q[0] == "t" else q[4])
+		if q[0] == "b":
+			var voz: bool = String(q[1]) in COM_VOZ and not falou
+			if faz == "anda" and String(q[1]) != "magos":
+				_sons.append([0.2, "x_pesado", 0.42, 1.0, 0.4])
+			match faz:
+				"parado", "anda":
+					if voz:
+						_sons.append([1.5, "x_" + String(q[1]), 0.5, 0.94, 0.0])
+						falou = true
+				"ataca":
+					if voz:
+						_sons.append([1.2, "x_" + String(q[1]), 0.95, 1.0, 5.2])
+						falou = true
+					elif q[1] == "magos":
+						_sons.append([1.0, "x_magia", 0.6, 1.0, 0.0])
+				"uiva":
+					_sons.append([1.6, "x_" + String(q[1]), 1.0, 1.0, 0.0])
+				"ergue":
+					_sons.append([0.6, "x_pesado", 1.0, 0.8, 0.0])
+					_sons.append([1.7, "x_" + String(q[1]), 1.0, 1.0, 0.0])
+				"dispara":
+					_sons.append([0.3, "x_estala", 0.5, 1.4, 0.3])
+					_sons.append([2.3, "estrondo", 1.0, 1.0, 0.0])
+					_sons.append([2.35, "fogo", 0.8, 1.0, 0.0])
+		elif q[1] is String and q[1] == "mula":
+			_sons.append([1.0 if faz != "corre" else 0.3, "x_mula", 0.55, 1.0 if faz != "corre" else 1.15, 0.0])
+			if faz != "parado":
+				_sons.append([0.1, "x_passo", 0.8, 0.8, 0.17 if faz == "corre" else 0.3])
+		else:
+			if faz in ["anda", "corre", "foge"] and passos < 2:
+				passos += 1
+				_sons.append([passos * 0.13, "x_passo", 0.6 if str(q[2]) != "cavalaria" else 1.0, 0.9 + passos * 0.12, 0.38 if faz == "anda" else 0.22])
+			elif faz == "golpe":
+				_sons.append([0.4 + _rng.randf() * 0.5, "lamina" if p["onde"] != "forja" else "escudo", 0.45, 1.0, 1.5])
+			elif faz == "brada" and not falou:
+				_sons.append([0.5, "brado", 0.35, 1.0, 0.0])
+				falou = true
+	_sons.append_array((p.get("som", []) as Array).duplicate(true))
+
+
+func _tocar_sons() -> void:
+	for i in range(_sons.size() - 1, -1, -1):
+		var s: Array = _sons[i]
+		if _t < float(s[0]) or _sai >= 0.0:
+			continue
+		jogo.som.tocar(String(s[1]), float(s[2]), float(s[3]) * _rng.randf_range(0.96, 1.04))
+		if float(s[4]) > 0.0:
+			_sons[i] = [_t + float(s[4]), s[1], s[2], s[3], s[4]]
+		else:
+			_sons.remove_at(i)
 
 
 func _texto(p: Dictionary) -> String:
@@ -128,6 +207,8 @@ func _avancar() -> void:
 
 func fechar() -> void:
 	visible = false
+	_sons.clear()
+	jogo.som.fim_da_cena()
 	jogo.mapa.pausa = _pausa_antes
 	var f := _fim
 	_fim = Callable()
@@ -171,6 +252,7 @@ func _process(delta: float) -> void:
 				fechar()
 				return
 			_entrar()
+	_tocar_sons()
 	_mexer_graos(p, delta)
 	_tela.queue_redraw()
 
@@ -216,6 +298,17 @@ func _pintar() -> void:
 			var fa := fposmod(_t * (0.9 + k % 4 * 0.2) + k * 0.37, 1.0)
 			var tm := roundf(7.0 * (1.0 - fa) + 1.0)
 			ci.draw_rect(Rect2((o + Vector2(sin(k * 4.1 + _t * 2.0) * 9.0, -fa * 30.0)).round(), Vector2(tm, tm)), [Color("ffe28a"), Color("f59a2e"), Color("d9481f"), Color("5a3a3a")][mini(3, int(fa * 4.0))])
+	if p.get("porta", false) and tq > 0.0:
+		# a porta do fundo da biblioteca, aberta
+		var ab2 := minf(1.0, tq * 1.6)
+		var lp := 24.0 * ab2
+		ci.draw_rect(Rect2(320.0 - lp, 58, lp * 2.0, 106), Color("7c3cc8"))
+		ci.draw_rect(Rect2(320.0 - lp * 0.7, 64, lp * 1.4, 100), Color("b478f0"))
+		ci.draw_rect(Rect2(320.0 - lp * 0.35, 74, lp * 0.7, 90), Color("f0dcff"))
+		for k3 in 2:
+			var ox := -11.0 if k3 == 0 else 7.0
+			ci.draw_rect(Rect2(320.0 + ox * ab2, 92, 5, 7), Color("180c28"))
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(320.0 - lp, 164), Vector2(320.0 + lp, 164), Vector2(320.0 + lp * 5.0, 224), Vector2(320.0 - lp * 5.0, 224)]), Color(0.72, 0.5, 0.95, 0.28))
 	if p.has("ovo"):
 		var oo := Vector2(p["ovo"][0], p["ovo"][1])
 		var ab := clampf((_t - 1.6) * 2.0, 0.0, 1.0)
@@ -233,10 +326,12 @@ func _pintar() -> void:
 	if p["onde"] == "fogueira":
 		_fogueira(ci, Vector2(320, 198))
 	var quem: Array = (p.get("quem", []) as Array).duplicate()
-	quem.sort_custom(func(a: Array, b: Array) -> bool: return float(a[3 if a[0] == "b" else 4]) < float(b[3 if b[0] == "b" else 4]))
+	quem.sort_custom(func(a: Array, b: Array) -> bool: return float(a[4 if a[0] == "t" else 3]) < float(b[4 if b[0] == "t" else 3]))
 	for q: Array in quem:
 		if q[0] == "b":
 			_criatura(ci, q)
+		elif q[0] == "o":
+			_coisa(ci, q)
 		else:
 			_tropa(ci, q)
 	_pintar_graos(ci, p, cx, vl, y0)
@@ -302,6 +397,22 @@ func _criatura(ci: CanvasItem, q: Array) -> void:
 	var esp: bool = mais.get("esp", false)
 	ci.draw_rect(Rect2(roundf(x) - 34.0, y - 2.0, 68, 5), Color(0.02, 0.02, 0.06, 0.32))
 	ci.draw_texture_rect_region(_im("colossos"), Rect2(roundf(x) - (116.0 if esp else 92.0), y - 148.0, -208.0 if esp else 208.0, 160.0), Rect2(k * 208, (Colossos.ORDEM.size() if faz == "estatua" else Colossos.linha(String(q[1]))) * 160, 208, 160), cor)
+
+
+## Uma mula ou uma mesa: ["o", nome, x, y, o que faz, {vai}].
+func _coisa(ci: CanvasItem, q: Array) -> void:
+	var x := float(q[2]) + float(q[5].get("vai", 0.0)) * _t
+	var y := float(q[3])
+	if String(q[1]) in FIGURAS:
+		# parada, a respirar; ou a andar, em dois passos
+		var qd := 0 if q[4] == "parado" else 1 + int(_t * (9.0 if q[4] == "corre" else 5.0)) % 2
+		var esp: bool = q[5].get("esp", false)
+		ci.draw_rect(Rect2(roundf(x) - 12.0, y - 2.0, 24, 4), Color(0.02, 0.02, 0.06, 0.32))
+		ci.draw_texture_rect_region(_im("lugares/g_" + String(q[1])), Rect2(roundf(x) - 36.0, y - 60.0, -72.0 if esp else 72.0, 64.0), Rect2(qd * 72, 0, 72, 64))
+		return
+	var salta := absf(sin(_t * 12.0)) * 4.0 if q[4] == "corre" else (absf(sin(_t * 6.0)) * 1.6 if q[4] == "anda" else 0.0)
+	ci.draw_rect(Rect2(roundf(x) - 26.0, y - 2.0, 52, 4), Color(0.02, 0.02, 0.06, 0.32))
+	ci.draw_texture_rect(_im("lugares/x_" + String(q[1])), Rect2(roundf(x) - 36.0, roundf(y - 52.0 - salta), 72, 56), false)
 
 
 func _tropa(ci: CanvasItem, q: Array) -> void:

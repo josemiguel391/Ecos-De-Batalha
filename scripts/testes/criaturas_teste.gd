@@ -202,6 +202,8 @@ func _contos() -> void:
 		for p: Dictionary in c["p"]:
 			ok = ok and ResourceLoader.exists("res://imagens/lugares/%s.png" % p["onde"]) and String(p["txt"]).length() > 8
 		certo(ok, "a cena %s tem tudo" % k)
+	for v: String in Vidas.V:
+		certo(v == "livre" or Vidas.CONTOS.has(v), "a vida %s tem princípio" % v)
 	for b: String in Colossos.ORDEM:
 		certo(Conto.C.has(b), "%s tem história" % b)
 

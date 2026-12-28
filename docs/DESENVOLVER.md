@@ -71,6 +71,7 @@ No menu, **Nova campanha**. Começas com dez companheiros e uma bolsa pequena, �
 - **Feitiços** (0.12): `magia.gd`. O que está a cair ou a arder anda em `Batalha.feiticos`.
 - **Covis** (0.12): `covis.gd`. O que se fez em cada um fica em `m.gloria["covis"]`.
 - **Vidas** (0.12): `vidas.gd` tem as vidas, os capítulos, a idade e quem herda. `m.pessoa` é quem manda agora; `m.antes`, quem já mandou. Vazia quer dizer campanha livre.
+- **Sons das cenas e vozes dos monstros** (0.12.1): `ferramentas/sons_cenas.py`. Cada plano ouve o sítio, o tempo e quem lá está; `som` junta outros.
 - **Cenas curtas** (0.12): `conto.gd`. Cada plano é um lugar de `imagens/lugares` (feitos em `ferramentas/moldes/lugares.py`), um texto, o ar e quem lá está.
 - **A Outra Margem** (0.12): tudo o que está a leste de `TerrenoMundo.ALEM`. Usa os mesmos números de região com outras cores (`tons.gdshaderinc`), outras árvores (`COPAS_ALEM` em `mapa.gd`) e outras coisas pelo chão. Na região 5 (Penumbra) nunca é dia.
 - **Fronteiras:** `python3 ferramentas/fronteiras.py` dá cada quadrado do mapa à povoação mais perto a pé. Quem manda nela manda no quadrado, por isso as fronteiras mudam com as guerras.

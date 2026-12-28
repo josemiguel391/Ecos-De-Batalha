@@ -7,8 +7,11 @@ extends Node
 ## ou não à vista: o que se passa fora do ecrã ouve-se ao longe.
 
 const CICLOS := ["ambiente", "refrega", "gritaria", "marcha", "cascos"]
+## O ar de cada sítio das cenas curtas (feitos em ferramentas/sons_cenas.py).
+const CENAS := ["c_vento", "c_deserto", "c_neve", "c_chuva", "c_fogo", "c_forja", "c_mar", "c_campo", "c_noite", "c_sala", "c_encanto"]
 const SOLTOS := ["tambor", "flechas_caem", "trabuco", "estrondo", "trompa_inicio", "trompa_carga", "trompa_longe", "carga", "fuga", "brado",
-	"vitoria", "derrota", "clique", "ordem", "pagina", "lacre", "feito", "rugido", "fogo", "asas", "estrondo_ferro"]
+	"vitoria", "derrota", "clique", "ordem", "pagina", "lacre", "feito", "rugido", "fogo", "asas", "estrondo_ferro",
+	"x_golem", "x_troll", "x_minotauro", "x_escorpiao", "x_leao", "x_grifo", "x_lobo", "x_cogumelo", "x_mula", "x_porta", "x_magia", "x_pesado", "x_passo", "x_moedas", "x_sino", "x_estala"]
 ## Sons com várias versões, para nunca se ouvir duas vezes seguidas o mesmo.
 const VARIOS := {"lamina": 12, "escudo": 7, "carne": 6, "grito": 10, "silvo": 6, "tomba": 5, "salva": 2}
 
@@ -23,6 +26,8 @@ var _ciclos := {}                 ## nome -> AudioStreamPlayer
 var _alvo := {"ambiente": 0.0, "refrega": 0.0, "gritaria": 0.0, "marcha": 0.0, "cascos": 0.0}
 var _agora := {"ambiente": 0.0, "refrega": 0.0, "gritaria": 0.0, "marcha": 0.0, "cascos": 0.0}
 var _prox := 0.0
+var _cena: Array = []             ## os ciclos da cena curta que está aberta (vazio: não há)
+var na_cena := false
 var _versao := {}
 var _ultimo := {}                 ## nome -> quando tocou pela última vez (para não repetir em catadupa)
 var _rng := RandomNumberGenerator.new()
@@ -31,7 +36,11 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	Opcoes.ler()
 	_rng.randomize()
-	var todos := CICLOS + SOLTOS
+	for q: String in CENAS:
+		_alvo[q] = 0.0
+		_agora[q] = 0.0
+	var ciclos := CICLOS + CENAS
+	var todos := ciclos + SOLTOS
 	for v: String in VARIOS:
 		for k in int(VARIOS[v]):
 			todos.append("%s_%d" % [v, k + 1])
@@ -40,7 +49,7 @@ func _ready() -> void:
 		if not ResourceLoader.exists(caminho):
 			continue
 		var s: AudioStream = load(caminho)
-		if nome in CICLOS and s is AudioStreamWAV:
+		if nome in ciclos and s is AudioStreamWAV:
 			var w := s as AudioStreamWAV
 			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			w.loop_begin = 0
@@ -50,7 +59,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_vozes.append(p)
-	for nome: String in CICLOS:
+	for nome: String in ciclos:
 		var c := AudioStreamPlayer.new()
 		add_child(c)
 		_ciclos[nome] = c
@@ -58,6 +67,25 @@ func _ready() -> void:
 			c.stream = _sons[nome]
 			c.volume_db = -80.0
 			c.play()
+
+
+## Abre ou muda o ar de uma cena curta. Enquanto houver cena, o mapa e a batalha calam-se.
+func cena(ciclos: Array) -> void:
+	na_cena = true
+	_cena = ciclos
+	for q: String in CENAS:
+		_alvo[q] = 1.0 if q in ciclos else 0.0
+
+
+func fim_da_cena() -> void:
+	na_cena = false
+	cena_calada()
+
+
+func cena_calada() -> void:
+	_cena = []
+	for q: String in CENAS:
+		_alvo[q] = 0.0
 
 
 ## Toca um som uma vez. "vol" de 0 a 1; "tom" muda a altura (1 = como está).
@@ -85,7 +113,7 @@ func tocar(nome: String, vol: float = 1.0, tom: float = 1.0) -> void:
 
 ## Toca um som que acontece num sítio do campo: mais baixo se estiver fora do ecrã ou visto de longe.
 func tocar_em(nome: String, wx: float, wy: float, vol: float = 1.0) -> void:
-	if campo == null or campo.b == null:
+	if campo == null or campo.b == null or na_cena:
 		return
 	var agora := Time.get_ticks_msec() / 1000.0
 	if agora - float(_ultimo.get(nome, -9.0)) < 0.18:
@@ -99,7 +127,7 @@ func tocar_em(nome: String, wx: float, wy: float, vol: float = 1.0) -> void:
 var _prox_golpe := 0.0
 func golpe(nome: String, wx: float, wy: float, vol: float) -> void:
 	var agora := Time.get_ticks_msec() / 1000.0
-	if agora < _prox_golpe or campo == null:
+	if agora < _prox_golpe or campo == null or na_cena:
 		return
 	_prox_golpe = agora + _rng.randf_range(0.045, 0.1)
 	var v := vol * campo.ouvir(wx, wy) * (0.4 if campo.montra else 1.0) * _rng.randf_range(0.6, 1.0)
@@ -122,18 +150,20 @@ func _process(delta: float) -> void:
 	if _prox <= 0.0:
 		_prox = 0.1
 		_escutar()
-	for nome: String in CICLOS:
+	for nome: String in _alvo:
+		if float(_alvo[nome]) <= 0.0 and float(_agora[nome]) < 0.0005:
+			continue
 		var a := lerpf(float(_agora[nome]), 0.0 if mudo else float(_alvo[nome]), 1.0 - exp(-4.0 * delta))
 		_agora[nome] = a
 		var c: AudioStreamPlayer = _ciclos[nome]
-		var canal := Opcoes.vol_ambiente if nome == "ambiente" else Opcoes.vol_efeitos
+		var canal := Opcoes.vol_ambiente if nome == "ambiente" or nome.begins_with("c_") else Opcoes.vol_efeitos
 		c.volume_db = linear_to_db(clampf(a * Opcoes.vol_geral * canal, 0.0001, 1.0))
 
 
 ## Dez vezes por segundo: quanta luta, marcha e galope há à vista, e que golpes soltos se ouvem.
 func _escutar() -> void:
-	_alvo["ambiente"] = 0.7
-	if campo == null or campo.b == null or not campo.visible:
+	_alvo["ambiente"] = 0.0 if na_cena else 0.7
+	if na_cena or campo == null or campo.b == null or not campo.visible:
 		_alvo["refrega"] = 0.0
 		_alvo["gritaria"] = 0.0
 		_alvo["marcha"] = 0.0

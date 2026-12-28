@@ -1658,7 +1658,7 @@ func _contos() -> void:
 	await _espera(0.5)
 	jogo.mundo.gloria["saudou"] = true
 	var dados := {"meu": 1, "deles": 6, "reino": Lingua.t(String(Mundo.REINOS[1]["nome"])), "velho": "Miguel", "novo": "Inês"}
-	for id: String in Conto.C.keys() + Vidas.CONTOS.keys():
+	for id: String in (["bastardo", "mercador", "mago", "diplomata"] if OS.has_environment("SO_VIDAS") else Conto.C.keys() + Vidas.CONTOS.keys()):
 		jogo.conto.abrir(id, Callable(), dados)
 		for k in jogo.conto._planos.size():
 			jogo.conto._k = k
@@ -1674,6 +1674,13 @@ func _vidas() -> void:
 	pv.abrir(jogo.interface, jogo)
 	await _espera(0.4)
 	await _foto("v_escolha")
+	# uma vida por abrir mostra como começa, e volta à mesma janela
+	(pv._cartao("bastardo") as Button).pressed.emit()
+	await _espera(1.5)
+	await _foto("v_espreitar")
+	jogo.conto.fechar()
+	await _espera(0.2)
+	await _foto("v_voltou")
 	pv._p = {"vida": "mercenario", "cara": 4, "nome": "Miguel", "serviu": 2}
 	pv._criar()
 	await _espera(0.3)
