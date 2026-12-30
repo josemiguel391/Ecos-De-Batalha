@@ -98,6 +98,7 @@ static func comecar_obra(m: Mundo, i: int, k: String, paga: bool = true) -> bool
 		var c := custo_obra(m, i, k)
 		if m.jogador().ouro < c:
 			return false
+		Contas.por("obras")
 		m.jogador().ouro -= c
 	p["obra"] = {"q": k, "dias": float((D[k]["dias"] as Array)[n])}
 	return true
@@ -144,6 +145,7 @@ static func armar(m: Mundo, i: int, u: Dictionary) -> bool:
 	var c := custo_armas(m, i, u)
 	if int(u.get("aco", 0)) >= mini(3, nivel(m, i, "forja")) or m.jogador().ouro < c:
 		return false
+	Contas.por("obras")
 	m.jogador().ouro -= c
 	u["aco"] = int(u.get("aco", 0)) + 1
 	return true
@@ -153,6 +155,7 @@ static func rezar(m: Mundo, i: int) -> bool:
 	var c := 15 + m.jogador().homens()
 	if nivel(m, i, "templo") < 1 or m.jogador().ouro < c or abencoado(m, "coragem"):
 		return false
+	Contas.por("obras")
 	m.jogador().ouro -= c
 	m.bencaos["coragem"] = m.hora + 24.0 * (1 + nivel(m, i, "templo"))
 	return true
@@ -336,6 +339,7 @@ static func abrir_feitoria(m: Mundo, k: int) -> bool:
 	var n := int(m.feitorias.get(k, 0))
 	if n >= 3 or m.jogador().ouro < int(FEITORIA[n]):
 		return false
+	Contas.por("obras")
 	m.jogador().ouro -= int(FEITORIA[n])
 	m.feitorias[k] = n + 1
 	contas_do_comercio(m)
@@ -398,6 +402,7 @@ static func fazer_maquina(m: Mundo, q: String) -> bool:
 	var c := m.cerco
 	if c.is_empty() or (MAQUINAS[q].has("pede") and MAQUINAS[q]["pede"] not in m.sabidos) or c["obra"] != "" or int(c[q]) >= int(MAQUINAS[q]["max"]) or m.jogador().ouro < int(MAQUINAS[q]["ouro"]):
 		return false
+	Contas.por("obras")
 	m.jogador().ouro -= int(MAQUINAS[q]["ouro"])
 	c["obra"] = q
 	c["falta"] = float(MAQUINAS[q]["horas"])
@@ -483,9 +488,9 @@ static func guarnicao(m: Mundo, i: int, parte: float = 1.0) -> Hoste:
 	h.ouro = 60 + n
 	h.unidades.append({"tipo": "general", "nome": m.nomes_de(povo, "general")[0], "homens": 12, "max": 12})
 	n -= 12
-	if p["tipo"] == "cidade" and Colossos.DE.has(povo) and n > 120 and parte > 0.9:
-		h.unidades.append(Colossos.spec(Colossos.DE[povo]))
-		n -= 40
+	if parte > 0.9 and Protetores.ha(m, i):
+		h.unidades.append(Protetores.unidade(m, i))
+		m.gloria["prot_luta"] = i
 	var k := 0
 	while n > 5 and h.unidades.size() < 9:
 		var tp := String(tipos[k % tipos.size()])
@@ -509,12 +514,14 @@ static func depois_da_guarnicao(m: Mundo, eles: Hoste, assalto: bool, venceste: 
 	m.guarnicao = {}
 	var i := int(g["pov"])
 	var p := m.pov[i]
+	Protetores.ficou(m, i, eles, venceste)
 	var resta := float(eles.homens()) / maxf(1.0, float(g["homens"]))
 	p["guarda"] = float(p["guarda"]) * (1.0 - float(g["parte"]) * (1.0 - resta))
 	m.hostes.erase(eles)
 	if assalto and venceste:
 		m._ev({"tipo": "conquista", "texto": m.L("Entraram pelas muralhas. %s é tua!") % m.L(p["nome"])})
 		tomar(m, i)
+		Protetores.conquistada(m, i)
 
 
 # ---------- defender a tua muralha ----------
@@ -564,10 +571,13 @@ static func depois_da_defesa(m: Mundo, g: Hoste, eles: Hoste, venceste: bool) ->
 	var n := 0
 	for k in g.unidades.size():
 		if k < int(d["guarda"]):
-			n += int(g.unidades[k]["homens"])
+			n += 0 if g.unidades[k].get("protege", false) else int(g.unidades[k]["homens"])
 		elif eu != null and d["dentro"] and k - int(d["guarda"]) < eu.unidades.size():
 			var u := eu.unidades[k - int(d["guarda"])]
 			u["homens"] = maxi(int(g.unidades[k]["homens"]), 5 if u["tipo"] == "general" else 0)
+	Protetores.ficou(m, i, g, false)
+	if not venceste and Protetores.ha(m, i):
+		Protetores.estado(m, i)["fim"] = ""
 	m.hostes.erase(g)
 	p["cerco"] = 0.0
 	p["leis"] = []
@@ -577,6 +587,7 @@ static func depois_da_defesa(m: Mundo, g: Hoste, eles: Hoste, venceste: bool) ->
 	if venceste:
 		m.vencidas += 1
 		p["guarda"] = maxf(15.0, float(n))
+		Contas.por("despojos")
 		eu.ouro += eles.ouro
 		eles.ouro = 0
 		if Vida.tem(m, i):
@@ -658,6 +669,7 @@ static func pedir_paz(m: Mundo, r: int) -> bool:
 	var c := custo_paz(m, r)
 	if m.jogador().ouro < c or m.relacao[r] >= -30.0:
 		return false
+	Contas.por("obras")
 	m.jogador().ouro -= c
 	m.relacao[r] = -12.0
 	m._ev({"tipo": "paz", "texto": m.L("Assinaste a paz com: %s.") % m.L(Mundo.REINOS[r]["nome"])})

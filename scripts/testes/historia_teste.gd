@@ -190,6 +190,7 @@ func _init() -> void:
 	m.gloria = {}
 	_certo(Guia.atual(m) >= 0, "o guia vai no passo %d" % Guia.atual(m))
 	m._ver(0.0)
+	Contas.ligar(m)
 	var d := m.para_dic()
 	var m2 := Mundo.de_dic(bytes_to_var(var_to_bytes(d)))
 	_certo(m2 != null and var_to_str(m2.para_dic()) == var_to_str(d), "guardar e carregar tudo o que é novo")

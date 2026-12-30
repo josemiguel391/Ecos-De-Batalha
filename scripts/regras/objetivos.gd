@@ -17,6 +17,12 @@ static func lista(m: Mundo) -> Array:
 		out.append({"id": "passagem", "ic": "sailboat", "tit": m.L("Em viagem"), "txt": m.L("Os navios levam-te a %s. Não tens de fazer nada: aproveita a vista.") % m.L(m.pov[pp]["nome"]), "onde": Vector2.INF})
 	if not m.trabalho.is_empty():
 		out.append({"id": "trabalho", "ic": "scroll-quill", "tit": m.L(Trabalhos.NOMES[m.trabalho["tipo"]]), "txt": Trabalhos.descrever(m, m.trabalho), "como": _como(m), "onde": Trabalhos.onde(m, m.trabalho)})
+	if m.gloria.has("rasto"):
+		var rt: Dictionary = m.gloria["rasto"]
+		out.append({"id": "rasto", "ic": "binoculars", "tit": m.L("Pegadas grandes"), "txt": m.L(["Contaram-te de um bicho grande. Vai ver onde deixou pegadas.", "As pegadas continuam. Segue-as.", "O covil é aqui perto. Podes domá-lo ou matá-lo."][int(rt["n"])]), "onde": Covis.rasto_onde(m)})
+	var kd := Covis.a_domar(m)
+	if kd >= 0:
+		out.append({"id": "domar", "ic": "hearts", "tit": m.L("Domar: %s") % m.L(Tipos.de(Covis.C[kd]["b"]).nome), "txt": Covis.dizer(m, kd), "onde": Covis.onde(m, kd)})
 	if Dragao.pronto(m) and m.gloria.get("ossos_quentes", false):
 		out.append({"id": "dragao", "ic": "dragon-head", "tit": m.L("Alguma coisa respira"), "txt": m.L("Vai aos Ossos de Vharn e sopra no corno, se te atreves. O dragão só acorda se fores tu a chamá-lo."), "onde": Dragao.COVIL})
 	for p: Dictionary in m.promessas:
@@ -67,7 +73,7 @@ static var _como_chave := []
 static var _como_txt := ""
 static func _como(m: Mundo) -> String:
 	var eu := m.jogador()
-	var ch := [m.trabalho.get("tipo"), m.trabalho.get("feito", false), m.trabalho.get("de"), m.trabalho.get("para", -1), roundi(eu.x / 700.0), roundi(eu.y / 700.0), eu.carga.get(m.trabalho.get("bem", ""), 0)]
+	var ch := [m.trabalho.get("tipo"), m.trabalho.get("feito", false), m.trabalho.get("de"), m.trabalho.get("para", -1), roundi(eu.x / 700.0), roundi(eu.y / 700.0), int(m.trabalho.get("vh", 0.0)), int(m.hora - float(m.trabalho.get("vh", m.hora))), eu.carga.get(m.trabalho.get("bem", ""), 0)]
 	if ch != _como_chave:
 		_como_chave = ch
 		_como_txt = Trabalhos.como(m, m.trabalho, Vector2(eu.x, eu.y))

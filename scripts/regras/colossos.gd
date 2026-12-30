@@ -50,7 +50,8 @@ static func ha(m: Mundo, i: int) -> Array:
 	var r := int(p.get("terra", p["lado"]))
 	if p["tipo"] != "cidade" or not DE.has(r):
 		return []
-	return [DE[r], "magos"] if r <= 7 else [DE[r]]
+	# as bestas não se vendem: domam-se ou matam-se
+	return ["magos", "canhao"] if r == 7 else (["magos"] if r < 7 else ["canhao"])
 
 
 ## O que falta para o levares ("" se nada).
@@ -74,6 +75,7 @@ static func falta(m: Mundo, i: int, tipo: String) -> String:
 static func levar(m: Mundo, i: int, tipo: String) -> void:
 	if falta(m, i, tipo) != "":
 		return
+	Contas.por("gente")
 	m.jogador().ouro -= CUSTO[tipo]
 	m.jogador().unidades.append(spec(tipo))
 	var vistos: Array = m.gloria.get_or_add("contos", [])
@@ -122,7 +124,7 @@ static func passo(b: Batalha, dt: float) -> void:
 					continue
 				var d := Batalha.dist(u, e)
 				if e.lado != u.lado and d < MEDO:
-					e.moral -= dt * 1.1 * (1.35 - e.tipo.disciplina) * (1.0 - d / (MEDO * 1.25))
+					e.moral -= dt * (1.1 if u.cacado <= 1.0 else 0.4) * (1.35 - e.tipo.disciplina) * (1.0 - d / (MEDO * 1.25))
 					if e.moral < 30.0 and b.tempo - e.t_motivo > 2.0:
 						e.motivo = Lingua.t("Têm medo do bicho")
 						e.t_motivo = b.tempo
@@ -178,14 +180,14 @@ static func _golpe(b: Batalha, u: Unidade) -> void:
 		var q: float = b.rng.randf_range(3.0, 6.0) * {"minotauro": 1.25, "golem": 1.15, "grifo": 0.9, "escorpiao": 0.7, "lobo": 1.25 if b.noite > 0.4 else 0.85, "cogumelo": 0.8}.get(ch, 0.9)
 		b._baixas(e2, q * (0.8 if e2.tipo.colosso else 1.0), Contacto.FRENTE, u, "pisada")
 		if ch == "escorpiao":
-			e2.veneno = maxf(e2.veneno, 9.0)
+			e2.veneno = maxf(e2.veneno, 9.0 if u.cacado <= 1.0 else 3.0)
 		elif ch == "lobo":
 			u.homens = mini(u.homens_max, u.homens + 2)
 		elif ch == "cogumelo":
 			e2.gelado = maxf(e2.gelado, b.tempo + 3.5)
 			e2.folego = maxf(0.0, e2.folego - 9.0)
 		if not e2.tipo.colosso:
-			b._abalo(e2, 7.0, Lingua.t("O bicho acertou-lhes"))
+			b._abalo(e2, 7.0 if u.cacado <= 1.0 else 3.5, Lingua.t("O bicho acertou-lhes"))
 			e2.desordem = maxf(e2.desordem, 2.2)
 			if ch == "minotauro" and e2.parede:
 				e2.parede = false

@@ -13,6 +13,7 @@ var _aba := "gente"
 var _longe := false                      ## a governar uma terra tua sem lá estar
 var _sitios: Array = []                  ## onde ficou cada distrito na planta: [Rect2, distrito]
 var _escolhido := ""
+var ir := Callable()                     ## marchar para um sítio (é o mapa que sabe)
 
 
 func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
@@ -41,6 +42,8 @@ func abrir(i: int, longe: bool = false) -> void:
 	jogo.mapa.pausa = true
 	if not longe:
 		m.gloria["entrou"] = true
+		Trabalhos.noticias(m, i)
+		Covis.ouvir(m, i)
 		m.acertar_trabalho(i)
 		Cartas.chegou(m, i)
 		Vidas.entrou(m, i)
@@ -309,6 +312,7 @@ func _zona(m: Mundo, eu: Hoste) -> void:
 
 ## A planta da cidade, com os distritos à vista, e o que se pode construir.
 func _cidade(m: Mundo, p: Dictionary, eu: Hoste) -> void:
+	_protetor(m)
 	var minha := Cidades.e_tua(m, _i)
 	var pl := Planta.de(_i)
 	var q := Quadro.new()
@@ -514,6 +518,7 @@ func _governo(m: Mundo, p: Dictionary, _eu: Hoste) -> void:
 
 ## Cercar: máquinas, fome e assalto.
 func _cerco(m: Mundo, p: Dictionary, eu: Hoste) -> void:
+	_protetor(m)
 	var r := int(p["lado"])
 	if m.cerco.is_empty() or int(m.cerco["pov"]) != _i:
 		_corpo.add_child(ui._paragrafo(Lingua.t("Lá dentro há cerca de %d homens. Tens %d. Cercar corta-lhes a comida; com escadas, aríete ou brechas, podes assaltar.") % [roundi(float(p["guarda"]) / 10.0) * 10, eu.homens()], 16))
@@ -703,22 +708,91 @@ static func passada(eu: Hoste) -> Control:
 	return l
 
 
-func _trabalhos(m: Mundo, _p: Dictionary, _eu: Hoste) -> void:
+func _trabalhos(m: Mundo, p: Dictionary, _eu: Hoste) -> void:
 	_fala(m, "trabalhos")
 	if not m.trabalho.is_empty():
-		_corpo.add_child(ui._paragrafo(Lingua.t("Já tens um trabalho em mãos: ") + Trabalhos.descrever(m, m.trabalho), 16))
-		_corpo.add_child(_bt(Lingua.t("Desistir do trabalho"), func() -> void:
-			m.mudar_relacao(int(m.pov[int(m.trabalho["de"])]["lado"]), -4.0)
-			m.trabalho = {}))
+		_em_maos(m)
+	var bi: Array = Trabalhos.BISCATES[p["tipo"]]
+	var cb := Ui.caixa("", 10.0, 6.0)
+	_corpo.add_child(cb)
+	var lb := Ui.linha(14)
+	cb.add_child(lb)
+	lb.add_child(Ui.icone("sprout", 38.0, Tema.OURO_TINTA))
+	var vb := Ui.coluna(1)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lb.add_child(vb)
+	vb.add_child(Ui.texto(Lingua.t("Biscate: %s") % Lingua.t(bi[0]), 19, Tema.CARMIM_TINTA, Tema.pixel))
+	vb.add_child(Ui.par(Lingua.t(bi[1]), 14, Tema.CLARO))
+	var pode := Trabalhos.pode_biscate(m, _i)
+	lb.add_child(_bt(Lingua.t("Trabalhar 5 horas (+%d)") % Trabalhos.biscate(m, _i), func() -> void: Trabalhos.fazer_biscate(m, _i), pode, Lingua.t("Uma vez por dia em cada terra. Paga por cabeça, até 60 homens.") if pode else Lingua.t("Por hoje já não há mais nada para carregar.")))
+	if not m.trabalho.is_empty():
 		return
 	var ts := Comercio.trabalhos(m, _i)
 	if ts.is_empty():
-		_corpo.add_child(ui._paragrafo(Lingua.t("Hoje não há trabalho para ti. Volta daqui a uns dias."), 16))
+		_corpo.add_child(ui._paragrafo(Lingua.t("Já não há mais papéis na parede. Põem outros de três em três dias."), 16))
 	var g := HFlowContainer.new()
 	g.add_theme_constant_override("h_separation", 20)
 	_corpo.add_child(g)
 	for t in ts:
 		_anuncio(g, m, t)
+
+
+## O trabalho que tens em mãos: para onde ir, como, e um botão para marchar já.
+func _em_maos(m: Mundo) -> void:
+	var w := m.trabalho
+	var eu := m.jogador()
+	var aqui := Vector2(eu.x, eu.y)
+	var alvo := Trabalhos.onde(m, w)
+	var cx := PanelContainer.new()
+	cx.add_theme_stylebox_override("panel", Tema.papel(12.0, 10.0, true))
+	_corpo.add_child(cx)
+	var l := Ui.linha(18)
+	cx.add_child(l)
+	if alvo != Vector2.INF:
+		var cam := m.caminho(aqui, alvo, Mundo._terra_g) if TerrenoMundo.massa(aqui.x, aqui.y) == TerrenoMundo.massa(alvo.x, alvo.y) else PackedVector2Array()
+		l.add_child(Ui.mapinha(m, aqui, alvo, Vector2(380, 214), cam))
+	var v := Ui.coluna(7)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_child(v)
+	v.add_child(Ui.texto(Lingua.t(String(Trabalhos.NOMES[w["tipo"]])), 26, Tema.CARMIM_TINTA, Tema.pixel))
+	v.add_child(Ui.par(Trabalhos.descrever(m, w), 16, Tema.OSSO))
+	v.add_child(Ui.par(Trabalhos.como(m, w, aqui), 15, Tema.CLARO))
+	if alvo != Vector2.INF:
+		v.add_child(Ui.texto(Lingua.t("Fica %s") % Objetivos.longe(m, alvo), 17, Tema.OURO_TINTA, Tema.texto_forte))
+	var lb := Ui.linha(12)
+	v.add_child(lb)
+	if alvo != Vector2.INF and ir.is_valid():
+		var bi := ui._botao_ouro(Lingua.t("Marchar para lá"))
+		bi.pressed.connect(func() -> void:
+			fechar()
+			ir.call(alvo))
+		lb.add_child(bi)
+	lb.add_child(_bt(Lingua.t("Desistir do trabalho"), func() -> void:
+		m.mudar_relacao(int(m.pov[int(m.trabalho["de"])]["lado"]), -4.0)
+		m.trabalho = {}))
+
+
+## Quem guarda esta cidade, se houver quem.
+func _protetor(m: Mundo) -> void:
+	var t := Protetores.dizer(m, _i)
+	if t == "":
+		return
+	var cx := Ui.caixa("", 10.0, 4.0)
+	_corpo.add_child(cx)
+	var l := Ui.linha(14)
+	cx.add_child(l)
+	var e := Protetores.estado(m, _i)
+	var b: String = Protetores.de(m, _i)["b"]
+	if e["fim"] != "morto":
+		l.add_child(Ui.soldados(b, int(m.pov[_i].get("terra", 0)), Vector2(210, 152)))
+	var v := Ui.coluna(4)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.add_child(v)
+	v.add_child(Ui.par(t, 17, Tema.OSSO))
+	if e["fim"] != "morto":
+		v.add_child(Ui.barra(float(e["vida"]) / Protetores.cheio(b), Tema.CARMIM, 320.0, 10.0))
+		v.add_child(Ui.par(Lingua.t("Luta ao lado da guarnição. As feridas ficam de um assalto para o outro.") if e["fim"] == "" else Lingua.t("Guarda a cidade para ti."), 14, Tema.CINZA))
 
 
 ## Um trabalho é um papel pregado à porta da taberna: o desenho, o que é, quanto pagam e o lacre para aceitar.

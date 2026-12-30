@@ -79,7 +79,7 @@ func refazer() -> void:
 	var vit := _aba in VITRAIS
 	janela.vestir("vitral" if vit else "cronica", (_aba == "companhia" and not m.herois.is_empty()) or _aba == "cronica")
 	janela.limpar()
-	var t: Array = {"companhia": ["cavalry", "A companhia"], "terras": ["castle", "As tuas terras"], "saber": ["open-book", "Saber"], "leis": ["scales", "Livro de leis"], "reinos": ["crown", "Os reinos"], "comercio": ["trade", "Rotas de comércio"], "cronica": ["scroll-quill", "A crónica"], "familia": ["family-tree", "A tua casa"], "espias": ["drama-masks", "Espiões"]}[_aba]
+	var t: Array = {"companhia": ["cavalry", "A companhia"], "terras": ["castle", "As tuas terras"], "saber": ["open-book", "Saber"], "leis": ["scales", "Livro de leis"], "reinos": ["crown", "Os reinos"], "comercio": ["trade", "Ouro e comércio"], "cronica": ["scroll-quill", "A crónica"], "familia": ["family-tree", "A tua casa"], "espias": ["drama-masks", "Espiões"]}[_aba]
 	janela.titulo(t[0], Lingua.t(String(t[1])), "")
 	var fitas: Array = []
 	for f: Array in ABAS:
@@ -861,6 +861,11 @@ func _antes_(c: VBoxContainer, m: Mundo) -> void:
 
 
 func _familia_(c: VBoxContainer, m: Mundo) -> void:
+	_familia_gente(c, m)
+	_trofeus(c, m)
+
+
+func _familia_gente(c: VBoxContainer, m: Mundo) -> void:
 	var fa := m.familia
 	var l0 := Ui.linha(18)
 	c.add_child(l0)
@@ -1073,7 +1078,98 @@ var _zona := -1
 
 
 ## O mapa das zonas e das rotas, com o que cada uma te dá e como ganhar mais.
+var _contas := true
+
+
+## O livro de contas: o que entrou e saiu, dia a dia, e para quanto tempo chega.
+func _contas_(c: VBoxContainer, m: Mundo) -> void:
+	m.gloria["viu_contas"] = true
+	var eu := m.jogador()
+	var certo := Contas.certo(m)
+	var topo := Ui.linha(34)
+	c.add_child(topo)
+	var n := Contas.chega(m)
+	for q: Array in [["Na arca", str(eu.ouro), Tema.OSSO], ["Soldos por dia", _sinal(-Comercio.soldos(eu, m, true)).replace("·", "0"), Tema.CARMIM_TINTA], ["Certo por dia", _sinal(certo).replace("·", "0"), Tema.BOM if certo >= 0 else Tema.CARMIM_TINTA], ["Chega para", Lingua.t("sempre") if n < 0 else Lingua.t("%d dias") % n, Tema.CARMIM_TINTA if n >= 0 and n <= 3 else Tema.OSSO]]:
+		var v := Ui.coluna(0)
+		topo.add_child(v)
+		v.add_child(Ui.texto(Lingua.t(String(q[0])), 14, Tema.CINZA))
+		v.add_child(Ui.texto(String(q[1]), 30, q[2], Tema.pixel))
+	c.add_child(Ui.par(Contas.resumo(m), 16, Tema.OSSO))
+	var ds := Contas.dias(m).slice(-7)
+	var g := GridContainer.new()
+	g.columns = ds.size() + 2
+	g.add_theme_constant_override("h_separation", 20)
+	g.add_theme_constant_override("v_separation", 7)
+	c.add_child(g)
+	var cel := func(t: String, cor: Color, tam: int = 16, forte: bool = false) -> void:
+		var l := Ui.texto(t, tam, cor, Tema.texto_forte if forte else null)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.custom_minimum_size = Vector2(74, 0)
+		g.add_child(l)
+	g.add_child(Ui.texto("", 14))
+	for d: Dictionary in ds:
+		cel.call(Lingua.t("hoje") if int(d["dia"]) == m.dia() else Lingua.t("dia %d") % int(d["dia"]), Tema.CINZA, 14)
+	cel.call(Lingua.t("Total"), Tema.OURO_TINTA, 14, true)
+	var somas := []
+	somas.resize(ds.size() + 1)
+	somas.fill(0)
+	for k: String in Contas.C:
+		var tot := 0
+		for d2: Dictionary in ds:
+			tot += int((d2["c"] as Dictionary).get(k, 0))
+		if not ds.any(func(d3: Dictionary) -> bool: return int((d3["c"] as Dictionary).get(k, 0)) != 0):
+			continue
+		var ln := Ui.linha(8)
+		ln.custom_minimum_size = Vector2(250, 0)
+		g.add_child(ln)
+		ln.add_child(Ui.icone(Contas.C[k][1], 22.0, Tema.OURO_TINTA))
+		ln.add_child(Ui.texto(Lingua.t(Contas.C[k][0]), 17, Tema.OSSO))
+		for q2 in ds.size() + 1:
+			var x := tot if q2 == ds.size() else int((ds[q2]["c"] as Dictionary).get(k, 0))
+			somas[q2] += x
+			cel.call(_sinal(x), Tema.CINZA if x == 0 else (Tema.BOM if x > 0 else Tema.CARMIM_TINTA), 16, q2 == ds.size())
+	g.add_child(Ui.texto(Lingua.t("No fim do dia"), 17, Tema.OSSO, Tema.texto_forte))
+	for q3 in somas.size():
+		cel.call(_sinal(int(somas[q3])), Tema.BOM if int(somas[q3]) >= 0 else Tema.CARMIM_TINTA, 17, true)
+	c.add_child(ui._ornamento())
+	c.add_child(Ui.par(Lingua.t("Uma companhia até 30 homens paga pouco mais de um terço do soldo. A partir daí cada homem novo encarece os outros, até aos 180."), 14, Tema.CINZA))
+
+
+func _sinal(x: int) -> String:
+	return "·" if x == 0 else ("+%d" % x if x > 0 else "−%d" % -x)
+
+
+## Os troféus das bestas, pendurados na parede.
+func _trofeus(c: VBoxContainer, m: Mundo) -> void:
+	c.add_child(ui._cabecalho(Lingua.t("Troféus")))
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 10)
+	c.add_child(g)
+	for b: String in Trofeus.T:
+		var tem := Trofeus.tem(m, b)
+		var v := Ui.coluna(2)
+		v.custom_minimum_size = Vector2(232, 0)
+		g.add_child(v)
+		var q := Ui.soldados(b, 0, Vector2(228, 160))
+		q.modulate = Color.WHITE if tem else Color(0.12, 0.08, 0.05, 0.30)
+		v.add_child(q)
+		v.add_child(Ui.texto(Lingua.t(String(Trofeus.T[b]["nome"])) if tem else "?", 18, Tema.CARMIM_TINTA if tem else Tema.CINZA, Tema.pixel))
+		v.add_child(Ui.par(Lingua.t(String(Trofeus.T[b]["faz"])) if tem else Lingua.t("Ainda anda por aí."), 13, Tema.CLARO if tem else Tema.CINZA, 228.0))
+
+
 func _comercio_(c: VBoxContainer, m: Mundo) -> void:
+	var sel := Ui.linha(6)
+	c.add_child(sel)
+	for q0: Array in [[true, "Livro de contas"], [false, "Rotas do mundo"]]:
+		var b0 := _bt(Lingua.t(String(q0[1])), func() -> void: _contas = q0[0])
+		b0.toggle_mode = true
+		b0.set_pressed_no_signal(_contas == q0[0])
+		sel.add_child(b0)
+	if _contas:
+		_contas_(c, m)
+		return
 	var tot := 0.0
 	for z in m.zonas:
 		tot += float(z["ganhas"])

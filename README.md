@@ -27,12 +27,14 @@ You need a 64-bit computer with OpenGL 3.3, which covers most machines from the 
 ## What you can do
 
 - **Choose a life.** The first one is a mercenary who was sold out by his own captain. It has a beginning, choices and three endings. When you grow old, someone takes the banner and the world goes on.
-- **Bring monsters to war.** Eight of them, each with a story, a lair and a special attack: a troll that throws rocks, a scorpion that comes up from under the enemy, a mushroom that puts whole units to sleep.
+- **Track, tame or kill beasts.** They are not for sale. Follow the footprints to a lair, then win the beast over with three trials or kill it for a trophy that helps you for good. There are eight, each with a story, a lair and a special attack: a troll that throws rocks, a scorpion that comes up from under the enemy, a mushroom that puts whole units to sleep.
 - **Use fire cannons and mages**, with meteors, frost and lightning.
 - **Fight real-time battles** with pause. Every soldier fights his own duel: he swings, parries, staggers and falls. Flanks, terrain, fatigue and morale matter more than numbers.
 - **Speak to your men before the charge**, and tear the enemy banners from their hands.
 - **Roam an open world** with three continents, eight realms, trade routes, pirates and sea battles. The far shore has forests of giant mushrooms, crystal fields, coral isles, and a wood where it is never day.
+- **Face the protectors.** Six capitals have a beast on the wall. Its wounds last from one assault to the next, and when the city falls it may serve you or fight to the end.
 - **Storm cities and defend your own** with rams, siege towers, trebuchets and boiling oil.
+- **Watch your gold.** An account book shows where every coin went and how many days the rest will last.
 - **Run your cities** through winter: food, firewood, hope, anger, laws and hard choices.
 - **Meet people on the road**: a knight who wants a duel, a bridge with an owner, a circus that ate its map.
 - **Camp at night** and listen to your companions talk, argue and ask you to take sides.
@@ -89,7 +91,7 @@ The game saves by itself. The language can be changed to Portuguese in Options.
 
 ## Good to know
 
-This is an early version (0.12). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
+This is an early version (0.13). It has been tested on Linux and with the computer playing against itself, but balance is still rough.
 
 Each release has a `SHA256SUMS.txt` file, so you can check that your download is the original. Only download the game from this page.
 

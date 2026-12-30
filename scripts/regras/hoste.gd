@@ -25,7 +25,11 @@ var a_vista := true                     ## a tua gente está a vê-la agora (as 
 var classe := "hoste"                   ## "bando" (tu), "hoste", "salteadores", "caravana", "mercante" ou "frota" (piratas)
 var navios: Array[Dictionary] = []      ## {"tipo", "casco", "nome"}: seguem a hoste ao largo e embarcam-na em qualquer praia
 var no_mar := false
-var ouro := 0                           ## o que leva na arca (fica para quem a vencer)
+var ouro := 0:                          ## o que leva na arca (fica para quem a vencer)
+	set(v):
+		if classe == "bando" and lado == 0:
+			Contas.mexeu(v - ouro)
+		ouro = v
 var carga := {}                         ## mercadorias: nome -> quantidade
 var comboio := {}                       ## o que a companhia leva atrás: {"cavalos", "mulas", "bombardas"}
 var rota := -1                          ## caravanas e navios: que rota fazem

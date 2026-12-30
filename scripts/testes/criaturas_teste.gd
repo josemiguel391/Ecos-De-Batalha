@@ -117,13 +117,19 @@ func _covis(m: Mundo) -> void:
 	m.encontro = {}
 	Covis.hora(m, eu)
 	certo(m.cena.get("id", "") == "covil" and int(m.cena["k"]) == 9, "chegar ao covil abre a conversa")
+	# as três provas do lobisomem: noite, peles, noite
+	m.hora = floorf(m.hora / 24.0) * 24.0 + 13.0
+	m.cena = {"id": "covil", "p": "ini", "k": 9}
+	certo(not bool(Estrada.cena(m)["op"][0]["pode"]), "de dia o lobisomem não quer conversa")
 	for v in 3:
-		m.hora += 24.0
+		m.hora = floorf(m.hora / 24.0) * 24.0 + 24.0 + 1.0
+		eu.carga["peles"] = 3
 		m.cena = {"id": "covil", "p": "ini", "k": 9}
 		var q := Estrada.cena(m)
-		certo(q["bicho"] == "lobo" and bool(q["op"][0]["pode"]), "dar de comer, vez %d" % (v + 1))
+		certo(q["bicho"] == "lobo" and bool(q["op"][0]["pode"]), "prova %d (%s)" % [v + 1, q["op"][0]["nota"]])
 		(q["op"][0]["faz"] as Callable).call()
-	certo(eu.unidades.any(func(u: Dictionary) -> bool: return u["tipo"] == "lobo"), "ao terceiro dia vem connosco")
+	certo(int(eu.carga.get("peles", 0)) == 3, "e as peles gastaram-se só uma vez")
+	certo(eu.unidades.any(func(u: Dictionary) -> bool: return u["tipo"] == "lobo"), "à terceira prova vem connosco")
 	certo(not Covis.vivo(m, 9), "e o covil fica vazio")
 	m.cena = {"id": "covil", "p": "ini", "k": 10}
 	(Estrada.cena(m)["op"][1]["faz"] as Callable).call()
@@ -139,9 +145,9 @@ func _covis(m: Mundo) -> void:
 	certo(b.acabou, "a luta com ele acaba (%d s, ganhou o lado %d)" % [int(b.tempo), b.vencedor])
 	m.encontro = {}
 	m.cena = {}
-	certo(Covis.venceu(m, h) and m.cena["p"] == "venceu", "quem ganha escolhe o que fazer")
+	certo(Covis.venceu(m, h) and m.cena["p"] == "venceu", "quem ganha volta à conversa")
 	(Estrada.cena(m)["op"][0]["faz"] as Callable).call()
-	certo(Colossos.meus(m).size() == 2, "leva-se o segundo")
+	certo(Colossos.meus(m).size() == 1 and Trofeus.tem(m, "cogumelo") and Saber.ef(m, "cura") >= 1.0, "matar dá o troféu, não a besta")
 	m.hostes.erase(h)
 	m.cena = {}
 

@@ -37,6 +37,9 @@ func _correr() -> void:
 		var bando: Hoste = bandos[0]
 		bando.alvo_hoste = j.mundo.jogador().id
 		bando.descanso = 0.0
+		bando.unidades.append({"tipo": "levas", "nome": "Mais uns", "homens": 60, "max": 120})
+		j.mundo.hora = 24.0 * 5.0        # nos primeiros dias deixam-te em paz
+		j.mundo._dia = j.mundo.dia()
 		j.mundo.jogador().x = bando.x + 20.0
 		j.mundo.jogador().y = bando.y
 		j.mundo.passo(0.05)

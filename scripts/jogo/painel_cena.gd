@@ -132,7 +132,7 @@ func _com_bicho(m: Mundo, q: Dictionary) -> VBoxContainer:
 		pintar_lugar(ci, lg, Rect2(0, 0, 780, 300), 2.0, 0.5)
 		var qd := 11 if deitado else int(Time.get_ticks_msec() / 620.0) & 1
 		ci.draw_rect(Rect2(320, 268, 150, 9), Color(0.02, 0.02, 0.06, 0.35))
-		ci.draw_texture_rect_region(Conto._im("colossos"), Rect2(390 - 184, 274 - 296, 416, 320), Rect2(qd * 208, Colossos.linha(b) * 160, 208, 160))
+		ci.draw_texture_rect_region(Conto._im("colossos"), Rect2(390 - 184, (294 if b == "golem" else 274) - 296, 416, 320), Rect2(qd * 208, Colossos.linha(b) * 160, 208, 160))
 	_corpo.add_child(d)
 	_mexe = d
 	var v := Ui.coluna(6)

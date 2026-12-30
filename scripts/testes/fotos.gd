@@ -42,6 +42,8 @@ func correr(o_jogo: Jogo, a_pasta: String, roteiro: String) -> void:
 			await _bonito()
 		"onze":
 			await _onze()
+		"treze":
+			await _treze()
 		"margem":
 			await _margem()
 		"vidas":
@@ -1609,6 +1611,111 @@ func _bonito() -> void:
 		await _foto("b_" + String(q2[0]))
 
 
+## Contas, trabalhos, rasto, provas, troféus e protetores (0.13).
+func _treze() -> void:
+	jogo.comecar_campanha()
+	var m := jogo.mundo
+	var eu := m.jogador()
+	var pm := jogo.interface.painel_mapa
+	m.gloria["saudou"] = true
+	await _espera(1.0)
+	await _foto("t_guia")
+	var vf := m.pov_de("Vale Fundo")
+	eu.x = m.porta(vf).x
+	eu.y = m.porta(vf).y
+	eu.em_pov = vf
+	pm.cidade.abrir(vf)
+	m.cena = {}
+	pm.cidade._aba = "trabalhos"
+	pm.cidade.refazer()
+	await _espera(0.6)
+	await _foto("t_parede")
+	m.vencidas = 2
+	m.gloria["pagas"] = 1
+	m.hora = 24.0 * 6 + 10.0
+	m.passo(0.3)
+	m.cena = {}
+	m.encontro = {}
+	pm.cidade.refazer()
+	await _espera(0.4)
+	await _foto("t_parede2")
+	for t in Trabalhos.lista(m, vf):
+		if t["tipo"] == "caca":
+			m.aceitar(t)
+	m.hora += 3.0
+	pm.cidade.refazer()
+	await _espera(0.6)
+	await _foto("t_em_maos")
+	pm.cidade.fechar()
+	# as contas de uma semana
+	var l := []
+	for d in 6:
+		l.append({"dia": d + 1, "c": {"soldos": -[0, 0, 0, 12, 16, 21][d], "gente": -[40, 0, 25, 0, 90, 0][d], "trabalhos": [0, 140, 0, 165, 0, 128][d], "despojos": [0, 62, 0, 0, 88, 0][d], "biscates": [39, 0, 45, 0, 0, 45][d], "mercado": [0, -48, 0, 71, 0, 0][d], "noticias": [0, 0, 35, 20, 0, 0][d]}})
+	m.gloria["contas"] = l
+	pm.reino.abrir("comercio")
+	await _espera(0.6)
+	await _foto("t_contas")
+	m.gloria["trofeus"] = ["troll", "lobo", "grifo"]
+	pm.reino.abrir("familia")
+	await _espera(0.6)
+	await _foto("t_trofeus")
+	pm.reino.janela._rol.scroll_vertical = 9999
+	await _espera(0.3)
+	await _foto("t_trofeus2")
+	pm.reino.fechar()
+	m.gloria.erase("rasto")
+	Covis.ouvir(m, vf)
+	var rasto: Dictionary = m.gloria.get("rasto", {})
+	m.gloria.erase("rasto")
+	m.explorado.fill(255)
+	m._fixa.fill(255)
+	jogo.mapa._tex_exp = []
+	# o círculo de onde foram vistos
+	var h := m.hoste(int(m.trabalho.get("hoste", -1)))
+	if h != null:
+		eu.em_pov = -1
+		eu.x = float(m.trabalho["vx"]) - 130.0
+		eu.y = float(m.trabalho["vy"]) + 30.0
+		h.x += 1500.0
+		m._ver(0.0)
+		jogo.mapa.zoom = 2
+		jogo.mapa.centrar_na_hoste()
+		await _espera(12.0)
+		await _foto("t_vistos")
+	m.trabalho = {}
+	rasto["n"] = 1
+	m.gloria["rasto"] = rasto
+	prints("rasto", m.gloria.get("rasto"))
+	if not rasto.is_empty():
+		var s := Covis.rasto_onde(m)
+		eu.em_pov = -1
+		eu.x = s.x - 110.0
+		eu.y = s.y + 40.0
+		m._ver(0.0)
+		jogo.mapa.centrar_na_hoste()
+		await _espera(12.0)
+		prints(jogo.mapa._canto, jogo.mapa._vis_tam, eu.x, eu.y, jogo.mapa.zoom)
+		await _foto("t_rasto")
+	m.gloria["sem_guia"] = true
+	m.cena = {"id": "covil", "p": "ini", "k": 0}
+	await _espera(0.8)
+	await _foto("t_prova")
+	var kv := m.pov_de("Korvath")
+	m.cena = {"id": "protetor", "p": "recusa", "i": kv}
+	await _espera(0.8)
+	await _foto("t_protetor")
+	m.cena = {}
+	Protetores.estado(m, kv)["vida"] = 60
+	eu.em_pov = kv
+	pm.cidade.abrir(kv, true)
+	m.cena = {}
+	pm.cidade._aba = "cidade"
+	pm.cidade.refazer()
+	await _espera(0.6)
+	await _foto("t_korvath")
+	pm.cidade.fechar()
+
+
 ## A Outra Margem (0.12).
 func _margem() -> void:
 	jogo.comecar_campanha()
@@ -1729,7 +1836,7 @@ func _vidas() -> void:
 	jogo.interface.painel_mapa.cidade.refazer()
 	await _espera(0.5)
 	await _foto("v_contratar")
-	Colossos.levar(m, ci, "grifo")
+	eu.unidades.append(Colossos.spec("grifo"))
 	m.gloria.erase("conto")
 	jogo.interface.painel_mapa.cidade.fechar()
 	eu.em_pov = -1

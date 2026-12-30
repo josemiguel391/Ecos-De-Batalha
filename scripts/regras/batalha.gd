@@ -160,6 +160,7 @@ func _criar_unidade(spec: Dictionary, lado: int) -> Unidade:
 	u.moral += float(ef.get("moral", 0.0))
 	u.mult_golpe = (1.0 + 0.06 * int(spec.get("aco", 0))) * float(ef.get("golpe", 1.0))
 	u.mult_guarda = (1.0 + 0.05 * int(spec.get("aco", 0))) * float(ef.get("guarda", 1.0))
+	u.cacado = float(spec.get("cacado", 1.0))
 	u.moral_base = u.moral
 	u.flechas = t.flechas
 	u.recarga = rng.randf() * t.recarga
@@ -1513,6 +1514,9 @@ func _corpo_a_corpo(dt: float) -> void:
 
 ## Tira homens a uma unidade e a moral que isso lhe custa. "causa": "corpo", "carga" ou "flechas".
 func _baixas(u: Unidade, quantas: float, zona: int, autor: Unidade, causa: String) -> void:
+	quantas *= u.cacado
+	if autor != null and autor.cacado > 1.0:
+		quantas *= 0.42
 	if quantas <= 0.0 or u.estado == Unidade.FORA or u.fora_ate > tempo:
 		return
 	u.baixas_acum += quantas

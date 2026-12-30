@@ -170,6 +170,8 @@ static func cena(m: Mundo) -> Dictionary:
 		return Rival.cena(m)
 	if id == "covil":
 		return Covis.cena(m)
+	if id == "protetor":
+		return Protetores.cena(m)
 	if id.begins_with("vida_"):
 		return Vidas.cena(m)
 	if c["p"] == "duelo":

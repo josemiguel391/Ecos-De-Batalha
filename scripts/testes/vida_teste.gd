@@ -79,6 +79,7 @@ func _init() -> void:
 				push_error("SCRIPT ERROR: %s pede %s" % [id, r])
 	for b in 5:
 		for _k in 6:
+			m2.relacao[7] = 20.0             # o azar dos boatos não conta para esta conta
 			Politica.comprar(m2, b)
 	print("  votos: tu %d%%, casas %s, gasto %d" % [Politica.votos(m2, 9) * 100, [0, 1, 2].map(func(q: int) -> int: return roundi(Politica.votos(m2, q) * 100)), 6000 - eu2.ouro])
 	m2.hora += 24.0 * 31

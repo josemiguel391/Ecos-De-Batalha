@@ -592,4 +592,4 @@ static func _dispor(h: Hoste, lado: int, r: RandomNumberGenerator) -> Array:
 static func _spec(h: Hoste, i: int, x: float, y: float, lado: int) -> Dictionary:
 	var u: Dictionary = h.unidades[i]
 	var yy := y if lado == 0 else 950.0 - y
-	return {"tipo": u["tipo"], "x": roundf(x), "y": roundf(yy), "nome": u["nome"], "homens": int(u["homens"]), "max": int(u["max"]), "ref": i}
+	return {"tipo": u["tipo"], "x": roundf(x), "y": roundf(yy), "nome": u["nome"], "homens": int(u["homens"]), "max": int(u["max"]), "ref": i, "cacado": float(u.get("cacado", 1.0))}

@@ -272,7 +272,9 @@ static func criar(sem: int, dificuldade: int = 1, quem: Dictionary = {}) -> Mund
 	var casa: Dictionary = m.pov[m.pov_de("Vale Fundo")]
 	var eu := m.nova_hoste(0, "A tua companhia", float(casa["x"]) + 60.0, float(casa["y"]) + 95.0, [["general", 0, 11]])
 	eu.classe = "bando"
+	Contas.hoje = {}
 	eu.ouro = int(DIF_MAPA[dificuldade]["ouro"])
+	Contas.hoje = {}
 	m._pintar_vista(m.explorado, eu.x, eu.y, 1300.0)
 	m.gloria["ini"] = [eu.x, eu.y]
 	for r in range(1, 8):
@@ -299,6 +301,7 @@ static func criar(sem: int, dificuldade: int = 1, quem: Dictionary = {}) -> Mund
 	Cronica.nota(m, "partida", "A partida", "Saímos ao nascer do dia: dez companheiros, uma bolsa pequena e uma ideia grande. O Gil já ia a escrever isto.")
 	if not quem.is_empty():
 		Vidas.comecar(m, quem)
+	Contas.ligar(m)
 	return m
 
 
@@ -339,6 +342,7 @@ static func de_dic(d: Dictionary) -> Mundo:
 			m.set(k, d[k])
 	for b: Dictionary in d["batedores"]:
 		m.batedores.append(b)
+	Contas.hoje = {}
 	for h: Dictionary in d["hostes"]:
 		m.hostes.append(Hoste.de_dic(h))
 	# campanhas de antes da Outra Margem: o que já lá estava volta como estava, e a terra nova nasce por descobrir
@@ -368,6 +372,7 @@ static func de_dic(d: Dictionary) -> Mundo:
 	if m.entre.is_empty():
 		Relacoes.iniciar(m)
 	m._ver(0.0)
+	Contas.ligar(m)
 	return m
 
 
@@ -486,8 +491,8 @@ func _novo_senhor(r: int) -> Hoste:
 	var h := nova_hoste(r, "", q.x + rng.randf_range(-30, 30), q.y + rng.randf_range(0, 20), lista)
 	h.nome = Lingua.t(nome) % Lingua.t(String(pov[i]["nome"]))
 	# alguns senhores trazem o bicho da terra, outros trazem magos
-	if dia() > 3 and Colossos.DE.has(r) and rng.randf() < 0.34:
-		h.unidades.append(Colossos.spec(Colossos.DE[r] if rng.randf() < 0.7 else "magos"))
+	if dia() > 3 and Colossos.DE.has(r) and rng.randf() < 0.22:
+		h.unidades.append(Colossos.spec("canhao" if r == 7 else "magos"))
 	h.ia_estado = "ronda"
 	h.ia_espera = rng.randf_range(2.0, 30.0)
 	h.ouro = rng.randi_range(80, 220)
@@ -531,8 +536,10 @@ func _novo_bando() -> void:
 			break
 	if c == Vector2.ZERO:
 		return
-	var n := rng.randi_range(9, 24)
-	if rng.randf() < 0.3:
+	# no princípio são poucos; com os dias, a fama das estradas traz mais
+	var aperta := clampf(dia() / 30.0, 0.0, 1.0)
+	var n := roundi(rng.randi_range(9, 24) * lerpf(0.75, 1.5, aperta))
+	if rng.randf() < lerpf(0.15, 0.5, aperta):
 		n += rng.randi_range(12, 34)
 	var lista := [["levas", rng.randi() % 3, n]]
 	if n > 16:
@@ -814,7 +821,7 @@ func tempo_em(x: float, y: float) -> String:
 	v += 0.30 + (0.35 if Vida.estacao(self) in [0, 2, 3] else 0.0)
 	if Desastres.erupcao(self) > 0.1 and TerrenoMundo.regiao(x, y) == 2:
 		return "cinza"
-	if float(vaga.get("ate", -1.0)) > hora and TerrenoMundo.regiao(x, y) not in [2, 3, 6] and v > 0.5:
+	if float(vaga.get("ate", -1.0)) > hora and TerrenoMundo.regiao(x, y) not in [2, 3, 6] and v > 0.5 and Vida.estacao(self) != 1:
 		return "nevao" if v > 1.6 else "neve"
 	if v < 1.35:
 		if v < -1.7 and hd > 4.0 and hd < 9.5 and TerrenoMundo.regiao(x, y) != 3:
@@ -1067,6 +1074,7 @@ func _passo(dt: float) -> void:
 	if not encontro.is_empty() or not cena.is_empty():
 		return
 	hora += dt
+	Contas.ligar(self)
 	for h in hostes:
 		_andar(h, dt)
 	_andar_batedores(dt)
@@ -1236,7 +1244,16 @@ func _dia_novo() -> void:
 		Herois.viu(self, "ouro", 1.0 if renda > paga else -0.5)
 		if jurado > 0:
 			renda += (30 + eu.homens()) * 2
-		eu.ouro += renda - paga
+		Contas.por("rendas")
+		eu.ouro += renda
+		Contas.por("soldos")
+		eu.ouro -= paga
+		Contas.dia(self)
+		Protetores.dia(self)
+		if dia() == Comercio.FOLGA + 1 and paga > 0:
+			_ev({"tipo": "beira", "ic": "coins", "texto": L("Primeiro dia de soldo: pagaste %d. A partir de agora é todos os dias. As contas estão em F3.") % paga})
+		elif eu.ouro > 0 and Contas.chega(self) == 2:
+			_ev({"tipo": "soldo", "lado": 1, "ic": "coins", "texto": L("O ouro só dá para mais dois dias de soldos. Arranja trabalho ou dispensa gente.")})
 		if eu.ouro < 0:
 			eu.ouro = 0
 			var foram := 0
@@ -1438,6 +1455,8 @@ func _pensar_ladrao(h: Hoste) -> void:
 	for o in hostes:
 		if o.no_mar != h.no_mar or not em_guerra(h.lado, o.lado) or o.em_pov >= 0 or not o.viva():
 			continue
+		if o.lado == 0 and dia() <= Comercio.FOLGA and h.classe == "salteadores":
+			continue                     # os primeiros dias são para aprender
 		if o.lado == 0 and h.lado == PIRATAS and Cidades.abencoado(self, "bandeira"):
 			continue
 		var d := aqui.distance_to(Vector2(o.x, o.y)) * (2.2 if o.lado == 0 and Cidades.abencoado(self, "fumo") else 1.0)
@@ -1743,6 +1762,7 @@ func depois_da_batalha(vencedor: int) -> void:
 		Herois.viu(self, "mar", 4.0)
 	if not guarnicao.is_empty() and eles != null and int(guarnicao["hoste"]) == eles.id:
 		var despojo := eles.ouro if vencedor == 0 else 0
+		Contas.por("despojos")
 		eu.ouro += despojo
 		if vencedor == 0:
 			vencidas += 1
@@ -1767,7 +1787,8 @@ func depois_da_batalha(vencedor: int) -> void:
 		eu.vitorias += 1
 		eu.descanso = 2.0
 		var mortos := eles.homens_max() - eles.homens()
-		var despojos := roundi((eles.ouro + mortos * 2.5) * float(DIF_MAPA[dif]["paga"]))
+		var despojos := roundi((eles.ouro + mortos * 3.5) * float(DIF_MAPA[dif]["paga"]))
+		Contas.por("despojos")
 		eu.ouro += despojos
 		var txt := Lingua.t("Despojos: %d de ouro") % despojos
 		for k: String in eles.carga:
@@ -1823,7 +1844,8 @@ func depois_da_batalha(vencedor: int) -> void:
 		eles.vitorias += 1
 		eles.descanso = 5.0
 		eu.descanso = 10.0
-		var levaram := roundi(eu.ouro * 0.4)
+		var levaram := mini(roundi(eu.ouro * (0.15 if dia() <= 10 else 0.3)), maxi(0, eu.ouro - 40))
+		Contas.por("roubo")
 		eu.ouro -= levaram
 		eles.ouro += levaram
 		eu.carga.clear()
@@ -1872,6 +1894,7 @@ func acertar_trabalho(i: int) -> int:
 		eu.carga[trabalho["bem"]] = int(eu.carga[trabalho["bem"]]) - int(trabalho["n"])
 	gloria["pagas"] = int(gloria.get("pagas", 0)) + 1
 	var o := roundi(int(trabalho["ouro"]) * float(DIF_MAPA[dif]["paga"]))
+	Contas.por("trabalhos")
 	jogador().ouro += o
 	mudar_relacao(int(pov[i]["lado"]), 5.0)
 	_ev({"tipo": "trabalho", "texto": Lingua.t("Trabalho feito: recebeste %d de ouro.") % o})

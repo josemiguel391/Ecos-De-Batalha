@@ -23,10 +23,12 @@ const TECLAS := [
 ## Como funciona o mundo, assunto a assunto.
 const LIVRO := [
 	["O tempo", "sun", "O mundo só anda quando a companhia anda, ou quando mandas esperar com o Espaço. O dia dura dez minutos e a noite cinco. Todos os dias pagas soldos e recebes rendas. O ano tem quatro estações, e no inverno a neve atrasa a marcha e as cidades precisam de lenha."],
-	["Ouro e soldos", "two-coins", "Cada homem recebe soldo todos os dias. Se o ouro acabar, começam a ir-se embora. No princípio, o ouro vem dos trabalhos e dos despojos. Mais tarde vem das terras, das feitorias e do comércio: compra onde é barato, vende onde é caro."],
+	["Ouro e soldos", "two-coins", "Nos primeiros três dias ninguém pede soldo. Depois paga-se todos os dias. Uma companhia pequena sai barata; acima dos trinta homens, cada um custa mais. Se o ouro acabar, começam a ir-se embora. No princípio vive-se de trabalhos, biscates, despojos e das notícias que levas de terra em terra. Mais tarde vive-se de terras, feitorias e comércio. O livro de contas (F3) diz para onde foi cada moeda."],
+	["Trabalhos", "scroll-quill", "Cada povoação tem papéis na parede, e muda-os de três em três dias. O papel diz para onde ir e quanto pagam. Quem foge não fica à espera: a seta aponta o último sítio onde foram vistos. Se já lá não estiverem, as cinzas dizem para onde foram, e os pastores vão contando o que veem. Volta sempre a quem te deu o trabalho para receber."],
 	["Batalhas", "crossed-swords", "Uma unidade foge quando a moral acaba, não quando morrem todos. Bater de lado ou por trás assusta muito mais do que bater de frente. Lanças paradas travam cavalos. Quem está num alto aguenta mais. Quem corre cansa-se. Podes sempre deixar os capitães decidir."],
 	["A tua vida", "sword-clash", "Antes de começar escolhes quem és. Por agora há duas vidas: a de mercenário, que tem história e fim, e a campanha livre. Cada dia conta um ano. Quando a tua história acaba, ou a idade chega, alguém pega na bandeira: um filho, a pessoa com quem casaste, o Vasco ou um companheiro. O mundo continua igual, e quem se retirou dá-te conselhos em Vale Fundo."],
-	["Monstros", "dragon-head", "Cada reino tem o seu, e vende-o a quem lhe agrada. Também há covis espalhados pelo mapa: podes lutar com o bicho, ou dar-lhe de comer três dias seguidos até ele vir atrás de ti. Só levas dois, e nunca dois iguais. Cada um tem um ataque especial na barra da batalha (F1 a F10): põe o rato no inimigo e carrega. Volta ao fim de meio minuto. Se te esqueceres dele, o bicho acaba por decidir sozinho."],
+	["Bestas", "dragon-head", "Não se compram. Nas povoações ouves falar de pegadas grandes: segue os sinais no mapa até ao covil. Lá escolhes. Para domar uma besta há três provas, diferentes para cada uma, com meio dia de intervalo. Se a matares, ficas com um troféu que ajuda a companhia para sempre. Só levas duas, e nunca duas iguais. Cada uma tem um ataque especial na barra da batalha (F1 a F10): põe o rato no inimigo e carrega. Volta ao fim de meio minuto."],
+	["Protetores", "shield", "Seis capitais têm uma besta que as guarda e luta na muralha. As feridas dela ficam de uma batalha para a outra, e saram devagar. Se morrer, ficas com o troféu. Se ainda estiver viva quando a cidade cai, pode aceitar-te e passar a guardar a cidade para ti, ou recusar e lutar até ao fim. Quanto mais ferida, mais depressa aceita."],
 	["Canhões e magos", "fire", "Os canhões de fogo disparam de muito longe, mas de perto não valem nada. Os magos dão-te três feitiços por batalha: meteoro, geada e raio. Vê-se no chão onde vão cair, e quem for rápido ainda sai de lá. O meteoro não escolhe lados."],
 	["A Outra Margem", "world", "A leste há um terceiro continente, e só lá chegas de navio. Tem o Bosque Lilás, onde os cogumelos fazem de árvores. Tem a Mata da Penumbra, onde nunca é dia e há lanternas que andam sozinhas. Tem as Cinzas Frias, cheias de cristais, ilhas de coral, uma selva e areias de prata."],
 	["De noite e à chuva", "moon", "De noite, quem leva tochas vê-se de longe. Apaga-as (J) e o inimigo só dá por ti ao pé: quem é apanhado às escuras perde a cabeça. Quando encontras alguém de noite, podes tentar uma emboscada. Também ta podem fazer a ti; cada companheiro na companhia faz um turno e torna isso mais raro. Depois da chuva há lama: os cavalos atolam-se, e quem leva armadura anda devagar."],
@@ -309,6 +311,7 @@ func fazer(a_ui: Interface, o_jogo: Jogo) -> void:
 	cidade = PainelPovoacao.new()
 	add_child(cidade)
 	cidade.fazer(ui, jogo)
+	cidade.ir = ir_ao_objetivo
 	reino = PainelReino.new()
 	add_child(reino)
 	reino.fazer(ui, jogo)
@@ -431,8 +434,10 @@ func _ver_guia(m: Mundo) -> void:
 		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.add_child(t)
 		if o["id"] == "guia":
-			l.add_child(Ui.texto("%d/%d" % [int(o["k"]) + 1, Guia.P.size()], 14, Tema.CINZA, Tema.texto_forte))
+			l.set_meta("guia", true)
 			l.add_child(Ui.lacre("cancel", Lingua.t("Já sei jogar: esconder o guia"), func() -> void: m.gloria["sem_guia"] = true, "vermelho", 2))
+		if o["id"] == "guia":
+			_guia_col.add_child(Ui.texto(Guia.ponto(m, int(o["k"])), 14, Tema.CINZA, Tema.texto_forte))
 		if k == 0 or objetivos.size() < 3:
 			_guia_col.add_child(Ui.par(String(o["txt"]), 16, Tema.OSSO, 290.0))
 			if String(o.get("como", "")) != "":
@@ -1030,13 +1035,8 @@ func _coluna_hoste(h: Hoste, inimiga: bool) -> Control:
 
 # ---------- todos os dias ----------
 
-func _saldo(m: Mundo, eu: Hoste) -> int:
-	var s := -Comercio.soldos(eu, m) + (30 + eu.homens() if m.jurado > 0 else 0)
-	for i in Cidades.minhas(m):
-		s += Cidades.renda(m, i)
-	for z in m.zonas:
-		s += roundi(float(z["ganhas"]))
-	return s
+func _saldo(m: Mundo, _eu: Hoste) -> int:
+	return Contas.certo(m)
 
 
 func _process(delta: float) -> void:

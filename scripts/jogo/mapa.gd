@@ -1650,8 +1650,49 @@ func _pintar_moinho(ci: CanvasItem, w: Vector2) -> void:
 	ci.draw_rect(Rect2(eixo - Vector2(1, 1), Vector2(2, 2)), Color("2c1f21"))
 
 
+## As pegadas do bicho que se segue, e o círculo onde foi visto quem procuras.
+func _pintar_rasto(ci: CanvasItem) -> void:
+	if m.gloria.has("rasto"):
+		var rt: Dictionary = m.gloria["rasto"]
+		var pts: Array = rt["pts"]
+		var de := Vector2(rt["de"][0], rt["de"][1])
+		for i in mini(int(rt["n"]) + 1, pts.size()):
+			var a := Vector2(pts[i][0], pts[i][1])
+			var ant := Vector2(pts[i - 1][0], pts[i - 1][1]) if i > 0 else de
+			var u := (a - ant).normalized()
+			# umas pegadas de cada lado do sinal, mais fracas ao longe
+			for k in 9:
+				var s := a + u * (k - 6) * 34.0 + u.orthogonal() * (9.0 if k % 2 == 0 else -9.0)
+				if TerrenoMundo.custo(s.x, s.y) <= 0.0:
+					continue
+				_pegada(ci, _p(s.x, s.y).round(), 0.95 - absf(k - 6) * 0.10)
+	var w := m.trabalho
+	if w.get("tipo", "") == "caca" and w.has("vx") and not w.get("feito", false):
+		var h := m.hoste(int(w["hoste"]))
+		if h != null and not h.a_vista:
+			var c := _p(float(w["vx"]), float(w["vy"]))
+			var r := 26.0
+			for q in 20:
+				var t0 := q * TAU / 20.0 + _t * 0.15
+				ci.draw_arc(c, r, t0, t0 + TAU / 34.0, 4, Color(1.0, 0.45, 0.32, 0.9), 2.0)
+
+
+func _pegada(ci: CanvasItem, p: Vector2, alfa: float) -> void:
+	# borda clara, cova escura e três dedos com garra
+	var luz := Color(0.93, 0.87, 0.68, 0.55 * alfa)
+	var cor := Color(0.13, 0.06, 0.05, 0.85 * alfa)
+	ci.draw_rect(Rect2(p + Vector2(-5, 0), Vector2(11, 6)), luz)
+	ci.draw_rect(Rect2(p + Vector2(-4, 0), Vector2(9, 4)), cor)
+	ci.draw_rect(Rect2(p + Vector2(-3, 4), Vector2(7, 1)), cor)
+	for x: int in [-5, -1, 3]:
+		var y := -4 if x == -1 else -3
+		ci.draw_rect(Rect2(p + Vector2(x, y), Vector2(3, 3)), cor)
+		ci.draw_rect(Rect2(p + Vector2(x + 1, y - 1), Vector2(1, 1)), cor)
+
+
 ## As criaturas nos covis: vêem-se de longe, quando já se passou por ali.
 func _pintar_covis(ci: CanvasItem) -> void:
+	_pintar_rasto(ci)
 	for k in Covis.C.size():
 		var o := Covis.onde(m, k)
 		var p := _p(o.x, o.y)
@@ -1816,6 +1857,14 @@ func _pintar_sobre(ci: CanvasItem) -> void:
 		var wc := ft.get_string_size(cp["nome"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		ci.draw_string_outline(ft, ecp + Vector2(-wc / 2.0, 16), cp["nome"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.05, 0.05, 0.05, 0.7))
 		ci.draw_string(ft, ecp + Vector2(-wc / 2.0, 16), cp["nome"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.93, 0.90, 0.80, 0.9))
+	var wt := m.trabalho
+	if wt.get("tipo", "") == "caca" and wt.has("vx") and not wt.get("feito", false) and m.hoste(int(wt["hoste"])) != null and not m.hoste(int(wt["hoste"])).a_vista:
+		var ew := arte_para_ecra(_p(float(wt["vx"]), float(wt["vy"])) + Vector2(0, 34))
+		var hw := int(m.hora - float(wt["vh"]))
+		var tw := Lingua.t("%s: vistos aqui há %d h") % [Lingua.t(String(wt["nome"])), hw]
+		var ww := ft.get_string_size(tw, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		ci.draw_rect(Rect2(ew + Vector2(-ww / 2.0 - 6, -15), Vector2(ww + 12, 20)), Color(0.20, 0.07, 0.05, 0.80))
+		ci.draw_string(ft, ew + Vector2(-ww / 2.0, 0), tw, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.86, 0.74))
 	for hv in m.hostes:
 		if hv.a_vista or hv.visto_h < -900.0 or m.hora - hv.visto_h > 72.0:
 			continue

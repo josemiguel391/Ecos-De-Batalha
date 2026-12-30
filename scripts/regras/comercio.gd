@@ -28,6 +28,9 @@ const SOLDO := {"levas": 0.4, "lanceiros": 0.8, "arqueiros": 0.8, "pesada": 1.4,
 	"golem": 0.4, "troll": 0.4, "minotauro": 0.4, "escorpiao": 0.4, "leao": 0.4, "grifo": 0.4, "canhao": 0.5, "magos": 0.7, "lobo": 0.4, "cogumelo": 0.3}
 
 
+const FOLGA := 3                        ## os primeiros dias em que ninguém pede soldo
+
+
 ## O preço de um bem numa povoação, para comprar. Quanto mais compras, mais sobe; com os dias volta ao normal.
 static func preco(m: Mundo, i: int, bem: String) -> int:
 	var p := m.pov[i]
@@ -56,10 +59,13 @@ static func comprar(m: Mundo, i: int, bem: String, n: int) -> int:
 		var c := preco(m, i, bem)
 		if eu.ouro < c or eu.carregado() >= eu.porao():
 			break
+		Contas.por("mercado")
 		eu.ouro -= c
 		eu.carga[bem] = int(eu.carga.get(bem, 0)) + 1
 		_mexer(m, i, bem, 0.012)
 		feitos += 1
+	if feitos > 0:
+		m.gloria["comprou"] = true
 	return feitos
 
 
@@ -67,12 +73,15 @@ static func vender(m: Mundo, i: int, bem: String, n: int) -> int:
 	var eu := m.jogador()
 	var feitos := 0
 	while feitos < n and int(eu.carga.get(bem, 0)) > 0:
+		Contas.por("mercado")
 		eu.ouro += preco_venda(m, i, bem)
 		eu.carga[bem] = int(eu.carga[bem]) - 1
 		if int(eu.carga[bem]) <= 0:
 			eu.carga.erase(bem)
 		_mexer(m, i, bem, -0.010)
 		feitos += 1
+	if feitos > 0:
+		m.gloria["vendeu"] = true
 	return feitos
 
 
@@ -100,6 +109,8 @@ static func custo_de(m: Mundo, i: int, tipo: String) -> int:
 	var c := float(CUSTO[tipo])
 	if (m.jurado > 0 and m.jurado == int(m.pov[i]["lado"])) or Cidades.e_tua(m, i):
 		c *= 0.8
+	if m.pov[i]["nome"] == "Vale Fundo" and m.dia() <= 12:
+		c *= 0.5                         # conhecem-te desde pequeno
 	return maxi(1, roundi(c))
 
 
@@ -125,15 +136,21 @@ static func alistar(m: Mundo, i: int, tipo: String, n: int) -> int:
 		var q := mini(n - feitos, int(onde["max"]) - int(onde["homens"]))
 		onde["homens"] = int(onde["homens"]) + q
 		feitos += q
+	Contas.por("gente")
 	eu.ouro -= feitos * c
 	p["mocos"] = float(p["mocos"]) - feitos
 	return feitos
 
 
-static func soldos(h: Hoste, m: Mundo = null) -> int:
+## O soldo de um dia. Uma companhia pequena partilha o que há e custa pouco por homem; um exército quer o soldo inteiro.
+static func soldos(h: Hoste, m: Mundo = null, sem_folga: bool = false) -> int:
+	if m != null and m.dia() <= FOLGA and not sem_folga:
+		return 0
 	var s := 0.0
 	for u in h.unidades:
 		s += 2.0 * int(u["homens"]) * float(SOLDO.get(u["tipo"], 1.0))
+	if m != null:
+		s *= clampf(remap(h.homens(), 30.0, 180.0, 0.4, 1.0), 0.4, 1.0)
 	return roundi(s * (maxf(0.3, 1.0 + Saber.ef(m, "soldo")) if m != null else 1.0))
 
 
